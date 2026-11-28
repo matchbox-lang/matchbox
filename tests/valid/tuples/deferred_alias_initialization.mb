@@ -1,0 +1,22 @@
+type Point = (f32, f32)
+type Position = Point
+type Pair[T] = (T, T)
+
+let point: Point
+point = (15, 25)
+
+assert(point[0] == 15)
+assert(point[1] == 25)
+
+test "deferred tuple alias initialization" {
+    let position: Position
+    let pair: Pair[i64]
+    
+    position = (30, 40)
+    pair = (4294967296, 2)
+
+    assert(position[0] == 30)
+    assert(position[1] == 40)
+    assert(pair[0] == 4294967296)
+    assert(pair[1] == 2)
+}

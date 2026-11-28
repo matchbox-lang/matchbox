@@ -51,7 +51,9 @@ bool requires_variable_initializer(const ASTNode* ast)
         return true;
     }
 
-    return binding_type == BindingFixed && ast->variable_definition.type_id.kind != TypeArray;
+    TypeKind kind = ast->variable_definition.type_id.kind;
+
+    return binding_type == BindingFixed && kind == TypeUnknown;
 }
 
 void mark_address_taken(ASTNode* symbol)

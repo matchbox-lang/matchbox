@@ -1,0 +1,4 @@
+let point: (f32, f32)
+
+point = (15, 25)
+point = (30, 40)

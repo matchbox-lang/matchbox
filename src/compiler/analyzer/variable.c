@@ -404,11 +404,20 @@ static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
     ast->variable_definition.reference_type = reference_type;
 }
 
+static void validate_missing_variable_initializer(ASTNode* ast)
+{
+    if (requires_variable_initializer(ast)) {
+        semantic_token_error("Initializer required for binding ", ast->variable_definition.token);
+    }
+}
+
 static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
     ASTNode* expression = ast->variable_definition.expr;
 
     if (is_none(expression)) {
+        validate_missing_variable_initializer(ast);
+
         return;
     }
 

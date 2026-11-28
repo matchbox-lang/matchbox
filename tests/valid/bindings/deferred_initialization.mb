@@ -1,0 +1,28 @@
+type Float = f32
+
+let f: Float
+f = 25.0
+
+assert(f == 25.0)
+
+let integer: i64
+integer = 4294967296
+
+assert(integer == 4294967296)
+
+test "deferred scalar initialization" {
+    let local: f32
+    let alias: Float
+    let text: string
+    let flag: bool
+
+    local = 12.5
+    alias = 25.0
+    text = "initialized"
+    flag = true
+
+    assert(local == 12.5)
+    assert(alias == 25.0)
+    assert(text == "initialized")
+    assert(flag)
+}

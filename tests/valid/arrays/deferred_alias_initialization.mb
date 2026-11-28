@@ -1,0 +1,9 @@
+type Values = i32[2]
+
+test "deferred array alias initialization" {
+    let values: Values
+    values = [15, 25]
+
+    assert(values[0] == 15)
+    assert(values[1] == 25)
+}

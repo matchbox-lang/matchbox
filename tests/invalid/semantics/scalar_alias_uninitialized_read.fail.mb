@@ -1,0 +1,5 @@
+type Number = i32
+
+let value: Number
+
+print(value)

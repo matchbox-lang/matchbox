@@ -6,7 +6,7 @@ type Operation[T, R] = (T) -> R
 
 type Pair = (i32, i32)
 
-type Point = {x: i32, y: i32}
+type Point = (x: i32, y: i32)
 
 type Number = i32|f32
 

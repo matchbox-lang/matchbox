@@ -61,7 +61,6 @@ static const Keyword keywords[] = {
     {"spawn",       5, TokenKeywordSpawn},
     {"static",      6, TokenKeywordStatic},
     {"string",      6, TokenKeywordString},
-    {"struct",      6, TokenKeywordStruct},
     {"test",        4, TokenKeywordTest},
     {"true",        4, TokenKeywordTrue},
     {"try",         3, TokenKeywordTry},

@@ -40,7 +40,6 @@ const char* get_token_type_name(TokenType type)
         case TokenKeywordUse:           return "use";
         case TokenKeywordEnd:           return "end";
         case TokenKeywordClass:         return "class";
-        case TokenKeywordStruct:        return "struct";
         case TokenKeywordProtocol:      return "protocol";
         case TokenKeywordEnum:          return "enum";
         case TokenKeywordGet:           return "get";

@@ -1,7 +1,7 @@
-struct Rect {
-    w: i32
+type Rect = (
+    w: i32,
     h: i32
-}
+)
 
 func Rect.init(n) {
     self(n, n)

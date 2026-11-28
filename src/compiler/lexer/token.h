@@ -31,7 +31,6 @@ typedef enum TokenType
     TokenKeywordUse,
     TokenKeywordEnd,
     TokenKeywordClass,
-    TokenKeywordStruct,
     TokenKeywordProtocol,
     TokenKeywordEnum,
     TokenKeywordGet,

@@ -1,11 +1,11 @@
-struct Point {
-    x: i32
-    y: i32
-}
+type Point = (
+    w: i32,
+    h: i32
+)
 
-struct Batch {
+type Batch = (
     values: List<i32>
-}
+)
 
 func consume_point(point: Point) {
     print(point.x, point.y)

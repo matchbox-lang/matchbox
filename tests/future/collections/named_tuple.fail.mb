@@ -1,6 +1,6 @@
 type Point = (
-    w: i32,
-    h: i32
+    x: i32,
+    y: i32
 )
 
 let a = Point(1, 2)

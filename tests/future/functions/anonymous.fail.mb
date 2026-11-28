@@ -1,8 +1,8 @@
 type Operation = (i32, i32) -> i32
 
 type Point = (
-    w: i32,
-    h: i32
+    x: i32,
+    y: i32
 )
 
 let add: Operation = (a, b) -> a * b

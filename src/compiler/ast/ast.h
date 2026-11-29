@@ -101,6 +101,7 @@ typedef struct ASTNode
             Type type_id;
             size_t position;
             bool constant;
+            bool moves_value;
             Vector reference_origins;
         } index;
 

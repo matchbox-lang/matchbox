@@ -4,6 +4,7 @@
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
+#include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
@@ -34,11 +35,11 @@ static Type get_index_literal_type(ASTNode* expression)
 
 static void analyze_index_source(Analyzer* analyzer, ASTNode* ast)
 {
-    bool previous = analyzer->tuple_projection;
+    bool previous = analyzer->aggregate_projection;
 
-    analyzer->tuple_projection = ast->type == ASTVariable || ast->type == ASTIndex;
+    analyzer->aggregate_projection = ast->type == ASTVariable || ast->type == ASTIndex;
     analyze_node(analyzer, ast);
-    analyzer->tuple_projection = previous;
+    analyzer->aggregate_projection = previous;
 }
 
 static bool is_compatible_index(ASTNode* ast, Type type, ASTNode* constant_expression)
@@ -71,18 +72,38 @@ static void resolve_tuple_field(ASTNode* ast)
     ast->index.index->integer_literal.value = index;
 }
 
+static void validate_runtime_index_projection(ASTNode* ast)
+{
+    ASTNode* owner = get_root_binding(ast->index.array);
+    Vector* moves = owner ? get_tuple_moves(owner) : NULL;
+
+    if (!moves || !moves->count) {
+        return;
+    }
+
+    ASTNode* source = ast->index.array;
+    size_t offset = get_ownership_binding_offset(source);
+    Type type = get_node_data_type(source);
+    size_t slots = get_ownership_slot_count(type);
+    bool moved = tuple_moves_overlap(moves, offset, slots);
+
+    if (moved) {
+        semantic_error("Cannot index an array with moved elements at runtime", ast->index.token);
+    }
+}
+
 void analyze_index(Analyzer* analyzer, ASTNode* ast)
 {
     Type literal_type = get_index_literal_type(ast->index.index);
-    bool previous = analyzer->tuple_projection;
-    analyzer->tuple_projection = false;
+    bool previous = analyzer->aggregate_projection;
+    analyzer->aggregate_projection = false;
 
     analyze_index_source(analyzer, ast->index.array);
     resolve_tuple_field(ast);
     apply_literal_type(ast->index.index, literal_type);
     analyze_node(analyzer, ast->index.index);
 
-    analyzer->tuple_projection = previous;
+    analyzer->aggregate_projection = previous;
 
     Type array_type = get_node_data_type(ast->index.array);
     Type index_type = get_node_data_type(ast->index.index);
@@ -116,6 +137,8 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     }
 
     if (!ast->index.constant) {
+        validate_runtime_index_projection(ast);
+
         return;
     }
 
@@ -124,6 +147,10 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     }
 
     ast->index.position = (size_t)value;
+
+    if (!analyzer->aggregate_projection || !is_owned_type(ast->index.type_id)) {
+        validate_aggregate_projection(ast);
+    }
 }
 
 static void validate_index_mutation(ASTNode* ast)
@@ -178,6 +205,10 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
         analyze_tuple_index_value(analyzer, ast);
     } else {
         analyze_array_element(analyzer, ast->index.value, ast->index.type_id, ast->index.token);
+    }
+
+    if (ast->index.constant && !is_slice_type(source.kind)) {
+        restore_aggregate_element(ast);
     }
 
     validate_index_assignment_operator(ast);

@@ -416,6 +416,54 @@ Operand emit_binary_operator(Compiler* compiler, TokenType operator_type, Type t
     return emit_integer_binary_operator(compiler, operator_type, type, left, right);
 }
 
+Operand emit_element_binary(Compiler* compiler, const BinaryOperation* operation, Operand left, Operand right)
+{
+    TokenType operator_type = operation->operator_type;
+    Type left_type = operation->left_type;
+    Type right_type = operation->right_type;
+    Type result_type = operation->result_type;
+    Type operand_type = operation->operand_type;
+
+    if (is_equality_token(operator_type)) {
+        operator_type = TokenEqualEqual;
+    }
+
+    if (is_array_type(left_type.kind) || is_array_type(right_type.kind)) {
+        return emit_array_binary(compiler, operator_type, left_type, right_type,
+            result_type, operand_type, left, right);
+    }
+
+    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
+        return emit_tuple_binary_value(compiler, operator_type, left_type, right_type,
+            result_type, operand_type, left, right);
+    }
+
+    if (operator_type == TokenPower || result_type.kind == TypeString) {
+        left = materialize_operand(compiler, left);
+        right = materialize_operand(compiler, right);
+
+        return emit_binary_builtin(compiler, operator_type, left_type, right_type, left, right);
+    }
+
+    left = convert_operand(compiler, left, left_type, operand_type);
+    right = convert_operand(compiler, right, right_type, operand_type);
+
+    return emit_binary_operator(compiler, operator_type, operand_type, left, right);
+}
+
+Operand emit_value_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)
+{
+    if (is_array_type(type.kind)) {
+        return emit_array_copy(compiler, builtin, type, source, false);
+    }
+
+    if (type.kind == TypeTuple) {
+        return emit_tuple_copy(compiler, builtin, type, source);
+    }
+
+    return source;
+}
+
 Operand compile_binary(Compiler* compiler, ASTNode* ast)
 {
     if (ast->binary.operand_type.kind == TypeStringSlice) {

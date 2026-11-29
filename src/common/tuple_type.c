@@ -138,30 +138,6 @@ bool tuple_types_equal(const TupleType* left, const TupleType* right)
     return index == left->count;
 }
 
-static bool is_owned_tuple_element(TupleElement element)
-{
-    if (element.reference == RefExclusive) {
-        return true;
-    }
-
-    return element.reference == RefNone && is_owned_type(element.type);
-}
-
-bool is_owned_type(Type type)
-{
-    if (type.kind != TypeTuple) {
-        return is_array_type(type.kind);
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !is_owned_tuple_element(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
-}
-
 static bool is_exclusive_tuple_element(TupleElement element)
 {
     return element.reference == RefExclusive || has_exclusive_tuple_reference(element.type);

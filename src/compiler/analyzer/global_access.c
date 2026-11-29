@@ -196,7 +196,7 @@ static void validate_prefix_global_access(Analyzer* analyzer, ASTNode* ast)
     validate_node_global_access(analyzer, ast->prefix.expr);
 }
 
-static void validate_global_tuple_projection(ASTNode* ast)
+static void validate_global_aggregate_projection(ASTNode* ast)
 {
     ASTNode* owner = get_root_binding(ast->index.array);
     Type type = get_node_data_type(ast->index.array);
@@ -206,12 +206,12 @@ static void validate_global_tuple_projection(ASTNode* ast)
         return;
     }
 
-    validate_tuple_projection(ast);
+    validate_aggregate_projection(ast);
 }
 
 static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
 {
-    validate_global_tuple_projection(ast);
+    validate_global_aggregate_projection(ast);
     validate_node_global_access(analyzer, ast->index.array);
     validate_node_global_access(analyzer, ast->index.index);
 

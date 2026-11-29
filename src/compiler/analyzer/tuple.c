@@ -1,6 +1,5 @@
 #include "compiler/analyzer/tuple.h"
 #include "common/tuple_type.h"
-#include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
@@ -16,8 +15,6 @@
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 
-static size_t get_tuple_binding_offset(ASTNode* ast);
-
 static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, TupleElement left, TupleElement right,
     Type* operand_type)
 {
@@ -25,19 +22,11 @@ static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, Tup
         semantic_error("Tuple binary operators require value elements", operator);
     }
 
-    if (is_array_type(left.type.kind) || is_array_type(right.type.kind)) {
-        return analyze_array_binary_types(analyzer, operator, left.type, right.type, operand_type);
-    }
-
-    if (left.type.kind == TypeTuple || right.type.kind == TypeTuple) {
-        return analyze_tuple_binary(analyzer, operator, left.type, right.type, operand_type);
-    }
-
     if (is_slice_type(left.type.kind) || is_slice_type(right.type.kind)) {
         semantic_error("Tuple binary operators do not support slice elements", operator);
     }
 
-    Type result = analyze_binary_operand_types(operator, left.type, right.type, operand_type);
+    Type result = analyze_value_binary_types(analyzer, operator, left.type, right.type, operand_type);
 
     if (result.kind == TypeString) {
         *operand_type = result;
@@ -113,36 +102,6 @@ void validate_tuple_prefix(Token operator, Type type)
     }
 }
 
-static bool apply_tuple_move_effect(Analyzer* analyzer, ASTNode* symbol, const TupleMoveEffect* move)
-{
-    if (move->symbol != symbol) {
-        return false;
-    }
-
-    if (move->restores) {
-        forget_tuple_moves(symbol, move->offset, 1);
-
-        return true;
-    }
-
-    remove_tuple_references(analyzer, symbol, move->offset, 1);
-    record_tuple_move(symbol, move->offset, 1);
-
-    return true;
-}
-
-bool apply_tuple_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionArrayEffects* effects)
-{
-    bool partial = false;
-
-    for (size_t i = 0; i < effects->tuple_moves.count; i++) {
-        bool applied = apply_tuple_move_effect(analyzer, symbol, effects->tuple_moves.data[i]);
-        partial = partial || applied;
-    }
-
-    return partial;
-}
-
 void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token)
 {
     Type type = get_node_data_type(argument);
@@ -197,7 +156,7 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
         element->type = expected;
     }
 
-    consume_array(analyzer, ast);
+    consume_owned_value(analyzer, ast);
 }
 
 static TupleElement get_expected_tuple_element(Type type, size_t index)
@@ -286,8 +245,10 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
     TupleElement element = type.tuple->elements[value];
     ast->index.type_id = element.type;
 
-    if (!analyzer->tuple_projection || element.reference != RefNone || element.type.kind != TypeTuple) {
-        validate_tuple_projection(ast);
+    bool aggregate = is_aggregate_type(element.type.kind);
+
+    if (!analyzer->aggregate_projection || element.reference != RefNone || !aggregate) {
+        validate_aggregate_projection(ast);
     }
 
     size_t slots = get_value_slot_count(element.type);
@@ -358,7 +319,7 @@ static void transfer_tuple_reference(Analyzer* analyzer, ASTNode* expression, Re
     }
 
     if (expression->type == ASTIndex) {
-        consume_tuple_element(analyzer, expression);
+        consume_aggregate_element(analyzer, expression);
     }
 }
 
@@ -656,27 +617,6 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     activate_tuple_access(analyzer, owner);
 }
 
-static void restore_tuple_element(ASTNode* ast)
-{
-    if (ast->index.operator.type != TokenEqual) {
-        return;
-    }
-
-    ASTNode* owner = get_root_binding(ast->index.array);
-    Vector* moves = get_tuple_moves(owner);
-
-    if (!moves->count) {
-        return;
-    }
-
-    size_t offset = get_tuple_binding_offset(ast);
-    Type type = get_node_data_type(ast->index.array);
-    TupleElement element = type.tuple->elements[ast->index.position];
-    size_t slots = get_tuple_element_slot_count(element);
-
-    forget_tuple_moves(owner, offset, slots);
-}
-
 void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
 {
     Type type = ast->index.type_id;
@@ -703,124 +643,6 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Tuple element assignment type does not match", ast->index.token);
     }
 
-    consume_array(analyzer, ast->index.value);
+    consume_owned_value(analyzer, ast->index.value);
     update_tuple_index_references(analyzer, ast);
-    restore_tuple_element(ast);
-}
-
-void validate_tuple_projection(ASTNode* ast)
-{
-    ASTNode* owner = get_root_binding(ast->index.array);
-
-    if (!owner) {
-        return;
-    }
-
-    Vector* moves = get_tuple_moves(owner);
-
-    if (!moves->count || (ast->type == ASTIndexAssignment && ast->index.operator.type == TokenEqual)) {
-        return;
-    }
-
-    size_t offset = get_tuple_binding_offset(ast);
-    Type type = get_node_data_type(ast->index.array);
-    TupleElement element = type.tuple->elements[ast->index.position];
-    size_t slots = get_tuple_element_slot_count(element);
-    bool moved = tuple_moves_overlap(moves, offset, slots);
-
-    if (moved) {
-        semantic_error("Tuple element is moved", ast->index.token);
-    }
-}
-
-static void consume_tuple_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t slots, Token token)
-{
-    bool has_reference_access = *get_shared_access_count(owner) || has_exclusive_access(owner);
-
-    if (has_reference_access) {
-        semantic_error("Cannot move an element while the tuple has active references", token);
-    }
-
-    bool active = is_variable_definition(owner) && owner->variable_definition.reference_access_active;
-
-    if (active) {
-        release_reference_access(analyzer, owner);
-    }
-
-    remove_tuple_references(analyzer, owner, offset, slots);
-    record_tuple_move(owner, offset, slots);
-
-    if (active) {
-        activate_tuple_access(analyzer, owner);
-    }
-}
-
-bool consume_tuple_element(Analyzer* analyzer, ASTNode* ast)
-{
-    Type source = get_node_data_type(ast->index.array);
-    ASTNode* owner = get_root_binding(ast->index.array);
-
-    if (source.kind != TypeTuple || !owner || get_reference_type(owner) != RefNone) {
-        return false;
-    }
-
-    validate_tuple_projection(ast);
-
-    size_t offset = get_tuple_binding_offset(ast);
-    TupleElement element = source.tuple->elements[ast->index.position];
-    size_t slots = get_tuple_element_slot_count(element);
-
-    consume_tuple_region(analyzer, owner, offset, slots, ast->index.token);
-
-    return true;
-}
-
-static void consume_destructured_element(Analyzer* analyzer, ASTNode* owner, TupleElement element, size_t offset,
-    Token token)
-{
-    bool owned = element.reference == RefNone && is_owned_type(element.type);
-
-    if (!owned && element.reference != RefExclusive) {
-        return;
-    }
-
-    size_t slots = get_tuple_element_slot_count(element);
-
-    consume_tuple_region(analyzer, owner, offset + element.offset, slots, token);
-}
-
-static bool can_destructure_source(ASTNode* binding, ASTNode* expression, ASTNode* owner)
-{
-    if (!binding->variable_definition.destructure_count || !is_tuple_value(expression)) {
-        return false;
-    }
-
-    return is_tuple_value(owner);
-}
-
-static void consume_destructured_elements(Analyzer* analyzer, ASTNode* owner, ASTNode* expression, Token token)
-{
-    Type type = get_node_data_type(expression);
-    size_t offset = get_tuple_binding_offset(expression);
-
-    for (size_t i = 0; i < type.tuple->count; i++) {
-        consume_destructured_element(analyzer, owner, type.tuple->elements[i], offset, token);
-    }
-}
-
-bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
-{
-    ASTNode* owner = get_root_binding(expression);
-    bool destructuring = can_destructure_source(binding, expression, owner);
-
-    if (!destructuring) {
-        return false;
-    }
-
-    Token token = binding->variable_definition.token;
-
-    set_reference_origins_from_expression(analyzer, binding, expression);
-    consume_destructured_elements(analyzer, owner, expression, token);
-
-    return true;
 }

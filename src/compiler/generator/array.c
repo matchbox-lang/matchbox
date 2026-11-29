@@ -10,9 +10,9 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/operand.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
 #include <stddef.h>
@@ -153,27 +153,16 @@ static void compile_array_prefix_loop(Compiler* compiler, TokenType operator_typ
 static Operand compile_array_leaf_binary(Compiler* compiler, const BinaryOperation* operation,
     Operand left, Operand right, Type left_type, Type right_type)
 {
-    TokenType operator_type = operation->operator_type;
-    Type result_type = get_array_leaf_type(operation->result_type);
-    Type operand_type = operation->operand_type;
+    BinaryOperation leaf = *operation;
+    leaf.result_type = get_array_leaf_type(operation->result_type);
+    leaf.left_type = left_type;
+    leaf.right_type = right_type;
 
-    if (is_equality_token(operator_type)) {
-        operator_type = TokenEqualEqual;
+    if (is_equality_token(leaf.operator_type)) {
+        leaf.operator_type = TokenEqualEqual;
     }
 
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        return emit_tuple_binary_value(
-            compiler, operator_type, left_type, right_type, result_type, operand_type, left, right);
-    }
-
-    if (operator_type == TokenPower || result_type.kind == TypeString) {
-        return emit_binary_builtin(compiler, operator_type, left_type, right_type, left, right);
-    }
-
-    left = convert_operand(compiler, left, left_type, operand_type);
-    right = convert_operand(compiler, right, right_type, operand_type);
-
-    return emit_binary_operator(compiler, operator_type, operand_type, left, right);
+    return emit_element_binary(compiler, &leaf, left, right);
 }
 
 static Operand load_array_binary_operand(Compiler* compiler, Operand source, Operand offset, Type type)
@@ -460,6 +449,26 @@ Operand compile_array_copy(Compiler* compiler, ASTNode* ast, bool discard)
     Operand source = compile_expression(compiler, argument, false);
 
     return emit_array_copy(compiler, ast->builtin_call.builtin, type, source, discard);
+}
+
+Operand compile_array_index(Compiler* compiler, ASTNode* ast)
+{
+    Operand source = compile_index_address(compiler, ast);
+
+    if (!ast->index.moves_value) {
+        return source;
+    }
+
+    static const Builtin builtin = {
+        .name = "copy",
+        .entry = builtin_copy_array,
+        .param_count = 1,
+        .params = {TypeArray},
+        .return_type_id = TypeArray,
+        .constant_evaluable = true
+    };
+
+    return emit_array_copy(compiler, &builtin, ast->index.type_id, source, false);
 }
 
 Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard)

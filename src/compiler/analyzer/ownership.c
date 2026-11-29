@@ -19,39 +19,13 @@
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 
-static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionArrayEffects* effects)
+void analyze_ownership_branch(
+    Analyzer* analyzer, Vector* states, ASTNode* branch, Type expected_type, Type* type, bool moves_result)
 {
-    bool active = is_variable_definition(symbol) && symbol->variable_definition.reference_access_active;
-
-    if (active) {
-        release_reference_access(analyzer, symbol);
-    }
-
-    bool partial = apply_tuple_move_effects(analyzer, symbol, effects);
-
-    if (!partial) {
-        set_moved_state(symbol, true);
-
-        return;
-    }
-
-    if (active) {
-        activate_tuple_access(analyzer, symbol);
-    }
-}
-
-static void apply_function_array_moves(Analyzer* analyzer, ASTNode* function)
-{
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    if (!effects) {
-        return;
-    }
-
-    Vector* moves = &effects->moves;
-
-    for (size_t i = 0; i < moves->count; i++) {
-        apply_binding_move_effects(analyzer, moves->data[i], effects);
-    }
+    apply_ownership_states(analyzer, states);
+    release_references_dead_on_branch(analyzer, states, branch, NULL);
+    *type = analyze_else_branch(analyzer, branch, expected_type, moves_result);
+    update_ownership_states(analyzer, states);
 }
 
 static void apply_function_possible_initializations(ASTNode* function)
@@ -86,56 +60,108 @@ static void apply_function_array_initializations(ASTNode* function)
     }
 }
 
+static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, const TupleMoveEffect* move)
+{
+    if (move->symbol != symbol) {
+        return false;
+    }
+
+    if (move->restores) {
+        forget_tuple_moves(symbol, move->offset, 1);
+
+        return true;
+    }
+
+    Type type = get_node_data_type(symbol);
+    size_t offset = get_ownership_reference_offset(type, move->offset);
+
+    remove_tuple_references(analyzer, symbol, offset, 1);
+    record_tuple_move(symbol, move->offset, 1);
+
+    return true;
+}
+
+static bool apply_aggregate_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionArrayEffects* effects)
+{
+    bool partial = false;
+
+    for (size_t i = 0; i < effects->tuple_moves.count; i++) {
+        bool applied = apply_aggregate_move_effect(analyzer, symbol, effects->tuple_moves.data[i]);
+        partial = partial || applied;
+    }
+
+    return partial;
+}
+
+static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionArrayEffects* effects)
+{
+    bool active = is_variable_definition(symbol) && symbol->variable_definition.reference_access_active;
+
+    if (active) {
+        release_reference_access(analyzer, symbol);
+    }
+
+    bool partial = apply_aggregate_move_effects(analyzer, symbol, effects);
+
+    if (!partial) {
+        set_moved_state(symbol, true);
+
+        return;
+    }
+
+    if (active) {
+        activate_tuple_access(analyzer, symbol);
+    }
+}
+
+static void apply_function_array_moves(Analyzer* analyzer, ASTNode* function)
+{
+    FunctionArrayEffects* effects = function->function_definition.array_effects;
+    if (!effects) {
+        return;
+    }
+
+    Vector* moves = &effects->moves;
+
+    for (size_t i = 0; i < moves->count; i++) {
+        apply_binding_move_effects(analyzer, moves->data[i], effects);
+    }
+}
+
 void apply_function_ownership_effects(Analyzer* analyzer, ASTNode* function)
 {
     apply_function_array_moves(analyzer, function);
     apply_function_array_initializations(function);
 }
 
-static void consume_array_variable(Analyzer* analyzer, ASTNode* ast)
+static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
 {
-    ASTNode* symbol = ast->variable.symbol;
-    const Vector* symbol_tuple_references = get_tuple_references(analyzer, symbol);
-    bool moved = is_moved(symbol);
-    bool exclusive = has_exclusive_access(symbol);
-    size_t shared = *get_shared_access_count(symbol);
+    ASTNode* symbol = state->symbol;
 
-    if (moved || exclusive || shared) {
-        semantic_error("Cannot move an unavailable array", ast->variable.token);
-    }
+    set_tuple_reference_vector(analyzer, symbol, &state->tuple_references);
 
-    set_moved_state(symbol, true);
+    Vector* moves = get_tuple_moves(symbol);
 
-    if (symbol_tuple_references->count && is_variable_definition(symbol)
-        && symbol->variable_definition.reference_access_active) {
-        release_reference_access(analyzer, symbol);
-    }
-}
+    copy_tuple_moves(moves, &state->tuple_moves);
+    *get_shared_access_count(symbol) = state->shared_access_count;
+    set_exclusive_access(symbol, state->exclusive_access_active);
+    set_moved_state(symbol, state->moved);
 
-static void consume_index_owner(Analyzer* analyzer, ASTNode* ast)
-{
-    bool consumed = consume_tuple_element(analyzer, ast);
-
-    if (!consumed) {
-        semantic_error("Cannot move an array element out of its owner", ast->index.token);
-    }
-}
-
-void consume_array(Analyzer* analyzer, ASTNode* ast)
-{
-    Type type = get_node_data_type(ast);
-    ReferenceType reference = get_reference_type(ast);
-
-    if (!is_owned_type(type) || reference != RefNone) {
+    if (!is_variable_definition(symbol)) {
         return;
     }
 
-    if (ast->type == ASTIndex) {
-        consume_index_owner(analyzer, ast);
-    }
+    Vector* origins = get_reference_origins(symbol);
 
-    if (ast->type == ASTVariable) {
-        consume_array_variable(analyzer, ast);
+    copy_reference_origins(origins, &state->reference_origins);
+    symbol->variable_definition.binding_state = state->binding_state;
+    symbol->variable_definition.reference_access_active = state->reference_access_active;
+}
+
+void apply_ownership_states(Analyzer* analyzer, Vector* states)
+{
+    for (size_t i = 0; i < count_vector(states); i++) {
+        apply_ownership_state(analyzer, get_vector_at(states, i));
     }
 }
 
@@ -198,6 +224,224 @@ void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope)
     }
 }
 
+static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t slots, Token token)
+{
+    bool has_reference_access = *get_shared_access_count(owner) || has_exclusive_access(owner);
+
+    if (has_reference_access) {
+        semantic_error("Cannot move an element while its owner has active references", token);
+    }
+
+    bool active = is_variable_definition(owner) && owner->variable_definition.reference_access_active;
+
+    if (active) {
+        release_reference_access(analyzer, owner);
+    }
+
+    Type type = get_node_data_type(owner);
+    size_t reference_offset = get_ownership_reference_offset(type, offset);
+    size_t reference_end = get_ownership_reference_offset(type, offset + slots - 1);
+
+    remove_tuple_references(analyzer, owner, reference_offset, reference_end - reference_offset + 1);
+    record_tuple_move(owner, offset, slots);
+
+    if (active) {
+        activate_tuple_access(analyzer, owner);
+    }
+}
+
+static size_t get_index_ownership_slot_count(ASTNode* ast)
+{
+    Type type = ast->index.type_id;
+
+    if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
+        return 1;
+    }
+
+    return get_ownership_slot_count(type);
+}
+
+static bool is_owned_projection(ASTNode* ast)
+{
+    if (get_reference_type(ast) != RefNone) {
+        return false;
+    }
+
+    if (ast->type != ASTIndex) {
+        return true;
+    }
+
+    Type type = get_node_data_type(ast->index.array);
+
+    if (!ast->index.constant || (type.kind != TypeTuple && !is_array_type(type.kind))) {
+        return false;
+    }
+
+    return is_owned_projection(ast->index.array);
+}
+
+static bool can_consume_aggregate_element(ASTNode* ast, ASTNode* owner)
+{
+    Type source = get_node_data_type(ast->index.array);
+
+    if (!is_aggregate_type(source.kind) || !owner || !ast->index.constant) {
+        return false;
+    }
+
+    return is_owned_projection(ast->index.array);
+}
+
+bool consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* owner = get_root_binding(ast->index.array);
+
+    if (!can_consume_aggregate_element(ast, owner)) {
+        return false;
+    }
+
+    validate_aggregate_projection(ast);
+
+    size_t offset = get_ownership_binding_offset(ast);
+    size_t slots = get_index_ownership_slot_count(ast);
+
+    ast->index.moves_value = true;
+
+    consume_aggregate_region(analyzer, owner, offset, slots, ast->index.token);
+
+    return true;
+}
+
+static void consume_destructured_element(Analyzer* analyzer, ASTNode* owner, Type type, size_t index,
+    size_t offset, Token token)
+{
+    Type element = {.kind = TypeUnknown};
+    ReferenceType reference = RefNone;
+
+    if (type.kind == TypeTuple) {
+        element = type.tuple->elements[index].type;
+        reference = type.tuple->elements[index].reference;
+    } else {
+        element = type.array->element_type;
+    }
+
+    bool owned = reference == RefNone && is_owned_type(element);
+
+    if (!owned && reference != RefExclusive) {
+        return;
+    }
+
+    size_t position = get_ownership_element_offset(type, index);
+    size_t slots = get_ownership_slot_count(element);
+
+    if (reference != RefNone && !is_slice_type(element.kind)) {
+        slots = 1;
+    }
+
+    consume_aggregate_region(analyzer, owner, offset + position, slots, token);
+}
+
+static bool is_aggregate_value(ASTNode* ast)
+{
+    if (!ast || get_reference_type(ast) != RefNone) {
+        return false;
+    }
+
+    Type type = get_node_data_type(ast);
+
+    return type.kind == TypeTuple || is_array_type(type.kind);
+}
+
+static bool can_consume_destructuring_source(ASTNode* binding, ASTNode* expression, ASTNode* owner)
+{
+    if (!binding->variable_definition.destructure_count || !is_aggregate_value(expression)) {
+        return false;
+    }
+
+    return is_aggregate_value(owner) && is_owned_projection(expression);
+}
+
+bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
+{
+    ASTNode* owner = get_root_binding(expression);
+
+    if (!can_consume_destructuring_source(binding, expression, owner)) {
+        return false;
+    }
+
+    Type type = get_node_data_type(expression);
+    size_t offset = get_ownership_binding_offset(expression);
+    size_t count = binding->variable_definition.destructure_count;
+    Token token = binding->variable_definition.token;
+    size_t actual_count = type.kind == TypeTuple ? type.tuple->count : type.array->count;
+
+    if (count != actual_count) {
+        semantic_error("Destructuring element count does not match", token);
+    }
+
+    set_reference_origins_from_expression(analyzer, binding, expression);
+
+    for (size_t i = 0; i < count; i++) {
+        consume_destructured_element(analyzer, owner, type, i, offset, token);
+    }
+
+    return true;
+}
+
+static void consume_index_owner(Analyzer* analyzer, ASTNode* ast)
+{
+    bool consumed = consume_aggregate_element(analyzer, ast);
+
+    if (!consumed) {
+        semantic_error("Cannot move an array element out of its owner", ast->index.token);
+    }
+}
+
+static bool should_release_owned_reference_access(ASTNode* symbol, const Vector* references)
+{
+    if (!references->count || !is_variable_definition(symbol)) {
+        return false;
+    }
+
+    return symbol->variable_definition.reference_access_active;
+}
+
+static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* symbol = ast->variable.symbol;
+    const Vector* symbol_tuple_references = get_tuple_references(analyzer, symbol);
+    bool moved = is_moved(symbol);
+    bool exclusive = has_exclusive_access(symbol);
+    size_t shared = *get_shared_access_count(symbol);
+
+    if (moved || exclusive || shared) {
+        semantic_error("Cannot move an unavailable array", ast->variable.token);
+    }
+
+    set_moved_state(symbol, true);
+
+    if (should_release_owned_reference_access(symbol, symbol_tuple_references)) {
+        release_reference_access(analyzer, symbol);
+    }
+}
+
+void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
+{
+    Type type = get_node_data_type(ast);
+    ReferenceType reference = get_reference_type(ast);
+
+    if (!is_owned_type(type) || reference != RefNone) {
+        return;
+    }
+
+    if (ast->type == ASTIndex) {
+        consume_index_owner(analyzer, ast);
+    }
+
+    if (ast->type == ASTVariable) {
+        consume_owned_variable(analyzer, ast);
+    }
+}
+
 static void init_ownership_state_copy(OwnershipState* destination, OwnershipState* source)
 {
     *destination = *source;
@@ -223,46 +467,6 @@ void copy_ownership_states(Vector* destination, Vector* source)
     }
 }
 
-static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
-{
-    ASTNode* symbol = state->symbol;
-
-    set_tuple_reference_vector(analyzer, symbol, &state->tuple_references);
-
-    Vector* moves = get_tuple_moves(symbol);
-
-    copy_tuple_moves(moves, &state->tuple_moves);
-
-    *get_shared_access_count(symbol) = state->shared_access_count;
-    set_exclusive_access(symbol, state->exclusive_access_active);
-    set_moved_state(symbol, state->moved);
-
-    if (!is_variable_definition(symbol)) {
-        return;
-    }
-
-    Vector* origins = get_reference_origins(symbol);
-    copy_reference_origins(origins, &state->reference_origins);
-    symbol->variable_definition.binding_state = state->binding_state;
-    symbol->variable_definition.reference_access_active = state->reference_access_active;
-}
-
-void apply_ownership_states(Analyzer* analyzer, Vector* states)
-{
-    for (size_t i = 0; i < count_vector(states); i++) {
-        apply_ownership_state(analyzer, get_vector_at(states, i));
-    }
-}
-
-void update_ownership_states(Analyzer* analyzer, Vector* states)
-{
-    for (size_t i = 0; i < count_vector(states); i++) {
-        OwnershipState* state = get_vector_at(states, i);
-
-        update_ownership_state(analyzer, state);
-    }
-}
-
 void free_ownership_states(Vector* states)
 {
     for (size_t i = 0; i < count_vector(states); i++) {
@@ -276,32 +480,17 @@ void free_ownership_states(Vector* states)
     free_vector(states);
 }
 
-void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNode* branch, ASTNode* binding)
+void merge_ownership_outcome(Analyzer* analyzer, Vector* merged_states, Vector* states, bool* initialized)
 {
-    for (size_t i = 0; i < count_vector(states); i++) {
-        OwnershipState* state = get_vector_at(states, i);
-        ASTNode* symbol = state->symbol;
+    if (!*initialized) {
+        copy_ownership_states(merged_states, states);
+        *initialized = true;
 
-        if (!is_variable_definition(symbol) || !symbol->variable_definition.reference_access_active) {
-            continue;
-        }
-
-        StringObject* id = symbol->variable_definition.id;
-        if (branch_uses_reference(branch, id, binding) || continuation_uses_reference(analyzer, id)) {
-            continue;
-        }
-
-        release_reference_access(analyzer, symbol);
+        return;
     }
-}
 
-void analyze_ownership_branch(
-    Analyzer* analyzer, Vector* states, ASTNode* branch, Type expected_type, Type* type, bool moves_result)
-{
-    apply_ownership_states(analyzer, states);
-    release_references_dead_on_branch(analyzer, states, branch, NULL);
-    *type = analyze_else_branch(analyzer, branch, expected_type, moves_result);
-    update_ownership_states(analyzer, states);
+    merge_ownership_states(analyzer, merged_states, states);
+    update_ownership_states(analyzer, merged_states);
 }
 
 static BindingState merge_binding_states(BindingState left, BindingState right)
@@ -339,108 +528,49 @@ void merge_ownership_states(Analyzer* analyzer, Vector* then_states, Vector* els
     }
 }
 
-static void validate_loop_reference_origins(OwnershipState* entry, Token token)
+static bool is_global_owned_binding(ASTNode* symbol)
 {
-    Vector* origins = get_reference_origins(entry->symbol);
-    size_t count = count_vector(origins);
+    Scope* scope = get_scope(symbol);
+    Type type = get_node_data_type(symbol);
 
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* origin = get_vector_at(origins, i);
-        bool existing = contains_reference_origin(&entry->reference_origins, origin);
-
-        if (!existing) {
-            semantic_error("Cannot change origin of an outer reference", token);
-        }
-    }
+    return is_top_level_scope(scope) && is_owned_type(type);
 }
 
-static void validate_loop_initialization(OwnershipState* entry, Token token)
+static bool requires_return_initialization(OwnershipState* state)
 {
-    ASTNode* symbol = entry->symbol;
-
-    if (!is_variable_definition(symbol) || symbol->variable_definition.binding_type == BindingMutable
-        || entry->binding_state != BindingUninitialized) {
-        return;
+    if (state->binding_state == BindingInitialized) {
+        return false;
     }
 
-    if (symbol->variable_definition.binding_state != BindingUninitialized) {
-        semantic_error("Cannot initialize fixed outer binding across iterations", token);
-    }
+    return is_global_owned_binding(state->symbol);
 }
 
-static void validate_loop_tuple_moves(OwnershipState* entry, Token token)
-{
-    Vector* moves = get_tuple_moves(entry->symbol);
-    bool unchanged = tuple_moves_include(&entry->tuple_moves, moves);
-
-    if (!unchanged) {
-        semantic_error("Cannot move an outer tuple element across iterations", token);
-    }
-}
-
-void validate_loop_ownership(Vector* entry_states, Token token)
-{
-    size_t count = count_vector(entry_states);
-
-    for (size_t i = 0; i < count; i++) {
-        OwnershipState* entry = get_vector_at(entry_states, i);
-        ASTNode* symbol = entry->symbol;
-        bool moved = is_moved(symbol);
-
-        if (moved && !entry->moved) {
-            semantic_error("Cannot move outer reference across iterations", token);
-        }
-
-        validate_loop_tuple_moves(entry, token);
-        validate_loop_reference_origins(entry, token);
-        validate_loop_initialization(entry, token);
-    }
-}
-
-void merge_ownership_outcome(Analyzer* analyzer, Vector* merged_states, Vector* states, bool* initialized)
-{
-    if (!*initialized) {
-        copy_ownership_states(merged_states, states);
-        *initialized = true;
-
-        return;
-    }
-
-    merge_ownership_states(analyzer, merged_states, states);
-    update_ownership_states(analyzer, merged_states);
-}
-
-static void record_function_array_initialization(ASTNode* function, OwnershipState* state)
+static void record_uninitialized_array_return(ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
-    bool initialized = is_initialized(symbol);
-    bool possible = symbol->variable_definition.binding_state != BindingUninitialized;
-    bool uninitialized_return = false;
 
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    if (effects) {
-        uninitialized_return = contains_binding(&effects->uninitialized_returns, symbol);
-    }
-
-    bool initializes = state->binding_state != BindingInitialized && initialized && !uninitialized_return;
-    bool possibly_initializes = state->binding_state == BindingUninitialized && possible;
-    symbol->variable_definition.binding_state = state->binding_state;
-
-    if (!initializes && !possibly_initializes) {
+    if (!requires_return_initialization(state)) {
         return;
     }
 
+    FunctionArrayEffects* effects = function->function_definition.array_effects;
     if (!effects) {
         effects = create_function_array_effects(function);
     }
 
-    if (initializes) {
-        push_vector_item(&effects->initializations, symbol);
+    push_vector_item(&effects->uninitialized_returns, symbol);
+}
+
+void record_array_return_initializations(Analyzer* analyzer)
+{
+    Vector states;
+    capture_ownership_states(analyzer, &states, analyzer->current_scope);
+
+    for (size_t i = 0; i < states.count; i++) {
+        record_uninitialized_array_return(analyzer->function, states.data[i]);
     }
 
-    if (possibly_initializes) {
-        push_vector_item(&effects->possible_initializations, symbol);
-    }
+    free_ownership_states(&states);
 }
 
 static void record_tuple_slot_move(ASTNode* function, OwnershipState* state, void* move)
@@ -501,13 +631,44 @@ static void record_array_move_effect(ASTNode* function, OwnershipState* state)
     record_tuple_move_effects(function, state);
 }
 
+static void record_function_array_initialization(ASTNode* function, OwnershipState* state)
+{
+    ASTNode* symbol = state->symbol;
+    bool initialized = is_initialized(symbol);
+    bool possible = symbol->variable_definition.binding_state != BindingUninitialized;
+    bool uninitialized_return = false;
+
+    FunctionArrayEffects* effects = function->function_definition.array_effects;
+    if (effects) {
+        uninitialized_return = contains_binding(&effects->uninitialized_returns, symbol);
+    }
+
+    bool initializes = state->binding_state != BindingInitialized && initialized && !uninitialized_return;
+    bool possibly_initializes = state->binding_state == BindingUninitialized && possible;
+    symbol->variable_definition.binding_state = state->binding_state;
+
+    if (!initializes && !possibly_initializes) {
+        return;
+    }
+
+    if (!effects) {
+        effects = create_function_array_effects(function);
+    }
+
+    if (initializes) {
+        push_vector_item(&effects->initializations, symbol);
+    }
+
+    if (possibly_initializes) {
+        push_vector_item(&effects->possible_initializations, symbol);
+    }
+}
+
 static void record_function_array_move(ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
-    Scope* scope = get_scope(symbol);
-    Type type = get_node_data_type(symbol);
 
-    if (!is_top_level_scope(scope) || !is_owned_type(type)) {
+    if (!is_global_owned_binding(symbol)) {
         return;
     }
 
@@ -570,33 +731,148 @@ void record_function_array_moves(Analyzer* analyzer, ASTNode* function, Vector* 
     free_ownership_states(states);
 }
 
-static void record_uninitialized_array_return(ASTNode* function, OwnershipState* state)
+void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNode* branch, ASTNode* binding)
 {
-    ASTNode* symbol = state->symbol;
-    Scope* scope = get_scope(symbol);
-    Type type = get_node_data_type(symbol);
+    for (size_t i = 0; i < count_vector(states); i++) {
+        OwnershipState* state = get_vector_at(states, i);
+        ASTNode* symbol = state->symbol;
 
-    if (!is_top_level_scope(scope) || !is_owned_type(type)
-        || state->binding_state == BindingInitialized) {
+        if (!is_variable_definition(symbol) || !symbol->variable_definition.reference_access_active) {
+            continue;
+        }
+
+        StringObject* id = symbol->variable_definition.id;
+        if (branch_uses_reference(branch, id, binding) || continuation_uses_reference(analyzer, id)) {
+            continue;
+        }
+
+        release_reference_access(analyzer, symbol);
+    }
+}
+
+void restore_aggregate_element(ASTNode* ast)
+{
+    Type source = get_node_data_type(ast->index.array);
+    bool copyable_element = is_array_type(source.kind) && !is_owned_type(ast->index.type_id);
+
+    if (ast->index.operator.type != TokenEqual || copyable_element) {
         return;
     }
 
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    if (!effects) {
-        effects = create_function_array_effects(function);
+    ASTNode* owner = get_root_binding(ast->index.array);
+    Vector* moves = get_tuple_moves(owner);
+
+    if (!moves->count) {
+        return;
     }
 
-    push_vector_item(&effects->uninitialized_returns, symbol);
+    size_t offset = get_ownership_binding_offset(ast);
+    size_t slots = get_index_ownership_slot_count(ast);
+
+    forget_tuple_moves(owner, offset, slots);
 }
 
-void record_array_return_initializations(Analyzer* analyzer)
+void update_ownership_states(Analyzer* analyzer, Vector* states)
 {
-    Vector states;
-    capture_ownership_states(analyzer, &states, analyzer->current_scope);
+    for (size_t i = 0; i < count_vector(states); i++) {
+        OwnershipState* state = get_vector_at(states, i);
 
-    for (size_t i = 0; i < states.count; i++) {
-        record_uninitialized_array_return(analyzer->function, states.data[i]);
+        update_ownership_state(analyzer, state);
+    }
+}
+
+void validate_aggregate_projection(ASTNode* ast)
+{
+    ASTNode* owner = get_root_binding(ast->index.array);
+
+    if (!owner) {
+        return;
     }
 
-    free_ownership_states(&states);
+    Vector* moves = get_tuple_moves(owner);
+
+    Type source = get_node_data_type(ast->index.array);
+    bool restorable = source.kind == TypeTuple || is_owned_type(ast->index.type_id);
+    bool restoring = ast->type == ASTIndexAssignment && ast->index.operator.type == TokenEqual && restorable;
+
+    if (!moves->count || restoring) {
+        return;
+    }
+
+    size_t offset = get_ownership_binding_offset(ast);
+    size_t slots = get_index_ownership_slot_count(ast);
+
+    bool moved = tuple_moves_overlap(moves, offset, slots);
+
+    if (moved) {
+        semantic_error("Element is moved", ast->index.token);
+    }
+}
+
+static bool requires_loop_initialization_check(OwnershipState* entry)
+{
+    ASTNode* symbol = entry->symbol;
+
+    if (!is_variable_definition(symbol)) {
+        return false;
+    }
+
+    return symbol->variable_definition.binding_type != BindingMutable && entry->binding_state == BindingUninitialized;
+}
+
+static void validate_loop_initialization(OwnershipState* entry, Token token)
+{
+    ASTNode* symbol = entry->symbol;
+
+    if (!requires_loop_initialization_check(entry)) {
+        return;
+    }
+
+    if (symbol->variable_definition.binding_state != BindingUninitialized) {
+        semantic_error("Cannot initialize fixed outer binding across iterations", token);
+    }
+}
+
+static void validate_loop_reference_origins(OwnershipState* entry, Token token)
+{
+    Vector* origins = get_reference_origins(entry->symbol);
+    size_t count = count_vector(origins);
+
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* origin = get_vector_at(origins, i);
+        bool existing = contains_reference_origin(&entry->reference_origins, origin);
+
+        if (!existing) {
+            semantic_error("Cannot change origin of an outer reference", token);
+        }
+    }
+}
+
+static void validate_loop_tuple_moves(OwnershipState* entry, Token token)
+{
+    Vector* moves = get_tuple_moves(entry->symbol);
+    bool unchanged = tuple_moves_include(&entry->tuple_moves, moves);
+
+    if (!unchanged) {
+        semantic_error("Cannot move an outer tuple element across iterations", token);
+    }
+}
+
+void validate_loop_ownership(Vector* entry_states, Token token)
+{
+    size_t count = count_vector(entry_states);
+
+    for (size_t i = 0; i < count; i++) {
+        OwnershipState* entry = get_vector_at(entry_states, i);
+        ASTNode* symbol = entry->symbol;
+        bool moved = is_moved(symbol);
+
+        if (moved && !entry->moved) {
+            semantic_error("Cannot move outer reference across iterations", token);
+        }
+
+        validate_loop_tuple_moves(entry, token);
+        validate_loop_reference_origins(entry, token);
+        validate_loop_initialization(entry, token);
+    }
 }

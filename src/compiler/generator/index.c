@@ -300,7 +300,7 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
     }
 
     if (is_array_type(ast->index.type_id.kind)) {
-        return compile_index_address(compiler, ast);
+        return compile_array_index(compiler, ast);
     }
 
     size_t slots = get_type_slot_count(ast->index.type_id.kind);

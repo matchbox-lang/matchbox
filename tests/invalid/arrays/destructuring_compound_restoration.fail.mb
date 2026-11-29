@@ -1,0 +1,4 @@
+let values = [[1, 2], [3, 4]]
+let first, second = values
+
+values[0][0] += 1

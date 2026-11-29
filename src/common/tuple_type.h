@@ -29,7 +29,6 @@ bool tuple_field_names_valid(const TupleType* tuple);
 size_t get_tuple_element_slot_count(TupleElement element);
 bool tuple_types_equal(const TupleType* left, const TupleType* right);
 bool tuple_shapes_equal(Type left, Type right);
-bool is_owned_type(Type type);
 bool has_exclusive_tuple_reference(Type type);
 
 #endif

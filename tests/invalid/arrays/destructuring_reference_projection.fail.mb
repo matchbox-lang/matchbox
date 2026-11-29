@@ -1,0 +1,3 @@
+let values = [[1, 2], [3, 4]]
+let container = (matrix: &values, flag: true)
+let first, second = container.matrix

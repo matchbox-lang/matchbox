@@ -459,7 +459,7 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
     bool tuple_reference = get_reference_type(binding) == RefExclusive && expression->type == ASTIndex;
 
     if (tuple_reference) {
-        consume_tuple_element(analyzer, expression);
+        consume_aggregate_element(analyzer, expression);
     }
 
     bool transfers_exclusive = transfers_exclusive_reference(binding, expression);

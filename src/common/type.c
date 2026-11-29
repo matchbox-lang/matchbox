@@ -254,6 +254,74 @@ size_t get_value_slot_count(Type type)
     return get_type_slot_count(type.kind);
 }
 
+static size_t get_element_ownership_slot_count(TupleElement element)
+{
+    if (element.reference != RefNone) {
+        return get_tuple_element_slot_count(element);
+    }
+
+    return get_ownership_slot_count(element.type);
+}
+
+size_t get_ownership_slot_count(Type type)
+{
+    if (is_array_type(type.kind)) {
+        return get_ownership_element_offset(type, type.array->count);
+    }
+
+    if (type.kind == TypeTuple) {
+        return get_ownership_element_offset(type, type.tuple->count);
+    }
+
+    return get_value_slot_count(type);
+}
+
+size_t get_ownership_element_offset(Type type, size_t index)
+{
+    if (is_array_type(type.kind)) {
+        size_t slots = get_ownership_slot_count(type.array->element_type);
+
+        return 1 + index * slots;
+    }
+
+    size_t offset = 0;
+
+    for (size_t i = 0; i < index; i++) {
+        TupleElement element = type.tuple->elements[i];
+        size_t slots = get_element_ownership_slot_count(element);
+
+        offset += slots;
+    }
+
+    return offset;
+}
+
+size_t get_ownership_reference_offset(Type type, size_t offset)
+{
+    if (type.kind != TypeTuple) {
+        return 0;
+    }
+
+    size_t index = 0;
+    size_t start = 0;
+    size_t end = 0;
+
+    while (index < type.tuple->count && end <= offset) {
+        start = end;
+        index++;
+        end = get_ownership_element_offset(type, index);
+    }
+
+    TupleElement element = type.tuple->elements[index - 1];
+    size_t inner = offset - start;
+
+    if (element.reference == RefNone) {
+        inner = get_ownership_reference_offset(element.type, offset - start);
+    }
+
+    return element.offset + inner;
+}
+
 size_t get_type_storage_size(Type type)
 {
     if (type.kind == TypeTuple) {
@@ -316,9 +384,38 @@ bool integer_literal_fits_type(uint64_t value, bool negative, Type type)
     return negative ? value <= limit : value < limit;
 }
 
+bool is_aggregate_type(TypeKind kind)
+{
+    return kind == TypeTuple || is_array_type(kind);
+}
+
 bool is_array_type(TypeKind kind)
 {
     return kind == TypeArray;
+}
+
+static bool is_owned_tuple_element(TupleElement element)
+{
+    if (element.reference == RefExclusive) {
+        return true;
+    }
+
+    return element.reference == RefNone && is_owned_type(element.type);
+}
+
+bool is_owned_type(Type type)
+{
+    if (type.kind != TypeTuple) {
+        return is_array_type(type.kind);
+    }
+
+    size_t index = 0;
+
+    while (index < type.tuple->count && !is_owned_tuple_element(type.tuple->elements[index])) {
+        index++;
+    }
+
+    return index < type.tuple->count;
 }
 
 bool is_contiguous_type(TypeKind kind)

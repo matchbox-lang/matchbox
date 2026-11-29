@@ -17,7 +17,8 @@ These rules apply to implementation code, tests, and verification scripts.
 - Keep conditional includes in their existing preprocessor branches and apply include ordering within each branch
 - Create, initialize, and copy `ASTNode` instances only through AST helpers in `ast.c` and `ast.h`. Do not use local struct initializers or fabricate AST nodes in the compiler, optimizer, or analyzer to reuse existing logic; extract shared helpers that operate directly on types or operands instead
 - Do not use nested `if`, `while`, or `for` statements. Prefer guard clauses, early returns, or extracted helper functions
-- Write conditionals across multiple lines, including conditional expressions used in assignments. Place each branch body on its own indented lines; never write an entire conditional on one line unless testing single line parsing
+- Simplify complex or multiline boolean expressions with named variables, helpers, or guard clauses, including in conditions, assignments, and return statements. Preserve short-circuit behavior and evaluation order
+- Place each conditional branch body on its own indented lines; never write an entire conditional statement on one line unless testing single line parsing
 - Do not use nested function calls
 - Do not wrap code until a line reaches more than 120 columns in length
 - Place return statements on a new line unless the return is the only statement
@@ -50,6 +51,7 @@ These rules apply to implementation code, tests, and verification scripts.
 - Keep the `tests` directory focused on language syntax, features, and errors. Tests can and should use built-in functions where useful
 - Put tests for each new feature in dedicated, focused test files instead of appending examples to existing feature files. Group related cases together and avoid separate files for each numeric overload
 - Smaller, more focused tests are preferred than creating tests with dozens lines
+- Use short, concise test names
 
 # Temporary Files
 

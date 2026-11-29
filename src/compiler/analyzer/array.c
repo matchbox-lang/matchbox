@@ -8,7 +8,6 @@
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/ast.h"
@@ -58,13 +57,7 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
 
     Type left_leaf = get_array_leaf_type(left);
     Type right_leaf = get_array_leaf_type(right);
-    Type result;
-
-    if (left_leaf.kind == TypeTuple || right_leaf.kind == TypeTuple) {
-        result = analyze_tuple_binary(analyzer, operator, left_leaf, right_leaf, operand_type);
-    } else {
-        result = analyze_binary_operand_types(operator, left_leaf, right_leaf, operand_type);
-    }
+    Type result = analyze_value_binary_types(analyzer, operator, left_leaf, right_leaf, operand_type);
 
     if (equality) {
         return (Type){.kind = TypeBool};
@@ -291,7 +284,7 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
         semantic_error("Array element type does not match", token);
     }
 
-    consume_array(analyzer, element);
+    consume_owned_value(analyzer, element);
 }
 
 static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)

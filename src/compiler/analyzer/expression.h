@@ -6,6 +6,7 @@
 Type analyze_binary_operand_types(Token operator, Type left_type, Type right_type, Type* operand_type);
 void analyze_binary(Analyzer* analyzer, ASTNode* ast);
 void analyze_prefix(Analyzer* analyzer, ASTNode* ast);
+Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
 void validate_prefix_operand_type(Token operator, Type type);
 
 #endif

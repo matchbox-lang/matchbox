@@ -1,0 +1,31 @@
+test "nested restoration" {
+    var container = (matrix: [[1, 2], [3, 4]], flag: true)
+    let first, second = container.matrix
+
+    assert(container.flag)
+
+    container.matrix[0] = [5, 6]
+    container.matrix[1] = [7, 8]
+    
+    let restored = container
+
+    assert(first[0] == 1)
+    assert(second[1] == 4)
+    assert(restored.matrix[0][1] == 6)
+}
+
+var source_calls = 0
+
+func destructuring_source() -> i32[2][2] {
+    source_calls += 1
+
+    return [[1, 2], [3, 4]]
+}
+
+test "evaluate once" {
+    let first, second = destructuring_source()
+
+    assert(source_calls == 1)
+    assert(first[1] == 2)
+    assert(second[0] == 3)
+}

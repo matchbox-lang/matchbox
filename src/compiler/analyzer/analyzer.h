@@ -12,7 +12,7 @@ typedef struct LoopPath LoopPath;
 typedef struct Analyzer
 {
     ASTNode* top_level;
-    bool tuple_projection;
+    bool aggregate_projection;
     Vector array_types;
     Vector tuple_types;
     Table tuple_references;

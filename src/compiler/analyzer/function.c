@@ -183,7 +183,7 @@ static void finish_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode*
     }
 
     if (reference == RefNone && !parameter->parameter.variadic) {
-        consume_array(analyzer, argument);
+        consume_owned_value(analyzer, argument);
     }
 }
 
@@ -884,7 +884,7 @@ static void resolve_specialized_return_type(ASTNode* function, ASTNode* expressi
 static void consume_returned_tuple_reference(Analyzer* analyzer, ASTNode* expression)
 {
     if (expression->type == ASTIndex && get_reference_type(expression) == RefExclusive) {
-        consume_tuple_element(analyzer, expression);
+        consume_aggregate_element(analyzer, expression);
     }
 }
 
@@ -902,7 +902,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->return_statement.expr);
     consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
-    consume_array(analyzer, ast->return_statement.expr);
+    consume_owned_value(analyzer, ast->return_statement.expr);
     record_array_return_initializations(analyzer);
 
     track_tuple_return(analyzer, ast);

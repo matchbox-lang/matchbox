@@ -1,0 +1,8 @@
+let values = [[1, 2], [3, 4]]
+var condition = true
+
+if condition {
+    let first, second = values
+}
+
+print(values[0])

@@ -2,7 +2,6 @@
 #include "common/tuple_type.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
-#include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/emitter.h"
@@ -13,9 +12,6 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/variable.h"
 #include "runtime/value.h"
-
-static void emit_tuple_binary(Compiler* compiler, const BinaryOperation* operation,
-    Operand result, Operand left, Operand right);
 
 static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
 {
@@ -28,38 +24,10 @@ static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand resu
     release_operand(compiler, value);
 }
 
-static Operand emit_tuple_binary_leaf(Compiler* compiler, const BinaryOperation* operation,
-    Operand left, Operand right)
-{
-    TokenType operator_type = operation->operator_type;
-
-    if (is_equality_token(operator_type)) {
-        operator_type = TokenEqualEqual;
-    }
-
-    if (is_array_type(operation->left_type.kind) || is_array_type(operation->right_type.kind)) {
-        return emit_array_binary(compiler, operator_type, operation->left_type, operation->right_type,
-            operation->result_type, operation->operand_type, left, right);
-    }
-
-    if (operator_type == TokenPower || operation->result_type.kind == TypeString) {
-        left = materialize_operand(compiler, left);
-        right = materialize_operand(compiler, right);
-
-        return emit_binary_builtin(
-            compiler, operator_type, operation->left_type, operation->right_type, left, right);
-    }
-
-    left = convert_operand(compiler, left, operation->left_type, operation->operand_type);
-    right = convert_operand(compiler, right, operation->right_type, operation->operand_type);
-
-    return emit_binary_operator(compiler, operator_type, operation->operand_type, left, right);
-}
-
-static void emit_tuple_binary_leaf_result(Compiler* compiler, const BinaryOperation* operation,
+static void emit_tuple_binary_element_result(Compiler* compiler, const BinaryOperation* operation,
     Operand result, Operand left, Operand right)
 {
-    Operand value = emit_tuple_binary_leaf(compiler, operation, left, right);
+    Operand value = emit_element_binary(compiler, operation, left, right);
     bool equality = is_equality_token(operation->operator_type);
 
     if (equality) {
@@ -91,24 +59,12 @@ static void emit_tuple_binary_element(Compiler* compiler, const BinaryOperation*
         destination = make_typed_operand(result.reg + result_element.offset, false, result_element.type);
     }
 
-    emit_tuple_binary(compiler, &element, destination, left_value, right_value);
+    emit_tuple_binary_element_result(compiler, &element, destination, left_value, right_value);
 }
 
 static void emit_tuple_binary(Compiler* compiler, const BinaryOperation* operation,
     Operand result, Operand left, Operand right)
 {
-    if (is_array_type(operation->left_type.kind) || is_array_type(operation->right_type.kind)) {
-        emit_tuple_binary_leaf_result(compiler, operation, result, left, right);
-
-        return;
-    }
-
-    if (operation->operand_type.kind != TypeTuple) {
-        emit_tuple_binary_leaf_result(compiler, operation, result, left, right);
-
-        return;
-    }
-
     for (size_t i = 0; i < operation->operand_type.tuple->count; i++) {
         emit_tuple_binary_element(compiler, operation, result, left, right, i);
     }
@@ -321,15 +277,7 @@ static Operand copy_tuple_element(Compiler* compiler, const Builtin* builtin, Tu
         return source;
     }
 
-    if (element.type.kind == TypeTuple) {
-        return emit_tuple_copy(compiler, builtin, element.type, source);
-    }
-
-    if (is_array_type(element.type.kind)) {
-        return emit_array_copy(compiler, builtin, element.type, source, false);
-    }
-
-    return source;
+    return emit_value_copy(compiler, builtin, element.type, source);
 }
 
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)

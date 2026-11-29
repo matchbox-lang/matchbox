@@ -131,7 +131,7 @@ void analyze_variable(Analyzer* analyzer, ASTNode* ast)
 
     Vector* moves = get_tuple_moves(symbol);
 
-    if (is_moved(symbol) || (moves->count && !analyzer->tuple_projection)) {
+    if (is_moved(symbol) || (moves->count && !analyzer->aggregate_projection)) {
         symbol_error(" is moved", ast->variable.token);
     }
 
@@ -326,7 +326,7 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     }
 
     validate_assignment_type(ast, symbol);
-    consume_array(analyzer, ast->assignment.expr);
+    consume_owned_value(analyzer, ast->assignment.expr);
     validate_assignment_operator(ast, symbol);
 
     ast->assignment.scope = analyzer->current_scope;
@@ -432,7 +432,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
 
     if (!destructured) {
-        consume_array(analyzer, expression);
+        consume_owned_value(analyzer, expression);
         set_reference_origins_from_expression(analyzer, ast, expression);
     }
 
@@ -441,8 +441,15 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     size_t count = ast->variable_definition.destructure_count;
     Type type = get_node_data_type(ast);
 
-    if (count && (type.kind != TypeTuple || type.tuple->count != count)) {
-        semantic_error("Tuple destructuring element count does not match", ast->variable_definition.token);
+    if (!count) {
+        return;
+    }
+
+    bool matches = type.kind == TypeTuple && type.tuple->count == count;
+    matches = matches || (is_array_type(type.kind) && type.array->count == count);
+
+    if (!matches) {
+        semantic_error("Destructuring element count does not match", ast->variable_definition.token);
     }
 }
 

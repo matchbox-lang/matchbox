@@ -2,12 +2,12 @@
 #include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
-#include "compiler/ast/binding.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
 #include "compiler/parser/type.h"
 #include "runtime/string_object.h"
+#include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -177,8 +177,9 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
 
     char name[80];
     Token token = first->variable_definition.token;
+    size_t index = parser->destructuring_count++;
 
-    snprintf(name, sizeof(name), "$tuple_%d_%d", token.line, token.column);
+    snprintf(name, sizeof(name), "$destructure_%" PRIu64, (uint64_t)index);
 
     size_t length = strlen(name);
     StringObject* id = copy_string_object(name, length);

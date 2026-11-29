@@ -191,15 +191,10 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
     Type left_type = get_node_data_type(ast->binary.left_expr);
     Type right_type = get_node_data_type(ast->binary.right_expr);
 
-    if (is_array_type(left_type.kind) || is_array_type(right_type.kind)) {
-        ast->binary.type_id = analyze_array_binary_types(
-            analyzer, ast->binary.operator, left_type, right_type, &ast->binary.operand_type);
+    bool aggregate = is_aggregate_type(left_type.kind) || is_aggregate_type(right_type.kind);
 
-        return;
-    }
-
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        ast->binary.type_id = analyze_tuple_binary(
+    if (aggregate) {
+        ast->binary.type_id = analyze_value_binary_types(
             analyzer, ast->binary.operator, left_type, right_type, &ast->binary.operand_type);
 
         return;
@@ -273,6 +268,19 @@ void analyze_prefix(Analyzer* analyzer, ASTNode* ast)
     Type type = get_node_data_type(ast->prefix.expr);
 
     validate_prefix_operand_type(ast->prefix.operator, type);
+}
+
+Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
+{
+    if (is_array_type(left.kind) || is_array_type(right.kind)) {
+        return analyze_array_binary_types(analyzer, operator, left, right, operand_type);
+    }
+
+    if (left.kind == TypeTuple || right.kind == TypeTuple) {
+        return analyze_tuple_binary(analyzer, operator, left, right, operand_type);
+    }
+
+    return analyze_binary_operand_types(operator, left, right, operand_type);
 }
 
 void validate_prefix_operand_type(Token operator, Type type)

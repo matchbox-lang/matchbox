@@ -169,6 +169,7 @@ void init_parser(Parser* parser, ASTNode* ast)
 {
     parser->top_level = ast;
     parser->generic_bindings = NULL;
+    parser->destructuring_count = 0;
 }
 
 bool parse(Parser* parser, const char* source)

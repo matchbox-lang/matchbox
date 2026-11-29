@@ -76,7 +76,7 @@ Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, boo
     Type result_type = get_node_data_type(result);
 
     if (moves_result) {
-        consume_array(analyzer, result);
+        consume_owned_value(analyzer, result);
     }
 
     if (types_equal(result_type, type) || can_implicitly_widen_type(result_type.kind, type.kind)) {

@@ -23,7 +23,7 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
     init_table(&analyzer->tuple_references, 128);
 
     analyzer->top_level = ast;
-    analyzer->tuple_projection = false;
+    analyzer->aggregate_projection = false;
     analyzer->function = NULL;
     analyzer->current_scope = ast->compound.scope;
     analyzer->constant_scope = NULL;

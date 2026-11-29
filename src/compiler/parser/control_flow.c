@@ -3,7 +3,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/parser/expression.h"
-#include "compiler/parser/type.h"
+#include "compiler/parser/variable.h"
 #include "runtime/string_object.h"
 
 static ASTNode* parse_conditional_branch(Parser* parser)

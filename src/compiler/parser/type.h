@@ -9,7 +9,5 @@ ReferenceType parse_reference_type(Parser* parser);
 ASTNode* parse_type_expression(Parser* parser);
 bool parse_dimensions(Parser* parser, Type* type);
 bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_type);
-bool parse_function_return_type(Parser* parser, ASTNode* ast);
-bool parse_variable_type(Parser* parser, ASTNode* ast);
 
 #endif

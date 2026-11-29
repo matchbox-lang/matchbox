@@ -250,6 +250,21 @@ bool parse_function_body(Parser* parser, ASTNode* ast)
     return parse_braced_block(parser, &ast->function_definition.body);
 }
 
+static bool parse_function_return_type(Parser* parser, ASTNode* ast)
+{
+    if (parser->current_token.type != TokenArrow) {
+        return true;
+    }
+
+    consume(parser, TokenArrow);
+
+    bool complete = parse_declared_type(parser, &ast->function_definition.return_type_id,
+        &ast->function_definition.return_reference_type);
+    ast->function_definition.has_explicit_return_type = complete;
+
+    return complete;
+}
+
 static ASTNode* parse_function_declaration(Parser* parser, Vector* types)
 {
     Token source = parser->current_token;

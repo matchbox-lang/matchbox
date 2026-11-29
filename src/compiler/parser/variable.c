@@ -107,6 +107,25 @@ static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requ
     return requires_initializer || has_inferred_dimensions(ast->variable_definition.type_id);
 }
 
+bool parse_variable_type(Parser* parser, ASTNode* ast)
+{
+    if (parser->current_token.type == TokenColon) {
+        consume(parser, TokenColon);
+
+        return parse_declared_type(parser, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
+    }
+
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    if (parser->current_token.type != TokenEqual) {
+        expected_token_error(TokenEqual, parser->current_token);
+    }
+
+    return true;
+}
+
 static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword)
 {
     if (!parse_variable_type(parser, ast)) {

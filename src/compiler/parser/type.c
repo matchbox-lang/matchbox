@@ -166,40 +166,6 @@ bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_ty
     return complete;
 }
 
-bool parse_function_return_type(Parser* parser, ASTNode* ast)
-{
-    if (parser->current_token.type != TokenArrow) {
-        return true;
-    }
-
-    consume(parser, TokenArrow);
-
-    bool complete = parse_declared_type(parser, &ast->function_definition.return_type_id,
-        &ast->function_definition.return_reference_type);
-    ast->function_definition.has_explicit_return_type = complete;
-
-    return complete;
-}
-
-bool parse_variable_type(Parser* parser, ASTNode* ast)
-{
-    if (parser->current_token.type == TokenColon) {
-        consume(parser, TokenColon);
-
-        return parse_declared_type(parser, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
-    }
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    if (parser->current_token.type != TokenEqual) {
-        expected_token_error(TokenEqual, parser->current_token);
-    }
-
-    return true;
-}
-
 static bool parse_type_alias_target(Parser* parser, ASTNode* ast)
 {
     if (is_end_of_file(parser)) {

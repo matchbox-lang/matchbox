@@ -123,17 +123,6 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
     return offset + element;
 }
 
-ReferenceType get_parameter_argument_reference(ASTNode* parameter)
-{
-    if (!parameter || !parameter->parameter.variadic) {
-        return get_reference_type(parameter);
-    }
-
-    Type type = get_parameter_argument_type(parameter);
-
-    return is_contiguous_type(type.kind) ? RefShared : RefNone;
-}
-
 ASTNode* get_root_binding(const ASTNode* ast)
 {
     if (ast->type == ASTIndex) {

@@ -1,10 +1,7 @@
 #include "compiler/parser/type.h"
 #include "common/array_type.h"
-#include "common/memory.h"
-#include "common/vector.h"
 #include "compiler/ast/type_alias.h"
 #include "compiler/parser/array.h"
-#include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
 #include "compiler/parser/tuple.h"
@@ -15,34 +12,6 @@
 static _Noreturn void expected_type_error(Token token)
 {
     fatal_token_error(token, "", "Expected type but found ");
-}
-
-static bool parse_dimension(Parser* parser, Vector* dimensions)
-{
-    consume(parser, TokenLsquare);
-
-    if (parser->current_token.type == TokenRsquare) {
-        push_vector_item(dimensions, NULL);
-        consume(parser, TokenRsquare);
-
-        return true;
-    }
-
-    ASTNode* count = parse_expression(parser);
-
-    if (!count) {
-        return false;
-    }
-
-    push_vector_item(dimensions, count);
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    consume(parser, TokenRsquare);
-
-    return true;
 }
 
 static bool parse_type_alias_target(Parser* parser, ASTNode* ast)
@@ -111,29 +80,6 @@ bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_ty
 
     if (type->kind == TypeString && *reference_type != RefNone) {
         type->kind = TypeStringSlice;
-    }
-
-    return complete;
-}
-
-bool parse_dimensions(Parser* parser, Type* type)
-{
-    if (parser->current_token.type != TokenLsquare) {
-        return true;
-    }
-
-    ArrayType* array_type = allocate_zeroed_memory(1, sizeof(ArrayType) + 1);
-    Vector* dimensions = allocate_memory(sizeof(Vector));
-    array_type->element_type = *type;
-    array_type->dimensions = dimensions;
-
-    init_vector(dimensions);
-
-    *type = (Type){.kind = TypeArray, .array = array_type};
-    bool complete = true;
-
-    while (complete && parser->current_token.type == TokenLsquare) {
-        complete = parse_dimension(parser, dimensions);
     }
 
     return complete;

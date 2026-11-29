@@ -355,6 +355,7 @@ void free_type_argument_vector(Vector* types);
 bool function_accepts_argument_count(const ASTNode* function, size_t count);
 bool function_signatures_equal(ASTNode* left, ASTNode* right);
 ASTNode* get_function_analysis_body(const ASTNode* function);
+ReferenceType get_parameter_argument_reference(ASTNode* parameter);
 Type get_parameter_argument_type(ASTNode* parameter);
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
 void initialize_destructuring(ASTNode* group, ASTNode* source);

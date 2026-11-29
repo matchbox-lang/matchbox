@@ -82,22 +82,6 @@ static ASTNode* parse_variable_binding(Parser* parser, Token keyword)
     return ast;
 }
 
-static bool has_inferred_dimensions(Type type)
-{
-    if (type.kind != TypeArray || !type.array->dimensions) {
-        return false;
-    }
-
-    const Vector* dimensions = type.array->dimensions;
-    size_t index = 0;
-
-    while (index < dimensions->count && dimensions->data[index]) {
-        index++;
-    }
-
-    return index < dimensions->count;
-}
-
 static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requires_initializer)
 {
     if (!is_end_of_file(parser)) {

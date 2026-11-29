@@ -6,6 +6,7 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/type_alias.h"
+#include "compiler/parser/array.h"
 #include "compiler/parser/generic.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"

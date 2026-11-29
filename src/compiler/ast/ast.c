@@ -788,6 +788,17 @@ ASTNode* get_function_analysis_body(const ASTNode* function)
     return function->function_definition.body;
 }
 
+ReferenceType get_parameter_argument_reference(ASTNode* parameter)
+{
+    if (!parameter || !parameter->parameter.variadic) {
+        return get_reference_type(parameter);
+    }
+
+    Type type = get_parameter_argument_type(parameter);
+
+    return is_contiguous_type(type.kind) ? RefShared : RefNone;
+}
+
 Type get_parameter_argument_type(ASTNode* parameter)
 {
     if (parameter->parameter.variadic) {

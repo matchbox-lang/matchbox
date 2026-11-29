@@ -246,6 +246,18 @@ Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard)
     return compile_usize_literal(compiler, type.tuple->count);
 }
 
+Operand compile_zero_tuple(Compiler* compiler, Type type)
+{
+    size_t slots = get_value_slot_count(type);
+    int reg = compiler->register_count;
+
+    for (size_t i = 0; i < slots; i++) {
+        emit_ldi(compiler, 0);
+    }
+
+    return make_typed_operand(reg, true, type);
+}
+
 Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right)
 {

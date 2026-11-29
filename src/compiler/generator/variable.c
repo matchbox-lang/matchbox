@@ -260,18 +260,6 @@ static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)
     }
 }
 
-static Operand compile_zero_tuple(Compiler* compiler, Type type)
-{
-    size_t slots = get_value_slot_count(type);
-    int reg = compiler->register_count;
-
-    for (size_t i = 0; i < slots; i++) {
-        emit_ldi(compiler, 0);
-    }
-
-    return make_typed_operand(reg, true, type);
-}
-
 static Operand compile_zero_value(Compiler* compiler, Type type, size_t slots)
 {
     if (type.kind == TypeTuple) {

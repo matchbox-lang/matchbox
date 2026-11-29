@@ -96,3 +96,19 @@ Type get_array_leaf_type(Type type)
 
     return get_array_leaf_type(info->element_type);
 }
+
+bool has_inferred_dimensions(Type type)
+{
+    if (type.kind != TypeArray || !type.array->dimensions) {
+        return false;
+    }
+
+    const Vector* dimensions = type.array->dimensions;
+    size_t index = 0;
+
+    while (index < dimensions->count && dimensions->data[index]) {
+        index++;
+    }
+
+    return index < dimensions->count;
+}

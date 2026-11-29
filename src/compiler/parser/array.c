@@ -1,9 +1,38 @@
 #include "compiler/parser/array.h"
+#include "common/array_type.h"
+#include "common/memory.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
-#include "compiler/parser/type.h"
+
+static bool parse_dimension(Parser* parser, Vector* dimensions)
+{
+    consume(parser, TokenLsquare);
+
+    if (parser->current_token.type == TokenRsquare) {
+        push_vector_item(dimensions, NULL);
+        consume(parser, TokenRsquare);
+
+        return true;
+    }
+
+    ASTNode* count = parse_expression(parser);
+
+    if (!count) {
+        return false;
+    }
+
+    push_vector_item(dimensions, count);
+
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    consume(parser, TokenRsquare);
+
+    return true;
+}
 
 static bool parse_array_initializer_value(Parser* parser, ASTNode* ast)
 {
@@ -111,6 +140,29 @@ ASTNode* parse_array_initializer(Parser* parser, Token token, TypeKind kind)
     }
 
     return ast;
+}
+
+bool parse_dimensions(Parser* parser, Type* type)
+{
+    if (parser->current_token.type != TokenLsquare) {
+        return true;
+    }
+
+    ArrayType* array_type = allocate_zeroed_memory(1, sizeof(ArrayType) + 1);
+    Vector* dimensions = allocate_memory(sizeof(Vector));
+    array_type->element_type = *type;
+    array_type->dimensions = dimensions;
+
+    init_vector(dimensions);
+
+    *type = (Type){.kind = TypeArray, .array = array_type};
+    bool complete = true;
+
+    while (complete && parser->current_token.type == TokenLsquare) {
+        complete = parse_dimension(parser, dimensions);
+    }
+
+    return complete;
 }
 
 ASTNode* parse_index(Parser* parser, ASTNode* array)

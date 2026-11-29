@@ -10,6 +10,7 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard);
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference);
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard);
+Operand compile_zero_tuple(Compiler* compiler, Type type);
 Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right);
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source);

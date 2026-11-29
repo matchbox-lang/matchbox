@@ -21,5 +21,6 @@ void release_tuple_access(Analyzer* analyzer, ASTNode* binding);
 void track_tuple_return(Analyzer* analyzer, ASTNode* ast);
 void set_tuple_call_references(Analyzer* analyzer, ASTNode* caller, ASTNode* callee);
 void initialize_tuple_parameter(Analyzer* analyzer, ASTNode* parameter, Type type, size_t offset);
+bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression);
 
 #endif

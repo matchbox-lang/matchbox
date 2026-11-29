@@ -1,0 +1,4 @@
+let tuple = (nested: (items: [1, 2], flag: true), label: "outer")
+let items, flag = tuple.nested
+
+print(tuple.nested.items)

@@ -1,0 +1,11 @@
+let tuple = (items: [1, 2], flag: true)
+var choose = true
+
+if choose {
+    let items, flag = tuple
+
+    assert(items[0] == 1)
+    assert(flag)
+}
+
+print(tuple.items)

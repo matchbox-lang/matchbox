@@ -1,4 +1,6 @@
 #include "compiler/ast/predicate.h"
+#include "compiler/ast/query.h"
+#include "compiler/ast/reference.h"
 
 bool is_constant_index(const ASTNode* ast)
 {
@@ -97,6 +99,17 @@ bool is_prefix_operand(const ASTNode* ast)
 bool is_tuple_literal(const ASTNode* ast)
 {
     return ast->type == ASTTuple && !ast->tuple.initializer;
+}
+
+bool is_tuple_value(const ASTNode* ast)
+{
+    if (!ast) {
+        return false;
+    }
+
+    Type type = get_node_data_type(ast);
+
+    return type.kind == TypeTuple && get_reference_type(ast) == RefNone;
 }
 
 bool is_variable(const ASTNode* ast)

@@ -1,0 +1,4 @@
+let tuple = (items: [1, 2], flag: true)
+let items, flag = tuple
+
+print(tuple.items)

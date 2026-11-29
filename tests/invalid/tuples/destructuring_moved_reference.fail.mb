@@ -1,0 +1,5 @@
+var value = 1
+let tuple = (item: ^value, flag: true)
+let reference, flag = tuple
+
+print(tuple.item)

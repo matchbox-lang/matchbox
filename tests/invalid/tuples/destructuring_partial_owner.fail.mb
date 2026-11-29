@@ -1,0 +1,3 @@
+let tuple = ([1, 2], true)
+let items, flag = tuple
+let moved = tuple

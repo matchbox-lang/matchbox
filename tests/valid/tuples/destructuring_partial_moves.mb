@@ -1,0 +1,54 @@
+test "named destructuring restoration" {
+    var tuple = (items: [1, 2], flag: true)
+    let a, b = tuple
+
+    assert(a[0] == 1)
+    assert(b)
+    assert(tuple.flag)
+
+    tuple.items = [3, 4]
+
+    let restored = tuple
+
+    assert(restored.items[1] == 4)
+}
+
+test "destructuring copies" {
+    let tuple = ([1, 2], true)
+    let items, flag = tuple
+
+    assert(items[1] == 2)
+    assert(flag)
+    assert(tuple[1])
+}
+
+test "nested destructuring moves" {
+    var tuple = (nested: (items: [1, 2], flag: true), label: "outer")
+    let items, flag = tuple.nested
+
+    assert(items[1] == 2)
+    assert(flag)
+    assert(tuple.nested.flag)
+    assert(tuple.label == "outer")
+
+    tuple.nested.items = [3, 4]
+
+    let restored = tuple
+
+    assert(restored.nested.items[0] == 3)
+}
+
+test "complete destructuring restoration" {
+    var tuple = ([1, 2], [3, 4])
+    let a, b = tuple
+
+    tuple[0] = [5, 6]
+    tuple[1] = [7, 8]
+
+    let restored = tuple
+
+    assert(a[1] == 2)
+    assert(b[1] == 4)
+    assert(restored[0][0] == 5)
+    assert(restored[1][0] == 7)
+}

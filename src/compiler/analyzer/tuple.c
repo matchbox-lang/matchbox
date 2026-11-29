@@ -286,7 +286,10 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
     TupleElement element = type.tuple->elements[value];
     ast->index.type_id = element.type;
 
-    validate_tuple_projection(ast);
+    if (!analyzer->tuple_projection || element.reference != RefNone || element.type.kind != TypeTuple) {
+        validate_tuple_projection(ast);
+    }
+
     size_t slots = get_value_slot_count(element.type);
 
     copy_tuple_references(analyzer, ast, ast->index.array, element.offset, 0, slots);
@@ -730,24 +733,12 @@ void validate_tuple_projection(ASTNode* ast)
     }
 }
 
-bool consume_tuple_element(Analyzer* analyzer, ASTNode* ast)
+static void consume_tuple_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t slots, Token token)
 {
-    Type source = get_node_data_type(ast->index.array);
-    ASTNode* owner = get_root_binding(ast->index.array);
-
-    if (source.kind != TypeTuple || !owner || get_reference_type(owner) != RefNone) {
-        return false;
-    }
-
-    validate_tuple_projection(ast);
-
-    size_t offset = get_tuple_binding_offset(ast);
-    TupleElement element = source.tuple->elements[ast->index.position];
-    size_t slots = get_tuple_element_slot_count(element);
     bool has_reference_access = *get_shared_access_count(owner) || has_exclusive_access(owner);
 
     if (has_reference_access) {
-        semantic_error("Cannot move an element while the tuple has active references", ast->index.token);
+        semantic_error("Cannot move an element while the tuple has active references", token);
     }
 
     bool active = is_variable_definition(owner) && owner->variable_definition.reference_access_active;
@@ -762,6 +753,74 @@ bool consume_tuple_element(Analyzer* analyzer, ASTNode* ast)
     if (active) {
         activate_tuple_access(analyzer, owner);
     }
+}
+
+bool consume_tuple_element(Analyzer* analyzer, ASTNode* ast)
+{
+    Type source = get_node_data_type(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.array);
+
+    if (source.kind != TypeTuple || !owner || get_reference_type(owner) != RefNone) {
+        return false;
+    }
+
+    validate_tuple_projection(ast);
+
+    size_t offset = get_tuple_binding_offset(ast);
+    TupleElement element = source.tuple->elements[ast->index.position];
+    size_t slots = get_tuple_element_slot_count(element);
+
+    consume_tuple_region(analyzer, owner, offset, slots, ast->index.token);
+
+    return true;
+}
+
+static void consume_destructured_element(Analyzer* analyzer, ASTNode* owner, TupleElement element, size_t offset,
+    Token token)
+{
+    bool owned = element.reference == RefNone && is_owned_type(element.type);
+
+    if (!owned && element.reference != RefExclusive) {
+        return;
+    }
+
+    size_t slots = get_tuple_element_slot_count(element);
+
+    consume_tuple_region(analyzer, owner, offset + element.offset, slots, token);
+}
+
+static bool can_destructure_source(ASTNode* binding, ASTNode* expression, ASTNode* owner)
+{
+    if (!binding->variable_definition.destructure_count || !is_tuple_value(expression)) {
+        return false;
+    }
+
+    return is_tuple_value(owner);
+}
+
+static void consume_destructured_elements(Analyzer* analyzer, ASTNode* owner, ASTNode* expression, Token token)
+{
+    Type type = get_node_data_type(expression);
+    size_t offset = get_tuple_binding_offset(expression);
+
+    for (size_t i = 0; i < type.tuple->count; i++) {
+        consume_destructured_element(analyzer, owner, type.tuple->elements[i], offset, token);
+    }
+}
+
+bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
+{
+    ASTNode* owner = get_root_binding(expression);
+    bool destructuring = can_destructure_source(binding, expression, owner);
+
+    if (!destructuring) {
+        return false;
+    }
+
+    Token token = binding->variable_definition.token;
+
+    set_reference_origins_from_expression(analyzer, binding, expression);
+    consume_destructured_elements(analyzer, owner, expression, token);
 
     return true;
 }

@@ -6,6 +6,7 @@
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_alias.h"
@@ -427,9 +428,14 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     }
 
     resolve_variable_type(ast, expression);
-    consume_array(analyzer, expression);
 
-    set_reference_origins_from_expression(analyzer, ast, expression);
+    bool destructured = consume_destructuring_source(analyzer, ast, expression);
+
+    if (!destructured) {
+        consume_array(analyzer, expression);
+        set_reference_origins_from_expression(analyzer, ast, expression);
+    }
+
     initialize_variable(ast);
 
     size_t count = ast->variable_definition.destructure_count;

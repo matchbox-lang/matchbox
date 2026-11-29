@@ -1,0 +1,5 @@
+let tuple = ([1, 2], true)
+let reference = &tuple
+let items, flag = tuple
+
+assert(reference[1])

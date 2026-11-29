@@ -329,11 +329,20 @@ typedef enum Opcode
 } Opcode;
 
 Opcode get_arithmetic_immediate_opcode(Opcode opcode);
+Opcode get_condition_jump_opcode(Opcode comparison);
 Opcode get_immediate_opcode(Opcode opcode);
 Opcode get_jump_comparison_opcode(Opcode opcode);
 uint8_t get_opcode_register_flags(Opcode opcode);
 Opcode load_call_opcode(Opcode opcode);
+Opcode load_pair_opcode(Opcode first, Opcode second);
 Opcode move_load_opcode(Opcode opcode);
+bool opcode_has_signed_arithmetic_immediate(Opcode opcode);
+bool opcode_is_64bit_immediate_arithmetic(Opcode opcode);
+bool opcode_is_branch(Opcode opcode);
+bool opcode_is_comparison_branch(Opcode opcode);
+bool opcode_is_ordered_comparison_branch(Opcode opcode);
+bool opcode_is_return(Opcode opcode);
+bool opcode_uses_register_pairs(Opcode opcode);
 bool opcode_writes_a(Opcode opcode);
 
 #endif

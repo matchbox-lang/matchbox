@@ -258,6 +258,22 @@ Opcode get_arithmetic_immediate_opcode(Opcode opcode)
     }
 }
 
+Opcode get_condition_jump_opcode(Opcode comparison)
+{
+    switch (comparison) {
+        case OpEq:      return OpBne;
+        case OpEqi:     return OpBnei;
+        case OpNe:      return OpBeq;
+        case OpNei:     return OpBeqi;
+        case OpLtI32:   return OpBleI32;
+        case OpLtU32:   return OpBleU32;
+        case OpLeI32:   return OpBltI32;
+        case OpLeU32:   return OpBltU32;
+        default:
+            return OpHlt;
+    }
+}
+
 Opcode get_immediate_opcode(Opcode opcode)
 {
     switch (opcode) {
@@ -313,6 +329,31 @@ Opcode load_call_opcode(Opcode opcode)
     }
 }
 
+Opcode load_pair_opcode(Opcode first, Opcode second)
+{
+    if (first == OpLdi && second == OpLdi) {
+        return OpLdiLdi;
+    }
+
+    if (first == OpLdc && second == OpLdc) {
+        return OpLdcLdc;
+    }
+
+    if (first == OpLdg && second == OpLdg) {
+        return OpLdgLdg;
+    }
+
+    if (first == OpLdi && second == OpLdg) {
+        return OpLdiLdg;
+    }
+
+    if (first == OpLdg && second == OpLdi) {
+        return OpLdgLdi;
+    }
+
+    return OpNop;
+}
+
 Opcode move_load_opcode(Opcode opcode)
 {
     switch (opcode) {
@@ -324,6 +365,119 @@ Opcode move_load_opcode(Opcode opcode)
             return OpMovLdg;
         default:
             return OpHlt;
+    }
+}
+
+bool opcode_has_signed_arithmetic_immediate(Opcode opcode)
+{
+    return opcode >= OpAddI64 && opcode <= OpMuliI8;
+}
+
+bool opcode_is_64bit_immediate_arithmetic(Opcode opcode)
+{
+    switch (opcode) {
+        case OpAddiI64:
+        case OpSubiI64:
+        case OpMuliI64:
+        case OpBandiI64:
+        case OpBoriI64:
+        case OpBxoriI64:
+        case OpLsliI64:
+        case OpLsriI64:
+        case OpAsriI64:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool opcode_is_branch(Opcode opcode)
+{
+    return opcode >= OpBz && opcode <= OpJmp;
+}
+
+bool opcode_is_comparison_branch(Opcode opcode)
+{
+    return opcode >= OpBeq && opcode <= OpBleU32;
+}
+
+bool opcode_is_ordered_comparison_branch(Opcode opcode)
+{
+    return opcode >= OpBltI32 && opcode <= OpBleU32;
+}
+
+bool opcode_is_return(Opcode opcode)
+{
+    return opcode == OpRet || opcode == OpRetv || opcode == OpRet64;
+}
+
+bool opcode_uses_register_pairs(Opcode opcode)
+{
+    switch (opcode) {
+        case OpMov64:
+        case OpLdc64:
+        case OpLdg64:
+        case OpStg64:
+        case OpLdr64:
+        case OpStr64:
+        case OpLdm64:
+        case OpLdmi64:
+        case OpStm64:
+        case OpStmi64:
+        case OpF32ToF64:
+        case OpF64ToF32:
+        case OpF32ToI64:
+        case OpF32ToU64:
+        case OpF64ToI32:
+        case OpF64ToU32:
+        case OpF64ToI64:
+        case OpF64ToU64:
+        case OpI64ToF32:
+        case OpI64ToF64:
+        case OpU64ToF32:
+        case OpU64ToF64:
+        case OpI32ToF64:
+        case OpU32ToF64:
+        case OpAddF64:
+        case OpSubF64:
+        case OpMulF64:
+        case OpDivF64:
+        case OpRemF64:
+        case OpNegF64:
+        case OpAddI64:
+        case OpAddiI64:
+        case OpSubI64:
+        case OpSubiI64:
+        case OpMulI64:
+        case OpMuliI64:
+        case OpIdivI64:
+        case OpIdivU64:
+        case OpRemI64:
+        case OpRemU64:
+        case OpBandI64:
+        case OpBandiI64:
+        case OpBorI64:
+        case OpBoriI64:
+        case OpBxorI64:
+        case OpBxoriI64:
+        case OpBnotI64:
+        case OpLslI64:
+        case OpLsliI64:
+        case OpLsrI64:
+        case OpLsriI64:
+        case OpAsrI64:
+        case OpAsriI64:
+        case OpNegI64:
+        case OpCmpI64:
+        case OpCmpU64:
+        case OpCmplF64:
+        case OpCmpgF64:
+        case OpRet64:
+        case OpLdc64Call:
+        case OpLdg64Call:
+            return true;
+        default:
+            return false;
     }
 }
 

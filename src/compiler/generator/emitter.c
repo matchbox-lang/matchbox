@@ -248,7 +248,11 @@ size_t emit_jump(Compiler* compiler, Opcode opcode, int condition_register)
 
 static Opcode expand_condition_jump(CodeObject* code, size_t position, Opcode opcode, ptrdiff_t offset)
 {
-    if (opcode < OpBeq || opcode > OpBleU32 || (offset >= INT8_MIN && offset <= INT8_MAX)) {
+    if (!opcode_is_comparison_branch(opcode)) {
+        return opcode;
+    }
+
+    if (offset >= INT8_MIN && offset <= INT8_MAX) {
         return opcode;
     }
 
@@ -270,7 +274,7 @@ static void check_jump_offset(Opcode opcode, ptrdiff_t offset)
         maximum = INT16_MAX;
     }
 
-    if (opcode >= OpBeq && opcode <= OpBleU32) {
+    if (opcode_is_comparison_branch(opcode)) {
         maximum = INT8_MAX;
     }
 
@@ -304,7 +308,7 @@ void patch_jump_to(Compiler* compiler, size_t position, size_t target)
         return;
     }
 
-    if (opcode >= OpBeq && opcode <= OpBleU32) {
+    if (opcode_is_comparison_branch(opcode)) {
         set_byte_at(code, position + 3, offset);
 
         return;
@@ -321,22 +325,6 @@ void patch_jump(Compiler* compiler, size_t position)
     size_t target = count_code_object(code);
 
     patch_jump_to(compiler, position, target);
-}
-
-static Opcode get_condition_jump_opcode(Opcode comparison)
-{
-    switch (comparison) {
-        case OpEq:      return OpBne;
-        case OpEqi:     return OpBnei;
-        case OpNe:      return OpBeq;
-        case OpNei:     return OpBeqi;
-        case OpLtI32:   return OpBleI32;
-        case OpLtU32:   return OpBleU32;
-        case OpLeI32:   return OpBltI32;
-        case OpLeU32:   return OpBltU32;
-        default:
-            return OpHlt;
-    }
 }
 
 size_t emit_condition_jump(Compiler* compiler, Operand condition)
@@ -357,7 +345,7 @@ size_t emit_condition_jump(Compiler* compiler, Operand condition)
     int left = comparison.b;
     int right = comparison.c;
 
-    if (opcode >= OpBltI32 && opcode <= OpBleU32) {
+    if (opcode_is_ordered_comparison_branch(opcode)) {
         left = comparison.c;
         right = comparison.b;
     }

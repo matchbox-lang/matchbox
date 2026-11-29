@@ -31,86 +31,9 @@ typedef struct KnownGlobal
     uint16_t position;
 } KnownGlobal;
 
-static bool uses_register_pairs(Opcode opcode)
-{
-    switch (opcode) {
-        case OpMov64:
-        case OpLdc64:
-        case OpLdg64:
-        case OpStg64:
-        case OpLdr64:
-        case OpStr64:
-        case OpLdm64:
-        case OpLdmi64:
-        case OpStm64:
-        case OpStmi64:
-        case OpF32ToF64:
-        case OpF64ToF32:
-        case OpF32ToI64:
-        case OpF32ToU64:
-        case OpF64ToI32:
-        case OpF64ToU32:
-        case OpF64ToI64:
-        case OpF64ToU64:
-        case OpI64ToF32:
-        case OpI64ToF64:
-        case OpU64ToF32:
-        case OpU64ToF64:
-        case OpI32ToF64:
-        case OpU32ToF64:
-        case OpAddF64:
-        case OpSubF64:
-        case OpMulF64:
-        case OpDivF64:
-        case OpRemF64:
-        case OpNegF64:
-        case OpAddI64:
-        case OpAddiI64:
-        case OpSubI64:
-        case OpSubiI64:
-        case OpMulI64:
-        case OpMuliI64:
-        case OpIdivI64:
-        case OpIdivU64:
-        case OpRemI64:
-        case OpRemU64:
-        case OpBandI64:
-        case OpBandiI64:
-        case OpBorI64:
-        case OpBoriI64:
-        case OpBxorI64:
-        case OpBxoriI64:
-        case OpBnotI64:
-        case OpLslI64:
-        case OpLsliI64:
-        case OpLsrI64:
-        case OpLsriI64:
-        case OpAsrI64:
-        case OpAsriI64:
-        case OpNegI64:
-        case OpCmpI64:
-        case OpCmpU64:
-        case OpCmplF64:
-        case OpCmpgF64:
-        case OpRet64:
-        case OpLdc64Call:
-        case OpLdg64Call:
-            return true;
-        default:
-            return false;
-    }
-}
-
-static bool is_branch(Opcode opcode)
-{
-    return opcode >= OpBz && opcode <= OpJmp;
-}
-
 static bool ends_block(Opcode opcode)
 {
-    bool branch = is_branch(opcode);
-
-    return branch || opcode == OpHlt || opcode == OpRet || opcode == OpRetv || opcode == OpRet64;
+    return opcode == OpHlt || opcode_is_branch(opcode) || opcode_is_return(opcode);
 }
 
 static int branch_offset(const OptimizationWord* word)
@@ -144,7 +67,7 @@ static void decode_words(const CodeObject* code, OptimizationWord* words, size_t
 
     for (size_t i = 0; i < count; i++) {
         OptimizationWord* word = &words[i];
-        bool branch = is_branch(word->opcode);
+        bool branch = opcode_is_branch(word->opcode);
 
         if (!branch) {
             continue;
@@ -192,10 +115,10 @@ static void select_immediate_arithmetic(OptimizationWord* word, const KnownConst
 {
     KnownConstant right = known[word->c];
     Opcode immediate = get_arithmetic_immediate_opcode(word->opcode);
-    bool signed_operand = word->opcode >= OpAddI64 && word->opcode <= OpMuliI8;
+    bool signed_operand = opcode_has_signed_arithmetic_immediate(word->opcode);
     int64_t minimum = signed_operand ? INT8_MIN : 0;
     int64_t maximum = signed_operand ? INT8_MAX : UINT8_MAX;
-    bool pairs = uses_register_pairs(word->opcode);
+    bool pairs = opcode_uses_register_pairs(word->opcode);
 
     if (immediate == OpHlt || !right.known || right.wide != pairs || right.value < minimum || right.value > maximum) {
         return;
@@ -246,7 +169,7 @@ static void track_constant(const ModuleObject* module, const OptimizationWord* w
 {
     KnownConstant value = {0};
     bool writes_a = opcode_writes_a(word->opcode);
-    bool pairs = uses_register_pairs(word->opcode);
+    bool pairs = opcode_uses_register_pairs(word->opcode);
 
     if (word->opcode == OpLdi) {
         value.known = true;
@@ -302,7 +225,7 @@ static bool supports_wide_constants(Opcode opcode)
 static void optimize_constant_word(const ModuleObject* module, OptimizationWord* word, KnownConstant* known)
 {
     bool invalidate = invalidates_constants(word->opcode);
-    bool pairs = uses_register_pairs(word->opcode);
+    bool pairs = opcode_uses_register_pairs(word->opcode);
     bool supported = supports_wide_constants(word->opcode);
     bool barrier = word->wide || invalidate || (pairs && !supported);
 
@@ -328,28 +251,10 @@ static void optimize_constants(const ModuleObject* module, OptimizationWord* wor
     }
 }
 
-static bool is_wide_immediate_arithmetic(Opcode opcode)
-{
-    switch (opcode) {
-        case OpAddiI64:
-        case OpSubiI64:
-        case OpMuliI64:
-        case OpBandiI64:
-        case OpBoriI64:
-        case OpBxoriI64:
-        case OpLsliI64:
-        case OpLsriI64:
-        case OpAsriI64:
-            return true;
-        default:
-            return false;
-    }
-}
-
 static bool update_wide_liveness(OptimizationWord* word, bool* live)
 {
-    bool immediate = is_wide_immediate_arithmetic(word->opcode);
-    bool pairs = uses_register_pairs(word->opcode);
+    bool immediate = opcode_is_64bit_immediate_arithmetic(word->opcode);
+    bool pairs = opcode_uses_register_pairs(word->opcode);
     Opcode selected = get_arithmetic_immediate_opcode(word->opcode);
     bool binary = pairs && selected != OpHlt;
     bool constant = word->opcode == OpLdc64;
@@ -450,7 +355,7 @@ static void update_liveness(
 
     uint8_t registers = get_opcode_register_flags(word->opcode);
     bool writes_a = opcode_writes_a(word->opcode);
-    bool pairs = uses_register_pairs(word->opcode);
+    bool pairs = opcode_uses_register_pairs(word->opcode);
     bool barrier = invalidates_constants(word->opcode);
     bool terminal = word->opcode == OpHlt || word->opcode == OpRet || word->opcode == OpRetv;
 
@@ -545,7 +450,7 @@ static bool is_immediate_arithmetic(Opcode opcode)
 
 static void remove_immediate_operand_move(OptimizationWord* move, OptimizationWord* arithmetic)
 {
-    bool wide = is_wide_immediate_arithmetic(arithmetic->opcode);
+    bool wide = opcode_is_64bit_immediate_arithmetic(arithmetic->opcode);
     bool immediate = is_immediate_arithmetic(arithmetic->opcode) || wide;
     Opcode move_opcode = OpMov;
 
@@ -597,31 +502,6 @@ static bool load_operand_fits_byte(const OptimizationWord* word)
     int16_t immediate = operand;
 
     return immediate >= INT8_MIN && immediate <= INT8_MAX;
-}
-
-static Opcode load_pair_opcode(Opcode first, Opcode second)
-{
-    if (first == OpLdi && second == OpLdi) {
-        return OpLdiLdi;
-    }
-
-    if (first == OpLdc && second == OpLdc) {
-        return OpLdcLdc;
-    }
-
-    if (first == OpLdg && second == OpLdg) {
-        return OpLdgLdg;
-    }
-
-    if (first == OpLdi && second == OpLdg) {
-        return OpLdiLdg;
-    }
-
-    if (first == OpLdg && second == OpLdi) {
-        return OpLdgLdi;
-    }
-
-    return OpNop;
 }
 
 static bool fuse_loads(OptimizationWord* first, OptimizationWord* second)
@@ -932,7 +812,7 @@ static void write_words(CodeObject* code, OptimizationWord* words, size_t count,
 
     for (size_t i = 0; i < count; i++) {
         OptimizationWord* word = &words[i];
-        bool branch = is_branch(word->opcode);
+        bool branch = opcode_is_branch(word->opcode);
 
         if (word->removed) {
             continue;

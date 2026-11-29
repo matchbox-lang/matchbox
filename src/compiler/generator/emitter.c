@@ -248,7 +248,7 @@ size_t emit_jump(Compiler* compiler, Opcode opcode, int condition_register)
 
 static Opcode expand_condition_jump(CodeObject* code, size_t position, Opcode opcode, ptrdiff_t offset)
 {
-    if (!opcode_is_comparison_branch(opcode)) {
+    if (!is_comparison_branch_opcode(opcode)) {
         return opcode;
     }
 
@@ -274,7 +274,7 @@ static void check_jump_offset(Opcode opcode, ptrdiff_t offset)
         maximum = INT16_MAX;
     }
 
-    if (opcode_is_comparison_branch(opcode)) {
+    if (is_comparison_branch_opcode(opcode)) {
         maximum = INT8_MAX;
     }
 
@@ -308,7 +308,7 @@ void patch_jump_to(Compiler* compiler, size_t position, size_t target)
         return;
     }
 
-    if (opcode_is_comparison_branch(opcode)) {
+    if (is_comparison_branch_opcode(opcode)) {
         set_byte_at(code, position + 3, offset);
 
         return;
@@ -345,7 +345,7 @@ size_t emit_condition_jump(Compiler* compiler, Operand condition)
     int left = comparison.b;
     int right = comparison.c;
 
-    if (opcode_is_ordered_comparison_branch(opcode)) {
+    if (is_ordered_comparison_branch_opcode(opcode)) {
         left = comparison.c;
         right = comparison.b;
     }

@@ -315,6 +315,44 @@ uint8_t get_opcode_register_flags(Opcode opcode)
     return opcode_flags[opcode] & OpFlagRegABC;
 }
 
+bool is_64bit_immediate_arithmetic_opcode(Opcode opcode)
+{
+    switch (opcode) {
+        case OpAddiI64:
+        case OpSubiI64:
+        case OpMuliI64:
+        case OpBandiI64:
+        case OpBoriI64:
+        case OpBxoriI64:
+        case OpLsliI64:
+        case OpLsriI64:
+        case OpAsriI64:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool is_branch_opcode(Opcode opcode)
+{
+    return opcode >= OpBz && opcode <= OpJmp;
+}
+
+bool is_comparison_branch_opcode(Opcode opcode)
+{
+    return opcode >= OpBeq && opcode <= OpBleU32;
+}
+
+bool is_ordered_comparison_branch_opcode(Opcode opcode)
+{
+    return opcode >= OpBltI32 && opcode <= OpBleU32;
+}
+
+bool is_return_opcode(Opcode opcode)
+{
+    return opcode == OpRet || opcode == OpRetv || opcode == OpRet64;
+}
+
 Opcode load_call_opcode(Opcode opcode)
 {
     switch (opcode) {
@@ -371,44 +409,6 @@ Opcode move_load_opcode(Opcode opcode)
 bool opcode_has_signed_arithmetic_immediate(Opcode opcode)
 {
     return opcode >= OpAddI64 && opcode <= OpMuliI8;
-}
-
-bool opcode_is_64bit_immediate_arithmetic(Opcode opcode)
-{
-    switch (opcode) {
-        case OpAddiI64:
-        case OpSubiI64:
-        case OpMuliI64:
-        case OpBandiI64:
-        case OpBoriI64:
-        case OpBxoriI64:
-        case OpLsliI64:
-        case OpLsriI64:
-        case OpAsriI64:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool opcode_is_branch(Opcode opcode)
-{
-    return opcode >= OpBz && opcode <= OpJmp;
-}
-
-bool opcode_is_comparison_branch(Opcode opcode)
-{
-    return opcode >= OpBeq && opcode <= OpBleU32;
-}
-
-bool opcode_is_ordered_comparison_branch(Opcode opcode)
-{
-    return opcode >= OpBltI32 && opcode <= OpBleU32;
-}
-
-bool opcode_is_return(Opcode opcode)
-{
-    return opcode == OpRet || opcode == OpRetv || opcode == OpRet64;
 }
 
 bool opcode_uses_register_pairs(Opcode opcode)

@@ -33,7 +33,7 @@ typedef struct KnownGlobal
 
 static bool ends_block(Opcode opcode)
 {
-    return opcode == OpHlt || opcode_is_branch(opcode) || opcode_is_return(opcode);
+    return opcode == OpHlt || is_branch_opcode(opcode) || is_return_opcode(opcode);
 }
 
 static int branch_offset(const OptimizationWord* word)
@@ -67,7 +67,7 @@ static void decode_words(const CodeObject* code, OptimizationWord* words, size_t
 
     for (size_t i = 0; i < count; i++) {
         OptimizationWord* word = &words[i];
-        bool branch = opcode_is_branch(word->opcode);
+        bool branch = is_branch_opcode(word->opcode);
 
         if (!branch) {
             continue;
@@ -253,7 +253,7 @@ static void optimize_constants(const ModuleObject* module, OptimizationWord* wor
 
 static bool update_wide_liveness(OptimizationWord* word, bool* live)
 {
-    bool immediate = opcode_is_64bit_immediate_arithmetic(word->opcode);
+    bool immediate = is_64bit_immediate_arithmetic_opcode(word->opcode);
     bool pairs = opcode_uses_register_pairs(word->opcode);
     Opcode selected = get_arithmetic_immediate_opcode(word->opcode);
     bool binary = pairs && selected != OpHlt;
@@ -450,7 +450,7 @@ static bool is_immediate_arithmetic(Opcode opcode)
 
 static void remove_immediate_operand_move(OptimizationWord* move, OptimizationWord* arithmetic)
 {
-    bool wide = opcode_is_64bit_immediate_arithmetic(arithmetic->opcode);
+    bool wide = is_64bit_immediate_arithmetic_opcode(arithmetic->opcode);
     bool immediate = is_immediate_arithmetic(arithmetic->opcode) || wide;
     Opcode move_opcode = OpMov;
 
@@ -812,7 +812,7 @@ static void write_words(CodeObject* code, OptimizationWord* words, size_t count,
 
     for (size_t i = 0; i < count; i++) {
         OptimizationWord* word = &words[i];
-        bool branch = opcode_is_branch(word->opcode);
+        bool branch = is_branch_opcode(word->opcode);
 
         if (word->removed) {
             continue;

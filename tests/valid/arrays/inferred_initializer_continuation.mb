@@ -1,13 +1,14 @@
-let fixed: i32[]
+let fixed_values: i32[]
     = [3, 7]
-var mutable: i32[]
+    
+var values: i32[]
     = [5, 9]
 
 let nested: i32[2][]
     = [[1, 2], [3, 4]]
 
 test "multiline inferred initializers" {
-    assert(fixed == [3, 7])
-    assert(mutable == [5, 9])
+    assert(fixed_values == [3, 7])
+    assert(values == [5, 9])
     assert(nested[1][1] == 4)
 }

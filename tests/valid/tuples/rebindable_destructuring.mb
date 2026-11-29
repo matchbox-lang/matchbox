@@ -1,4 +1,4 @@
-test "mutable tuple destructuring" {
+test "rebindable tuple destructuring" {
     var first, second = (1, 2)
     first = 3
     second = 4

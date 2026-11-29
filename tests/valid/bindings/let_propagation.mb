@@ -47,7 +47,7 @@ test "local fixed binding scope" {
     assert(observed_steps == 0)
 }
 
-test "fixed mutable snapshots" {
+test "fixed snapshots of rebindable bindings" {
     var changing = 4
     let snapshot = changing
     changing = 9

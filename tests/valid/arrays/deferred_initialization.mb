@@ -14,10 +14,10 @@ test "deferred initialization" {
 
     assert(moved[1] == 9)
 
-    var mutable: i32[2]
-    mutable = [3, 4]
-    mutable = [5, 6]
+    var values: i32[2]
+    values = [3, 4]
+    values = [5, 6]
 
-    assert(mutable[0] == 5)
+    assert(values[0] == 5)
     assert(arr == [10, 0, 0])
 }

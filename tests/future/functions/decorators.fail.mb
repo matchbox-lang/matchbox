@@ -7,7 +7,7 @@ func fn(op: Operation, n) {
     return result
 }
 
-func log(op: Operation): Operation {
+func log(op: Operation) -> Operation {
     return bind(fn, op)
 }
 

@@ -29,24 +29,25 @@ static bool parse_tuple_element(Parser* parser, ASTNode* tuple)
         return true;
     }
 
+    StringView name = parse_tuple_field_name(parser);
     ASTNode* element = parse_expression(parser);
 
     if (!element) {
         return false;
     }
 
-    push_vector_item(&tuple->tuple.elements, element);
+    append_tuple_element(tuple, element, name);
 
     return true;
 }
 
-static ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token)
+static ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token, StringView name)
 {
     ASTNode* tuple = create_tuple_node(token, false);
     bool complete = true;
 
     if (first) {
-        push_vector_item(&tuple->tuple.elements, first);
+        append_tuple_element(tuple, first, name);
     }
 
     while (complete && parser->current_token.type == TokenComma) {
@@ -65,13 +66,14 @@ static ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token)
 static ASTNode* parse_group_contents(Parser* parser, Token token)
 {
     if (parser->current_token.type == TokenRparen) {
-        return parse_tuple_tail(parser, NULL, token);
+        return parse_tuple_tail(parser, NULL, token, (StringView){0});
     }
 
+    StringView name = parse_tuple_field_name(parser);
     ASTNode* ast = parse_expression(parser);
 
-    if (ast && parser->current_token.type == TokenComma) {
-        return parse_tuple_tail(parser, ast, token);
+    if (ast && (name.length || parser->current_token.type == TokenComma)) {
+        return parse_tuple_tail(parser, ast, token, name);
     }
 
     return ast;
@@ -161,12 +163,48 @@ static ASTNode* parse_primary(Parser* parser)
     }
 }
 
+static ASTNode* parse_tuple_field(Parser* parser, ASTNode* source)
+{
+    ASTNode* ast = create_ast_node(ASTIndex);
+    ast->index.array = source;
+
+    consume(parser, TokenDot);
+
+    ast->index.token = parser->current_token;
+    ast->index.field_name = create_string_view(parser->current_token.chars, parser->current_token.length);
+    ast->index.index = create_integer_node(parser->current_token, 0, (Type){.kind = TypeUsize});
+
+    if (is_end_of_file(parser)) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    consume(parser, TokenIdentifier);
+
+    return ast;
+}
+
+static ASTNode* parse_projection(Parser* parser, ASTNode* ast)
+{
+    if (parser->current_token.type == TokenDot) {
+        return parse_tuple_field(parser, ast);
+    }
+
+    return parse_index(parser, ast);
+}
+
+static bool is_projection_token(TokenType type)
+{
+    return type == TokenLsquare || type == TokenDot;
+}
+
 static ASTNode* parse_postfix(Parser* parser)
 {
     ASTNode* ast = parse_primary(parser);
 
-    while (ast && parser->current_token.type == TokenLsquare) {
-        ast = parse_index(parser, ast);
+    while (ast && is_projection_token(parser->current_token.type)) {
+        ast = parse_projection(parser, ast);
     }
 
     if (!ast || ast->type != ASTIndex || !is_assignment_token(parser->current_token.type)) {

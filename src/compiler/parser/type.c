@@ -142,9 +142,31 @@ bool parse_dimensions(Parser* parser, Type* type)
     return complete;
 }
 
+StringView parse_tuple_field_name(Parser* parser)
+{
+    if (parser->current_token.type != TokenIdentifier) {
+        return (StringView){0};
+    }
+
+    Lexer lexer = parser->lexer;
+    Token next = scan_token(&lexer);
+
+    if (next.type != TokenColon) {
+        return (StringView){0};
+    }
+
+    Token name = parser->current_token;
+
+    consume(parser, name.type);
+    consume(parser, TokenColon);
+
+    return create_string_view(name.chars, name.length);
+}
+
 static bool parse_tuple_element_type(Parser* parser, Vector* elements)
 {
     TupleElement* element = allocate_zeroed_memory(1, sizeof(TupleElement));
+    element->name = parse_tuple_field_name(parser);
 
     push_vector_item(elements, element);
 
@@ -193,6 +215,11 @@ static bool parse_tuple_type(Parser* parser, Type* type)
 
     if (!complete || is_end_of_file(parser)) {
         return false;
+    }
+
+    if (!tuple_field_names_valid(tuple)) {
+        semantic_error("Tuple fields must have unique names and cannot mix named and positional fields",
+            parser->current_token);
     }
 
     consume(parser, TokenRparen);
@@ -324,6 +351,7 @@ static bool is_tuple_type_syntax_token(TokenType type)
         case TokenLparen:
         case TokenRparen:
         case TokenComma:
+        case TokenColon:
         case TokenLsquare:
         case TokenRsquare:
         case TokenAmpersand:

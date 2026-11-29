@@ -1,0 +1,23 @@
+test "named tuple ownership" {
+    var tuple = (items: [1, 2], flag: true)
+    let items = tuple.items
+
+    tuple.items = [3, 4]
+
+    let restored = tuple
+
+    assert(items[1] == 2)
+    assert(restored.items[0] == 3)
+    assert(restored.flag)
+}
+
+test "named tuple references" {
+    var value = 1
+    let tuple = (item: ^value, flag: true)
+    let reference = tuple.item
+
+    reference += 1
+
+    assert(tuple.flag)
+    assert(reference == 2)
+}

@@ -218,6 +218,28 @@ ASTNode* create_tuple_node(Token token, bool initializer)
     return ast;
 }
 
+void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
+{
+    StringView* field = NULL;
+
+    if (name.length) {
+        field = allocate_memory(sizeof(StringView));
+        *field = name;
+    }
+
+    push_vector_item(&ast->tuple.field_names, field);
+    push_vector_item(&ast->tuple.elements, element);
+}
+
+StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
+{
+    if (index >= ast->tuple.field_names.count || !ast->tuple.field_names.data[index]) {
+        return (StringView){0};
+    }
+
+    return *(StringView*)ast->tuple.field_names.data[index];
+}
+
 void convert_tuple_initializer(ASTNode* ast, Type type)
 {
     Vector elements = ast->function_call.args;
@@ -232,6 +254,8 @@ void convert_tuple_initializer(ASTNode* ast, Type type)
     ast->tuple.elements = elements;
     ast->tuple.type_id = type;
     ast->tuple.initializer = true;
+
+    init_vector(&ast->tuple.field_names);
 }
 
 static void wrap_destructured_constant(ASTNode* binding, Token token)
@@ -301,6 +325,7 @@ ASTNode* create_ast_node(ASTNodeType type)
             break;
         case ASTTuple:
             init_vector(&ast->tuple.elements);
+            init_vector(&ast->tuple.field_names);
             break;
         case ASTSlice:
             init_vector(&ast->slice.reference_origins);
@@ -749,6 +774,7 @@ void free_ast_node(ASTNode* ast)
         case ASTTuple:
             free_type_dimensions(ast->tuple.type_id);
             free_ast_node_vector(&ast->tuple.elements);
+            free_item_vector(&ast->tuple.field_names);
             break;
         case ASTSlice:
             free_ast_node(ast->slice.expr);

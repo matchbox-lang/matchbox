@@ -1,0 +1,17 @@
+func end(value: i32) -> i32 {
+    return value + 1
+}
+
+test "end function name" {
+    let value = end(3)
+
+    assert(value == 4)
+}
+
+test "end binding and tuple field" {
+    let start, end = (1, 2)
+    let range: (start: i32, end: i32) = (start: start, end: end)
+
+    assert(end == 2)
+    assert(range.end == end)
+}

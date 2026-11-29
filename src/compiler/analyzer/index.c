@@ -1,5 +1,6 @@
 #include "compiler/analyzer/index.h"
 #include "common/array_type.h"
+#include "common/tuple_type.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
@@ -49,6 +50,27 @@ static bool is_compatible_index(ASTNode* ast, Type type, ASTNode* constant_expre
     return is_integer_type(type.kind) && constant_expression;
 }
 
+static void resolve_tuple_field(ASTNode* ast)
+{
+    if (!ast->index.field_name.length) {
+        return;
+    }
+
+    Type type = get_node_data_type(ast->index.array);
+
+    if (type.kind != TypeTuple) {
+        semantic_error("Field access requires a named tuple", ast->index.token);
+    }
+
+    size_t index = find_tuple_field(type.tuple, ast->index.field_name);
+
+    if (index == type.tuple->count) {
+        semantic_token_error("Unknown tuple field ", ast->index.token);
+    }
+
+    ast->index.index->integer_literal.value = index;
+}
+
 void analyze_index(Analyzer* analyzer, ASTNode* ast)
 {
     Type literal_type = get_index_literal_type(ast->index.index);
@@ -56,6 +78,7 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     analyzer->tuple_projection = false;
 
     analyze_index_source(analyzer, ast->index.array);
+    resolve_tuple_field(ast);
     apply_literal_type(ast->index.index, literal_type);
     analyze_node(analyzer, ast->index.index);
 

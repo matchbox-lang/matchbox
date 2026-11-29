@@ -29,7 +29,6 @@ typedef enum TokenType
     TokenKeywordStatic,
     TokenKeywordConst,
     TokenKeywordUse,
-    TokenKeywordEnd,
     TokenKeywordClass,
     TokenKeywordProtocol,
     TokenKeywordEnum,

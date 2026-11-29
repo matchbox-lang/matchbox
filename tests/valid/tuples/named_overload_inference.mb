@@ -1,0 +1,15 @@
+func select_field(value: (x: u8, y: f64)) -> f64 {
+    return value.y
+}
+
+func select_field(value: (width: u8, height: f64)) -> u8 {
+    return value.width
+}
+
+test "named tuple overload inference" {
+    let coordinate = select_field((x: 255, y: 2))
+    let width = select_field((width: 3, height: 4))
+
+    assert(coordinate == 2.0)
+    assert(width == 3)
+}

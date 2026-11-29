@@ -1,0 +1,5 @@
+type Point = (x: i32, y: i32)
+type Position = (x: i32, y: i32)
+
+func display(value: Point) {}
+func display(value: Position) {}

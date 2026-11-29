@@ -1,6 +1,7 @@
 #ifndef AST_H
 #define AST_H
 
+#include "common/string_view.h"
 #include "common/type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
@@ -76,6 +77,7 @@ typedef struct ASTNode
             Token token;
             Vector elements;
             Type type_id;
+            Vector field_names;
             bool initializer;
         } tuple;
 
@@ -93,6 +95,7 @@ typedef struct ASTNode
             Token token;
             ASTNode* array;
             ASTNode* index;
+            StringView field_name;
             ASTNode* value;
             Token operator;
             Type type_id;
@@ -318,6 +321,7 @@ void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, 
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_tuple_node(Token token, bool initializer);
 void convert_tuple_initializer(ASTNode* ast, Type type);
+void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
 void initialize_destructuring(ASTNode* group, ASTNode* source);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
@@ -348,6 +352,7 @@ ASTNode* create_variable_node(Token token);
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body);
 
 // Queries
+StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
 bool is_generic_function(const ASTNode* function);
 bool is_function_specialization(const ASTNode* function);
 bool function_accepts_argument_count(const ASTNode* function, size_t count);

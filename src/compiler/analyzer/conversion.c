@@ -62,6 +62,8 @@ static size_t get_array_argument_conversion_cost(ASTNode* argument, Type type)
 
 static void apply_tuple_argument_type(ASTNode* argument, Type type)
 {
+    argument->tuple.type_id = type;
+
     for (size_t i = 0; i < argument->tuple.elements.count; i++) {
         apply_analyzed_argument_type(argument->tuple.elements.data[i], type.tuple->elements[i].type);
     }
@@ -131,6 +133,13 @@ static size_t get_tuple_element_conversion_cost(ASTNode* argument, TupleElement 
 
 static size_t get_tuple_argument_conversion_cost(ASTNode* argument, Type type)
 {
+    Type source = get_node_data_type(argument);
+    bool named = source.kind == TypeTuple && source.tuple->count && source.tuple->elements[0].name.length;
+
+    if (named && !tuple_field_names_equal(source.tuple, type.tuple)) {
+        return SIZE_MAX;
+    }
+
     if (argument->tuple.elements.count != type.tuple->count) {
         return SIZE_MAX;
     }

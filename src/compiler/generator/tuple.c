@@ -255,6 +255,7 @@ void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
     } else {
         buffer = compile_tuple_address(compiler, ast->index.array);
     }
+    
     Operand value = compile_tuple_assignment_value(compiler, ast);
 
     if (mutation && ast->index.type_id.kind != TypeTuple) {

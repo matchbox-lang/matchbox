@@ -7,6 +7,7 @@
 #include "compiler/parser/literal.h"
 #include "compiler/parser/match.h"
 #include "compiler/parser/string.h"
+#include "compiler/parser/tuple.h"
 #include "compiler/parser/type.h"
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
@@ -19,48 +20,6 @@ static ASTNode* parse_prefix(Parser* parser);
 static _Noreturn void expected_operand_error(Token token)
 {
     fatal_token_error(token, "", "Expected operand but found ");
-}
-
-static bool parse_tuple_element(Parser* parser, ASTNode* tuple)
-{
-    consume(parser, TokenComma);
-
-    if (parser->current_token.type == TokenRparen) {
-        return true;
-    }
-
-    StringView name = parse_tuple_field_name(parser);
-    ASTNode* element = parse_expression(parser);
-
-    if (!element) {
-        return false;
-    }
-
-    append_tuple_element(tuple, element, name);
-
-    return true;
-}
-
-static ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token, StringView name)
-{
-    ASTNode* tuple = create_tuple_node(token, false);
-    bool complete = true;
-
-    if (first) {
-        append_tuple_element(tuple, first, name);
-    }
-
-    while (complete && parser->current_token.type == TokenComma) {
-        complete = parse_tuple_element(parser, tuple);
-    }
-
-    if (!complete) {
-        free_ast_node(tuple);
-
-        return NULL;
-    }
-
-    return tuple;
 }
 
 static ASTNode* parse_group_contents(Parser* parser, Token token)
@@ -161,28 +120,6 @@ static ASTNode* parse_primary(Parser* parser)
             expected_expression_error(parser->current_token);
             return NULL;
     }
-}
-
-static ASTNode* parse_tuple_field(Parser* parser, ASTNode* source)
-{
-    ASTNode* ast = create_ast_node(ASTIndex);
-    ast->index.array = source;
-
-    consume(parser, TokenDot);
-
-    ast->index.token = parser->current_token;
-    ast->index.field_name = create_string_view(parser->current_token.chars, parser->current_token.length);
-    ast->index.index = create_integer_node(parser->current_token, 0, (Type){.kind = TypeUsize});
-
-    if (is_end_of_file(parser)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    consume(parser, TokenIdentifier);
-
-    return ast;
 }
 
 static ASTNode* parse_projection(Parser* parser, ASTNode* ast)

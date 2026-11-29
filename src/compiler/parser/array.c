@@ -3,7 +3,6 @@
 #include "compiler/ast/ast.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
-#include "compiler/parser/slice.h"
 #include "compiler/parser/type.h"
 
 static bool parse_array_initializer_value(Parser* parser, ASTNode* ast)
@@ -89,6 +88,29 @@ ASTNode* parse_array(Parser* parser)
     consume(parser, TokenRsquare);
 
     return ast;
+}
+
+static ASTNode* parse_slice(Parser* parser, ASTNode* index)
+{
+    ASTNode* slice = create_slice_node(index->index.token, index->index.array, index->index.index);
+
+    index->index.array = NULL;
+    index->index.index = NULL;
+
+    free_ast_node(index);
+    consume(parser, TokenRange);
+
+    slice->slice.end = parse_expression(parser);
+
+    if (!slice->slice.end || is_end_of_file(parser)) {
+        free_ast_node(slice);
+
+        return NULL;
+    }
+
+    consume(parser, TokenRsquare);
+
+    return slice;
 }
 
 ASTNode* parse_index(Parser* parser, ASTNode* array)

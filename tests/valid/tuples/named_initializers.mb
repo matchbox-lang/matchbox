@@ -1,0 +1,19 @@
+type Point = (
+    x: i32,
+    y: i32
+)
+
+test "named tuple initialization" {
+    let positional: Point = (10, 20)
+    let named: Point = (x: 30, y: 40)
+    let alias = Point(50, 60)
+    let direct = (x: u8, y: f64)(255, 1.5)
+    let annotated: (x: u8, y: f64) = (1, 2)
+
+    assert(positional.x == 10)
+    assert(named.y == 40)
+    assert(alias.x == 50)
+    assert(direct.x == 255)
+    assert(direct.y == 1.5)
+    assert(annotated.y == 2.0)
+}

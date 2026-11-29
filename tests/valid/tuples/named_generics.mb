@@ -1,0 +1,19 @@
+type Range[T] = (start: T, end: T)
+
+func range_end(value: Range[i32]) -> i32 {
+    return value.end
+}
+
+test "generic named tuples" {
+    let range: Range[i32] = (0, 100)
+    let named: Range[u8] = (start: 1, end: 255)
+    let constructed = Range[i64](10, 20)
+    let direct = (start: i32, end: i32)(30, 40)
+    let end_value = range_end(range)
+    let direct_end = range_end(direct)
+
+    assert(end_value == 100)
+    assert(named.end == 255)
+    assert(constructed.start == 10)
+    assert(direct_end == 40)
+}

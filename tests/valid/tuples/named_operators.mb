@@ -1,0 +1,13 @@
+test "named tuple operators retain fields" {
+    let point = (x: 1, y: 2)
+    let added = point + (x: 3, y: 4)
+    let scaled = point * 2
+    let negative = -point
+
+    assert(added.x == 4)
+    assert(scaled.y == 4)
+    assert(negative.x == -1)
+    assert(point == (x: 1, y: 2))
+    assert(point != (y: 1, x: 2))
+    assert(point != (1, 2))
+}

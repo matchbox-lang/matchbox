@@ -1,0 +1,34 @@
+type Position = (x: i32, y: i32)
+type Point = (x: i32, y: i32)
+type Size = (width: i32, height: i32)
+
+func translate(value: Point) -> Position {
+    return (value.x + 1, value.y + 2)
+}
+
+func field(value: Point) -> i32 {
+    return value.x
+}
+
+func field(value: Size) -> i32 {
+    return value.width
+}
+
+func field(value: (i32, i32)) -> i32 {
+    return value[1]
+}
+
+test "structural named tuple functions" {
+    let position: Position = (1, 2)
+    let point: Point = position
+    let moved = translate(point)
+    let coordinate = field((x: 3, y: 4))
+    let width = field((width: 5, height: 6))
+    let positional = field((7, 8))
+
+    assert(moved.x == 2)
+    assert(moved.y == 4)
+    assert(coordinate == 3)
+    assert(width == 5)
+    assert(positional == 8)
+}

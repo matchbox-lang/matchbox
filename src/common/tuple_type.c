@@ -47,11 +47,60 @@ void layout_tuple_type(TupleType* tuple)
     tuple->resolved = true;
 }
 
+size_t find_tuple_field(const TupleType* tuple, StringView name)
+{
+    size_t index = 0;
+
+    while (index < tuple->count && !string_views_equal(tuple->elements[index].name, name)) {
+        index++;
+    }
+
+    return index;
+}
+
+bool tuple_field_names_equal(const TupleType* left, const TupleType* right)
+{
+    if (left->count != right->count) {
+        return false;
+    }
+
+    size_t index = 0;
+
+    while (index < left->count && string_views_equal(left->elements[index].name, right->elements[index].name)) {
+        index++;
+    }
+
+    return index == left->count;
+}
+
+static bool tuple_field_name_valid(const TupleType* tuple, size_t index)
+{
+    StringView name = tuple->elements[index].name;
+    bool named = tuple->elements[0].name.length != 0;
+
+    if ((name.length != 0) != named) {
+        return false;
+    }
+
+    return !named || find_tuple_field(tuple, name) == index;
+}
+
+bool tuple_field_names_valid(const TupleType* tuple)
+{
+    size_t index = 0;
+
+    while (index < tuple->count && tuple_field_name_valid(tuple, index)) {
+        index++;
+    }
+
+    return index == tuple->count;
+}
+
 static bool tuple_elements_equal(TupleElement left, TupleElement right)
 {
-    bool same = types_equal(left.type, right.type);
+    bool same_name = string_views_equal(left.name, right.name);
 
-    return same && left.reference == right.reference;
+    return same_name && left.reference == right.reference && types_equal(left.type, right.type);
 }
 
 bool tuple_shapes_equal(Type left, Type right)
@@ -60,7 +109,7 @@ bool tuple_shapes_equal(Type left, Type right)
         return left.kind != TypeTuple && right.kind != TypeTuple;
     }
 
-    if (left.tuple->count != right.tuple->count) {
+    if (!tuple_field_names_equal(left.tuple, right.tuple)) {
         return false;
     }
 

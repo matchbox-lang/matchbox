@@ -29,7 +29,6 @@ static const Keyword keywords[] = {
     {"continue",    8, TokenKeywordContinue},
     {"defer",       5, TokenKeywordDefer},
     {"else",        4, TokenKeywordElse},
-    {"end",         3, TokenKeywordEnd},
     {"enum",        4, TokenKeywordEnum},
     {"external",    8, TokenKeywordExternal},
     {"false",       5, TokenKeywordFalse},

@@ -504,7 +504,7 @@ static void validate_overload_signature(ASTNode* ast, ASTNode* previous)
     }
 
     if (candidate) {
-        redefinition_error("Function signature", ast->function_definition.token);
+        redefinition_error("Function", ast->function_definition.token);
     }
 }
 

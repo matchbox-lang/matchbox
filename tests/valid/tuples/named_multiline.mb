@@ -1,0 +1,17 @@
+test "multiline named tuples" {
+    let point = (
+        x: 10,
+        y: 20
+    )
+    
+    let constructed = (
+        x: i32,
+        y: i32
+    )(30, 40)
+
+    point.
+        x = 50
+
+    assert(point.x == 50)
+    assert(constructed.y == 40)
+}

@@ -1,0 +1,19 @@
+test "named tuple fields" {
+    const INDEX = 1
+    let point = (x: 10, y: 20)
+
+    point.x = 30
+    point[INDEX] += 5
+
+    assert(point.x == 30)
+    assert(point[0] == 30)
+    assert(point.y == 25)
+    assert(point[INDEX] == 25)
+}
+
+test "single named field" {
+    let value = (item: 7)
+
+    assert(value.item == 7)
+    assert(value[0] == 7)
+}

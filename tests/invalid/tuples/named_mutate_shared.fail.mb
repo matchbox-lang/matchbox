@@ -1,0 +1,4 @@
+let point = (x: 1, y: 2)
+let reference = &point
+
+reference.x = 3

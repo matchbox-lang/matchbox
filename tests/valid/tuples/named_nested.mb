@@ -1,0 +1,18 @@
+type Point = (x: i32, y: i32)
+type Line = (start: Point, end: Point)
+
+test "nested named tuples and destructuring" {
+    let line: Line = ((1, 2), (x: 3, y: 4))
+    let inferred = (point: (x: 5, y: 6), visible: true)
+    let start, finish = line
+
+    line.start.x += 10
+    line[1].y = 20
+
+    assert(line.start[0] == 11)
+    assert(line.end.y == 20)
+    assert(inferred.point.y == 6)
+    assert(start.x == 1)
+    assert(finish.y == 4)
+    assert((point: (x: 7, y: 8)).point.x == 7)
+}

@@ -79,6 +79,8 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
         TupleElement right_element = get_tuple_operand_element(right, i);
         tuple->elements[i].type = analyze_tuple_binary_element(
             analyzer, operator, left_element, right_element, &operands->elements[i].type);
+        tuple->elements[i].name = shape.tuple->elements[i].name;
+        operands->elements[i].name = shape.tuple->elements[i].name;
         tuple->elements[i].reference = RefNone;
         operands->elements[i].reference = RefNone;
     }
@@ -207,6 +209,31 @@ static TupleElement get_expected_tuple_element(Type type, size_t index)
     return (TupleElement){.type = {.kind = TypeUnknown}, .reference = RefNone};
 }
 
+static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleType* tuple, Type declared, size_t index)
+{
+    TupleElement expected = get_expected_tuple_element(declared, index);
+    StringView name = get_tuple_literal_field_name(ast, index);
+    StringView first = get_tuple_literal_field_name(ast, 0);
+    bool same_name = string_views_equal(name, expected.name);
+
+    if ((name.length != 0) != (first.length != 0)) {
+        semantic_error("Cannot mix named and positional tuple fields", ast->tuple.token);
+    }
+
+    if (declared.kind == TypeTuple && name.length && !same_name) {
+        semantic_error("Tuple field name does not match its type", ast->tuple.token);
+    }
+
+    tuple->elements[index].name = name;
+
+    if (declared.kind == TypeTuple) {
+        tuple->elements[index].name = expected.name;
+    }
+
+    analyze_tuple_element(analyzer, ast->tuple.elements.data[index], &tuple->elements[index],
+        expected.type, expected.reference, ast->tuple.token);
+}
+
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
 {
     resolve_type(analyzer, &ast->tuple.type_id);
@@ -221,14 +248,15 @@ void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
     TupleType* tuple = create_tuple_type(count);
 
     for (size_t i = 0; i < count; i++) {
-        TupleElement expected = get_expected_tuple_element(declared, i);
-
-        analyze_tuple_element(analyzer, ast->tuple.elements.data[i], &tuple->elements[i],
-            expected.type, expected.reference, ast->tuple.token);
+        analyze_named_tuple_element(analyzer, ast, tuple, declared, i);
     }
 
     layout_tuple_type(tuple);
     push_vector_item(&analyzer->tuple_types, tuple);
+
+    if (!tuple_field_names_valid(tuple)) {
+        semantic_error("Tuple fields must have unique names and cannot mix named and positional fields", ast->tuple.token);
+    }
 
     ast->tuple.type_id = (Type){.kind = TypeTuple, .tuple = tuple};
 

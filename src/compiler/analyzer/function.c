@@ -86,52 +86,6 @@ static void resolve_variadic_parameter(Analyzer* analyzer, ASTNode* ast)
     ast->parameter.reference_type = RefShared;
 }
 
-void resolve_function_signature(Analyzer* analyzer, ASTNode* ast)
-{
-    if (ast->function_definition.signature_resolved) {
-        return;
-    }
-
-    resolve_named_type(analyzer, &ast->function_definition.return_type_id,
-        &ast->function_definition.return_reference_type);
-    resolve_type(analyzer, &ast->function_definition.return_type_id);
-
-    Vector* params = &ast->function_definition.params;
-
-    for (size_t i = 0; i < params->count; i++) {
-        ASTNode* parameter = params->data[i];
-
-        resolve_named_type(analyzer, &parameter->parameter.type_id, &parameter->parameter.reference_type);
-        resolve_type(analyzer, &parameter->parameter.type_id);
-        resolve_variadic_parameter(analyzer, parameter);
-    }
-
-    ast->function_definition.signature_resolved = true;
-}
-
-void analyze_parameter(Analyzer* analyzer, ASTNode* ast)
-{
-    StringView id = get_string_view(ast->parameter.id);
-
-    if (get_local_symbol(analyzer->current_scope, id)) {
-        redefinition_error("Parameter", ast->parameter.token);
-    }
-
-    ast->parameter.scope = analyzer->current_scope;
-
-    analyze_parameter_default(analyzer, ast);
-
-    if (get_reference_type(ast) != RefNone) {
-        Vector* origins = get_reference_origins(ast);
-        add_reference_origin(origins, ast);
-    }
-
-    Type type = get_node_data_type(ast);
-
-    initialize_tuple_parameter(analyzer, ast, type, 0);
-    set_local_symbol(analyzer->current_scope, id, ast);
-}
-
 static void apply_argument_literal_type(ASTNode* argument, Type type)
 {
     if (argument->type == ASTArray || argument->type == ASTTuple) {
@@ -508,25 +462,6 @@ static void validate_overload_signature(ASTNode* ast, ASTNode* previous)
     }
 }
 
-void register_function_overload(Scope* scope, ASTNode* ast)
-{
-    StringView id = get_string_view(ast->function_definition.id);
-    ASTNode* previous = get_local_symbol(scope, id);
-
-    if (previous && previous->type != ASTFunctionDefinition) {
-        redefinition_error("Function", ast->function_definition.token);
-    }
-
-    validate_overload_signature(ast, previous);
-
-    if (previous) {
-        ast->function_definition.next_overload = previous->function_definition.next_overload;
-        previous->function_definition.next_overload = ast;
-    }
-
-    set_local_symbol(scope, id, ast);
-}
-
 static ASTNode* validate_function_declaration(Analyzer* analyzer, ASTNode* ast)
 {
     StringView id = get_string_view(ast->function_definition.id);
@@ -601,25 +536,6 @@ static void analyze_scoped_function(Analyzer* analyzer, ASTNode* ast, ASTNode* p
     analyzer->current_scope = parent;
     analyzer->function = previous_function;
     analyzer->loop_path = previous_loop;
-}
-
-void analyze_function(Analyzer* analyzer, ASTNode* ast)
-{
-    resolve_function_signature(analyzer, ast);
-
-    if (is_generic_function(ast)) {
-        register_generic_function(analyzer, ast);
-
-        return;
-    }
-
-    ASTNode* previous = validate_function_declaration(analyzer, ast);
-    Vector array_states;
-
-    capture_ownership_states(analyzer, &array_states, analyzer->current_scope);
-    analyze_scoped_function(analyzer, ast, previous);
-    resolve_function_return_value_type(ast);
-    record_function_array_moves(analyzer, ast, &array_states);
 }
 
 static void analyze_function_specialization(Analyzer* analyzer, ASTNode* ast)
@@ -762,31 +678,6 @@ static void analyze_resolved_function_call(Analyzer* analyzer, ASTNode* ast, AST
     set_call_reference_origins(analyzer, ast, symbol);
 }
 
-void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
-{
-    resolve_call_type_arguments(analyzer, ast);
-
-    bool constructor = analyze_constructor_call(analyzer, ast);
-
-    if (constructor) {
-        return;
-    }
-
-    ASTNode* symbol = analyze_call_arguments(analyzer, ast);
-
-    if (!symbol && ast->function_call.type_args.count) {
-        semantic_token_error("Type arguments require a generic function: ", ast->function_call.token);
-    }
-
-    if (!symbol) {
-        resolve_builtin_call(analyzer, ast);
-
-        return;
-    }
-
-    analyze_resolved_function_call(analyzer, ast, symbol);
-}
-
 static bool can_return_reference_origin(ASTNode* origin)
 {
     if (!origin) {
@@ -888,6 +779,73 @@ static void consume_returned_tuple_reference(Analyzer* analyzer, ASTNode* expres
     }
 }
 
+void analyze_function(Analyzer* analyzer, ASTNode* ast)
+{
+    resolve_function_signature(analyzer, ast);
+
+    if (is_generic_function(ast)) {
+        register_generic_function(analyzer, ast);
+
+        return;
+    }
+
+    ASTNode* previous = validate_function_declaration(analyzer, ast);
+    Vector array_states;
+
+    capture_ownership_states(analyzer, &array_states, analyzer->current_scope);
+    analyze_scoped_function(analyzer, ast, previous);
+    resolve_function_return_value_type(ast);
+    record_function_array_moves(analyzer, ast, &array_states);
+}
+
+void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
+{
+    resolve_call_type_arguments(analyzer, ast);
+
+    bool constructor = analyze_constructor_call(analyzer, ast);
+
+    if (constructor) {
+        return;
+    }
+
+    ASTNode* symbol = analyze_call_arguments(analyzer, ast);
+
+    if (!symbol && ast->function_call.type_args.count) {
+        semantic_token_error("Type arguments require a generic function: ", ast->function_call.token);
+    }
+
+    if (!symbol) {
+        resolve_builtin_call(analyzer, ast);
+
+        return;
+    }
+
+    analyze_resolved_function_call(analyzer, ast, symbol);
+}
+
+void analyze_parameter(Analyzer* analyzer, ASTNode* ast)
+{
+    StringView id = get_string_view(ast->parameter.id);
+
+    if (get_local_symbol(analyzer->current_scope, id)) {
+        redefinition_error("Parameter", ast->parameter.token);
+    }
+
+    ast->parameter.scope = analyzer->current_scope;
+
+    analyze_parameter_default(analyzer, ast);
+
+    if (get_reference_type(ast) != RefNone) {
+        Vector* origins = get_reference_origins(ast);
+        add_reference_origin(origins, ast);
+    }
+
+    Type type = get_node_data_type(ast);
+
+    initialize_tuple_parameter(analyzer, ast, type, 0);
+    set_local_symbol(analyzer->current_scope, id, ast);
+}
+
 void analyze_return(Analyzer* analyzer, ASTNode* ast)
 {
     validate_return_scope(analyzer, ast);
@@ -927,4 +885,46 @@ void analyze_test_block(Analyzer* analyzer, ASTNode* ast)
     }
 
     analyze_function(analyzer, ast->test_block.function);
+}
+
+void register_function_overload(Scope* scope, ASTNode* ast)
+{
+    StringView id = get_string_view(ast->function_definition.id);
+    ASTNode* previous = get_local_symbol(scope, id);
+
+    if (previous && previous->type != ASTFunctionDefinition) {
+        redefinition_error("Function", ast->function_definition.token);
+    }
+
+    validate_overload_signature(ast, previous);
+
+    if (previous) {
+        ast->function_definition.next_overload = previous->function_definition.next_overload;
+        previous->function_definition.next_overload = ast;
+    }
+
+    set_local_symbol(scope, id, ast);
+}
+
+void resolve_function_signature(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->function_definition.signature_resolved) {
+        return;
+    }
+
+    resolve_named_type(analyzer, &ast->function_definition.return_type_id,
+        &ast->function_definition.return_reference_type);
+    resolve_type(analyzer, &ast->function_definition.return_type_id);
+
+    Vector* params = &ast->function_definition.params;
+
+    for (size_t i = 0; i < params->count; i++) {
+        ASTNode* parameter = params->data[i];
+
+        resolve_named_type(analyzer, &parameter->parameter.type_id, &parameter->parameter.reference_type);
+        resolve_type(analyzer, &parameter->parameter.type_id);
+        resolve_variadic_parameter(analyzer, parameter);
+    }
+
+    ast->function_definition.signature_resolved = true;
 }

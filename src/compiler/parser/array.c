@@ -18,24 +18,6 @@ static bool parse_array_initializer_value(Parser* parser, ASTNode* ast)
     return parse_argument_list(parser, &ast->array.elements);
 }
 
-ASTNode* parse_array_initializer(Parser* parser, Token token, TypeKind kind)
-{
-    ASTNode* ast = create_ast_node(ASTArray);
-    ast->array.token = token;
-    ast->array.type_id = (Type){.kind = kind};
-    ast->array.fill = true;
-
-    bool complete = parse_array_initializer_value(parser, ast);
-
-    if (!complete) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    return ast;
-}
-
 static ASTNode* parse_array_element(Parser* parser, ASTNode* ast)
 {
     ASTNode* element = parse_expression(parser);
@@ -70,26 +52,6 @@ static bool parse_array_elements(Parser* parser, ASTNode* ast)
     return result && !is_end_of_file(parser);
 }
 
-ASTNode* parse_array(Parser* parser)
-{
-    ASTNode* ast = create_ast_node(ASTArray);
-    ast->array.token = parser->current_token;
-
-    consume(parser, TokenLsquare);
-
-    bool complete = parse_array_elements(parser, ast);
-
-    if (!complete) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    consume(parser, TokenRsquare);
-
-    return ast;
-}
-
 static ASTNode* parse_slice(Parser* parser, ASTNode* index)
 {
     ASTNode* slice = create_slice_node(index->index.token, index->index.array, index->index.index);
@@ -111,6 +73,44 @@ static ASTNode* parse_slice(Parser* parser, ASTNode* index)
     consume(parser, TokenRsquare);
 
     return slice;
+}
+
+ASTNode* parse_array(Parser* parser)
+{
+    ASTNode* ast = create_ast_node(ASTArray);
+    ast->array.token = parser->current_token;
+
+    consume(parser, TokenLsquare);
+
+    bool complete = parse_array_elements(parser, ast);
+
+    if (!complete) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    consume(parser, TokenRsquare);
+
+    return ast;
+}
+
+ASTNode* parse_array_initializer(Parser* parser, Token token, TypeKind kind)
+{
+    ASTNode* ast = create_ast_node(ASTArray);
+    ast->array.token = token;
+    ast->array.type_id = (Type){.kind = kind};
+    ast->array.fill = true;
+
+    bool complete = parse_array_initializer_value(parser, ast);
+
+    if (!complete) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    return ast;
 }
 
 ASTNode* parse_index(Parser* parser, ASTNode* array)

@@ -14,12 +14,12 @@ typedef struct StringObject
     char chars[];
 } StringObject;
 
-StringObject* create_string_object(const char* chars, size_t length, size_t hash);
 StringObject* copy_string_object(const char* chars, size_t length);
-StringView get_string_view(const StringObject* string);
+StringObject* create_string_object(const char* chars, size_t length, size_t hash);
 void free_string_object(StringObject* string);
+StringView get_string_view(const StringObject* string);
+void print_string_object(const StringObject* string);
 bool string_object_chars_equal(const StringObject* string, const char* chars, size_t length);
 bool string_objects_equal(const StringObject* a, const StringObject* b);
-void print_string_object(const StringObject* string);
 
 #endif

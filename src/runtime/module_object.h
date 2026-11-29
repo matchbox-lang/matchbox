@@ -15,9 +15,9 @@ typedef struct ModuleObject
     size_t global_count;
 } ModuleObject;
 
-ModuleObject* create_module_object();
-void free_module_object(ModuleObject* module);
-size_t find_string_constant(const ModuleObject* module, const char* chars, size_t length);
 size_t add_string_constant(ModuleObject* module, const char* chars, size_t length);
+ModuleObject* create_module_object();
+size_t find_string_constant(const ModuleObject* module, const char* chars, size_t length);
+void free_module_object(ModuleObject* module);
 
 #endif

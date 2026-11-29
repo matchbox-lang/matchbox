@@ -41,8 +41,8 @@ typedef enum ReferenceType
     RefNone
 } ReferenceType;
 
-typedef struct TupleType TupleType;
 typedef struct ArrayType ArrayType;
+typedef struct TupleType TupleType;
 typedef struct NamedType NamedType;
 
 typedef struct Type
@@ -63,24 +63,24 @@ bool can_implicitly_convert_integer_to_float(TypeKind source, TypeKind destinati
 bool can_implicitly_widen_float(TypeKind source, TypeKind destination);
 bool can_implicitly_widen_integer(TypeKind source, TypeKind destination);
 bool can_implicitly_widen_type(TypeKind source, TypeKind destination);
-size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination);
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right);
 const char* get_data_type_name(Type type);
+size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination);
 size_t get_integer_type_size(TypeKind kind);
-size_t get_type_slot_count(TypeKind kind);
-size_t get_value_slot_count(Type type);
-size_t get_ownership_slot_count(Type type);
 size_t get_ownership_element_offset(Type type, size_t index);
 size_t get_ownership_reference_offset(Type type, size_t offset);
+size_t get_ownership_slot_count(Type type);
+size_t get_type_slot_count(TypeKind kind);
 size_t get_type_storage_size(Type type);
+size_t get_value_slot_count(Type type);
 bool integer_literal_fits_float(uint64_t value, Type type);
 bool integer_literal_fits_type(uint64_t value, bool negative, Type type);
 bool is_aggregate_type(TypeKind kind);
 bool is_array_type(TypeKind kind);
-bool is_owned_type(Type type);
 bool is_contiguous_type(TypeKind kind);
 bool is_float_type(TypeKind kind);
 bool is_integer_type(TypeKind kind);
+bool is_owned_type(Type type);
 bool is_printable_type(TypeKind kind);
 bool is_signed_integer_type(TypeKind kind);
 bool is_slice_type(TypeKind kind);

@@ -7,6 +7,13 @@
 #include <stdio.h>
 #include <string.h>
 
+StringObject* copy_string_object(const char* chars, size_t length)
+{
+    size_t hash = hash_string_view(chars, length);
+
+    return create_string_object(chars, length, hash);
+}
+
 StringObject* create_string_object(const char* chars, size_t length, size_t hash)
 {
     if (length > SIZE_MAX - sizeof(StringObject) - 1) {
@@ -28,11 +35,9 @@ StringObject* create_string_object(const char* chars, size_t length, size_t hash
     return string;
 }
 
-StringObject* copy_string_object(const char* chars, size_t length)
+void free_string_object(StringObject* string)
 {
-    size_t hash = hash_string_view(chars, length);
-
-    return create_string_object(chars, length, hash);
+    free_memory(string);
 }
 
 StringView get_string_view(const StringObject* string)
@@ -45,9 +50,9 @@ StringView get_string_view(const StringObject* string)
     return view;
 }
 
-void free_string_object(StringObject* string)
+void print_string_object(const StringObject* string)
 {
-    free_memory(string);
+    fwrite(string->chars, 1, string->length, stdout);
 }
 
 bool string_object_chars_equal(const StringObject* string, const char* chars, size_t length)
@@ -70,9 +75,4 @@ bool string_objects_equal(const StringObject* a, const StringObject* b)
     }
 
     return memcmp(a->chars, b->chars, a->length) == 0;
-}
-
-void print_string_object(const StringObject* string)
-{
-    fwrite(string->chars, 1, string->length, stdout);
 }

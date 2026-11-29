@@ -4,12 +4,12 @@
 #include "common/string_view.h"
 #include "compiler/analyzer/analyzer.h"
 
+void analyze_assignment(Analyzer* analyzer, ASTNode* ast);
+void analyze_variable(Analyzer* analyzer, ASTNode* ast);
+void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast);
 ASTNode* find_symbol(Analyzer* analyzer, StringView id);
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token);
-void validate_constant_reference(Analyzer* analyzer, ASTNode* symbol, Token token);
 void validate_constant_mutation(ASTNode* symbol, ReferenceType type, Token token);
-void analyze_variable(Analyzer* analyzer, ASTNode* ast);
-void analyze_assignment(Analyzer* analyzer, ASTNode* ast);
-void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast);
+void validate_constant_reference(Analyzer* analyzer, ASTNode* symbol, Token token);
 
 #endif

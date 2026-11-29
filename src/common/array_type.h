@@ -13,9 +13,9 @@ typedef struct ArrayType
     char name[];
 } ArrayType;
 
+Type add_array_type(Vector* array_types, Type element_type, size_t count);
 bool array_shapes_equal(Type left, Type right);
 Type find_array_type(const Vector* array_types, Type element_type, size_t count);
-Type add_array_type(Vector* array_types, Type element_type, size_t count);
 Type get_array_leaf_type(Type type);
 
 #endif

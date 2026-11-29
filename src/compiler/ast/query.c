@@ -110,6 +110,19 @@ Type get_node_data_type(const ASTNode* ast)
     }
 }
 
+size_t get_ownership_binding_offset(const ASTNode* ast)
+{
+    if (ast->type != ASTIndex && ast->type != ASTIndexAssignment) {
+        return 0;
+    }
+
+    Type type = get_node_data_type(ast->index.array);
+    size_t offset = get_ownership_binding_offset(ast->index.array);
+    size_t element = get_ownership_element_offset(type, ast->index.position);
+
+    return offset + element;
+}
+
 ReferenceType get_parameter_argument_reference(ASTNode* parameter)
 {
     if (!parameter || !parameter->parameter.variadic) {
@@ -132,19 +145,6 @@ ASTNode* get_root_binding(const ASTNode* ast)
     }
 
     return NULL;
-}
-
-size_t get_ownership_binding_offset(const ASTNode* ast)
-{
-    if (ast->type != ASTIndex && ast->type != ASTIndexAssignment) {
-        return 0;
-    }
-
-    Type type = get_node_data_type(ast->index.array);
-    size_t offset = get_ownership_binding_offset(ast->index.array);
-    size_t element = get_ownership_element_offset(type, ast->index.position);
-
-    return offset + element;
 }
 
 Scope* get_scope(const ASTNode* ast)

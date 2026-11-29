@@ -107,25 +107,6 @@ static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requ
     return requires_initializer || has_inferred_dimensions(ast->variable_definition.type_id);
 }
 
-bool parse_variable_type(Parser* parser, ASTNode* ast)
-{
-    if (parser->current_token.type == TokenColon) {
-        consume(parser, TokenColon);
-
-        return parse_declared_type(parser, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
-    }
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    if (parser->current_token.type != TokenEqual) {
-        expected_token_error(TokenEqual, parser->current_token);
-    }
-
-    return true;
-}
-
 static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword)
 {
     if (!parse_variable_type(parser, ast)) {
@@ -220,19 +201,22 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     return group;
 }
 
-ASTNode* parse_variable_definition(Parser* parser)
+ASTNode* parse_constant_statement(Parser* parser)
 {
-    Token keyword = parser->current_token;
-    ASTNode* ast = parse_variable_binding(parser, keyword);
-    if (!ast) {
-        return NULL;
+    Lexer lexer = parser->lexer;
+    Token name = scan_token(&lexer);
+
+    if (name.type != TokenIdentifier) {
+        return parse_expression(parser);
     }
 
-    if (parser->current_token.type == TokenComma) {
-        return parse_destructuring(parser, ast, keyword);
+    Token next = scan_token(&lexer);
+
+    if (next.type == TokenEqual || next.type == TokenColon || next.type == TokenComma) {
+        return parse_variable_definition(parser);
     }
 
-    return parse_variable_value(parser, ast, keyword);
+    return parse_expression(parser);
 }
 
 ASTNode* parse_identifier(Parser* parser)
@@ -250,20 +234,36 @@ ASTNode* parse_identifier(Parser* parser)
     return create_variable_node(parser->previous_token);
 }
 
-ASTNode* parse_constant_statement(Parser* parser)
+ASTNode* parse_variable_definition(Parser* parser)
 {
-    Lexer lexer = parser->lexer;
-    Token name = scan_token(&lexer);
-
-    if (name.type != TokenIdentifier) {
-        return parse_expression(parser);
+    Token keyword = parser->current_token;
+    ASTNode* ast = parse_variable_binding(parser, keyword);
+    if (!ast) {
+        return NULL;
     }
 
-    Token next = scan_token(&lexer);
-
-    if (next.type == TokenEqual || next.type == TokenColon || next.type == TokenComma) {
-        return parse_variable_definition(parser);
+    if (parser->current_token.type == TokenComma) {
+        return parse_destructuring(parser, ast, keyword);
     }
 
-    return parse_expression(parser);
+    return parse_variable_value(parser, ast, keyword);
+}
+
+bool parse_variable_type(Parser* parser, ASTNode* ast)
+{
+    if (parser->current_token.type == TokenColon) {
+        consume(parser, TokenColon);
+
+        return parse_declared_type(parser, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
+    }
+
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    if (parser->current_token.type != TokenEqual) {
+        expected_token_error(TokenEqual, parser->current_token);
+    }
+
+    return true;
 }

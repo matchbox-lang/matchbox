@@ -6,9 +6,9 @@
 ASTNode* get_call_parameter(Vector* parameters, size_t position);
 ASTNode* get_index_constant_expression(ASTNode* ast);
 Type get_node_data_type(const ASTNode* ast);
+size_t get_ownership_binding_offset(const ASTNode* ast);
 ReferenceType get_parameter_argument_reference(ASTNode* parameter);
 ASTNode* get_root_binding(const ASTNode* ast);
-size_t get_ownership_binding_offset(const ASTNode* ast);
 Scope* get_scope(const ASTNode* ast);
 
 #endif

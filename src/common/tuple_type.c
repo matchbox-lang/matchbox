@@ -2,13 +2,28 @@
 #include "common/errors.h"
 #include "common/memory.h"
 
-TupleElement get_tuple_operand_element(Type type, size_t index)
+static bool tuple_field_name_valid(const TupleType* tuple, size_t index)
 {
-    if (type.kind == TypeTuple) {
-        return type.tuple->elements[index];
+    StringView name = tuple->elements[index].name;
+    bool named = tuple->elements[0].name.length != 0;
+
+    if ((name.length != 0) != named) {
+        return false;
     }
 
-    return (TupleElement){.type = type, .reference = RefNone};
+    return !named || find_tuple_field(tuple, name) == index;
+}
+
+static bool tuple_elements_equal(TupleElement left, TupleElement right)
+{
+    bool same_name = string_views_equal(left.name, right.name);
+
+    return same_name && left.reference == right.reference && types_equal(left.type, right.type);
+}
+
+static bool is_exclusive_tuple_element(TupleElement element)
+{
+    return element.reference == RefExclusive || has_exclusive_tuple_reference(element.type);
 }
 
 TupleType* create_tuple_type(size_t count)
@@ -17,6 +32,17 @@ TupleType* create_tuple_type(size_t count)
     tuple->count = count;
 
     return tuple;
+}
+
+size_t find_tuple_field(const TupleType* tuple, StringView name)
+{
+    size_t index = 0;
+
+    while (index < tuple->count && !string_views_equal(tuple->elements[index].name, name)) {
+        index++;
+    }
+
+    return index;
 }
 
 size_t get_tuple_element_slot_count(TupleElement element)
@@ -30,6 +56,30 @@ size_t get_tuple_element_slot_count(TupleElement element)
     }
 
     return get_value_slot_count(element.type);
+}
+
+TupleElement get_tuple_operand_element(Type type, size_t index)
+{
+    if (type.kind == TypeTuple) {
+        return type.tuple->elements[index];
+    }
+
+    return (TupleElement){.type = type, .reference = RefNone};
+}
+
+bool has_exclusive_tuple_reference(Type type)
+{
+    if (type.kind != TypeTuple) {
+        return false;
+    }
+
+    size_t index = 0;
+
+    while (index < type.tuple->count && !is_exclusive_tuple_element(type.tuple->elements[index])) {
+        index++;
+    }
+
+    return index < type.tuple->count;
 }
 
 void layout_tuple_type(TupleType* tuple)
@@ -47,17 +97,6 @@ void layout_tuple_type(TupleType* tuple)
     tuple->resolved = true;
 }
 
-size_t find_tuple_field(const TupleType* tuple, StringView name)
-{
-    size_t index = 0;
-
-    while (index < tuple->count && !string_views_equal(tuple->elements[index].name, name)) {
-        index++;
-    }
-
-    return index;
-}
-
 bool tuple_field_names_equal(const TupleType* left, const TupleType* right)
 {
     if (left->count != right->count) {
@@ -73,18 +112,6 @@ bool tuple_field_names_equal(const TupleType* left, const TupleType* right)
     return index == left->count;
 }
 
-static bool tuple_field_name_valid(const TupleType* tuple, size_t index)
-{
-    StringView name = tuple->elements[index].name;
-    bool named = tuple->elements[0].name.length != 0;
-
-    if ((name.length != 0) != named) {
-        return false;
-    }
-
-    return !named || find_tuple_field(tuple, name) == index;
-}
-
 bool tuple_field_names_valid(const TupleType* tuple)
 {
     size_t index = 0;
@@ -94,13 +121,6 @@ bool tuple_field_names_valid(const TupleType* tuple)
     }
 
     return index == tuple->count;
-}
-
-static bool tuple_elements_equal(TupleElement left, TupleElement right)
-{
-    bool same_name = string_views_equal(left.name, right.name);
-
-    return same_name && left.reference == right.reference && types_equal(left.type, right.type);
 }
 
 bool tuple_shapes_equal(Type left, Type right)
@@ -136,24 +156,4 @@ bool tuple_types_equal(const TupleType* left, const TupleType* right)
     }
 
     return index == left->count;
-}
-
-static bool is_exclusive_tuple_element(TupleElement element)
-{
-    return element.reference == RefExclusive || has_exclusive_tuple_reference(element.type);
-}
-
-bool has_exclusive_tuple_reference(Type type)
-{
-    if (type.kind != TypeTuple) {
-        return false;
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !is_exclusive_tuple_element(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
 }

@@ -9,27 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-Operand compile_logical_binary(Compiler* compiler, ASTNode* ast)
-{
-    Operand result = compile_expression(compiler, ast->binary.left_expr, false);
-    Opcode opcode = OpBz;
-
-    result = materialize_operand(compiler, result);
-
-    if (ast->binary.operator.type == TokenKeywordOr) {
-        opcode = OpBnz;
-    }
-
-    size_t end_jump = emit_jump(compiler, opcode, result.reg);
-    Operand right = compile_expression(compiler, ast->binary.right_expr, false);
-
-    emit_operand_mov(compiler, result.reg, right);
-    release_operand(compiler, right);
-    patch_jump(compiler, end_jump);
-
-    return result;
-}
-
 static void store_conditional_value(Compiler* compiler, Type type, int destination, Operand value)
 {
     if (type.kind == TypeVoid) {
@@ -37,53 +16,6 @@ static void store_conditional_value(Compiler* compiler, Type type, int destinati
     }
 
     emit_operand_to_register(compiler, destination, value);
-}
-
-Operand compile_conditional_branch(Compiler* compiler, ASTNode* branch, Type type, int destination, bool reference)
-{
-    if (branch->type == ASTConditional) {
-        Operand value = compile_converted_expression(compiler, branch, type, reference);
-
-        store_conditional_value(compiler, type, destination, value);
-
-        return value;
-    }
-
-    size_t count = count_vector(&branch->compound.statements);
-
-    for (size_t i = 0; i < count; i++) {
-        bool discard = type.kind == TypeVoid || i + 1 < count;
-        ASTNode* statement = get_vector_at(&branch->compound.statements, i);
-
-        if (discard) {
-            compile_statement(compiler, statement, true);
-
-            continue;
-        }
-
-        Operand value = compile_converted_expression(compiler, statement, type, reference);
-
-        store_conditional_value(compiler, type, destination, value);
-
-        return value;
-    }
-
-    return no_operand();
-}
-
-Operand allocate_branch_result(Compiler* compiler, Type type)
-{
-    if (type.kind == TypeVoid) {
-        return no_operand();
-    }
-
-    size_t slots = get_value_slot_count(type);
-    int reg = allocate_registers(compiler, slots);
-    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple};
-    
-    compiler->local_position_offset += slots;
-
-    return result;
 }
 
 static void compile_scoped_conditional_branch(
@@ -129,6 +61,30 @@ static void compile_conditional_branches(
     patch_jump(compiler, end_jump);
 }
 
+Operand allocate_branch_result(Compiler* compiler, Type type)
+{
+    if (type.kind == TypeVoid) {
+        return no_operand();
+    }
+
+    size_t slots = get_value_slot_count(type);
+    int reg = allocate_registers(compiler, slots);
+    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple};
+    
+    compiler->local_position_offset += slots;
+
+    return result;
+}
+
+void begin_loop(Compiler* compiler, LoopJumps* loop)
+{
+    init_vector(&loop->breaks);
+    init_vector(&loop->continues);
+
+    loop->previous = compiler->loop_jumps;
+    compiler->loop_jumps = loop;
+}
+
 Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
 {
     int previous_local_position_offset = compiler->local_position_offset;
@@ -150,6 +106,72 @@ Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
     compiler->local_position_offset = previous_local_position_offset;
 
     return result;
+}
+
+Operand compile_conditional_branch(Compiler* compiler, ASTNode* branch, Type type, int destination, bool reference)
+{
+    if (branch->type == ASTConditional) {
+        Operand value = compile_converted_expression(compiler, branch, type, reference);
+
+        store_conditional_value(compiler, type, destination, value);
+
+        return value;
+    }
+
+    size_t count = count_vector(&branch->compound.statements);
+
+    for (size_t i = 0; i < count; i++) {
+        bool discard = type.kind == TypeVoid || i + 1 < count;
+        ASTNode* statement = get_vector_at(&branch->compound.statements, i);
+
+        if (discard) {
+            compile_statement(compiler, statement, true);
+
+            continue;
+        }
+
+        Operand value = compile_converted_expression(compiler, statement, type, reference);
+
+        store_conditional_value(compiler, type, destination, value);
+
+        return value;
+    }
+
+    return no_operand();
+}
+
+Operand compile_logical_binary(Compiler* compiler, ASTNode* ast)
+{
+    Operand result = compile_expression(compiler, ast->binary.left_expr, false);
+    Opcode opcode = OpBz;
+
+    result = materialize_operand(compiler, result);
+
+    if (ast->binary.operator.type == TokenKeywordOr) {
+        opcode = OpBnz;
+    }
+
+    size_t end_jump = emit_jump(compiler, opcode, result.reg);
+    Operand right = compile_expression(compiler, ast->binary.right_expr, false);
+
+    emit_operand_mov(compiler, result.reg, right);
+    release_operand(compiler, right);
+    patch_jump(compiler, end_jump);
+
+    return result;
+}
+
+void compile_loop_control(Compiler* compiler, ASTNode* ast)
+{
+    Vector* jumps = &compiler->loop_jumps->breaks;
+
+    if (ast->type == ASTContinue) {
+        jumps = &compiler->loop_jumps->continues;
+    }
+
+    size_t position = emit_jump(compiler, OpJmp, 0);
+
+    push_vector_item(jumps, (void*)(uintptr_t)position);
 }
 
 void compile_while(Compiler* compiler, ASTNode* ast)
@@ -176,24 +198,6 @@ void compile_while(Compiler* compiler, ASTNode* ast)
     compiler->register_count = register_count;
 }
 
-void begin_loop(Compiler* compiler, LoopJumps* loop)
-{
-    init_vector(&loop->breaks);
-    init_vector(&loop->continues);
-
-    loop->previous = compiler->loop_jumps;
-    compiler->loop_jumps = loop;
-}
-
-void patch_loop_jumps(Compiler* compiler, Vector* jumps)
-{
-    for (size_t i = 0; i < jumps->count; i++) {
-        size_t position = (size_t)(uintptr_t)jumps->data[i];
-
-        patch_jump(compiler, position);
-    }
-}
-
 void end_loop(Compiler* compiler, LoopJumps* loop)
 {
     patch_loop_jumps(compiler, &loop->breaks);
@@ -203,15 +207,11 @@ void end_loop(Compiler* compiler, LoopJumps* loop)
     compiler->loop_jumps = loop->previous;
 }
 
-void compile_loop_control(Compiler* compiler, ASTNode* ast)
+void patch_loop_jumps(Compiler* compiler, Vector* jumps)
 {
-    Vector* jumps = &compiler->loop_jumps->breaks;
+    for (size_t i = 0; i < jumps->count; i++) {
+        size_t position = (size_t)(uintptr_t)jumps->data[i];
 
-    if (ast->type == ASTContinue) {
-        jumps = &compiler->loop_jumps->continues;
+        patch_jump(compiler, position);
     }
-
-    size_t position = emit_jump(compiler, OpJmp, 0);
-
-    push_vector_item(jumps, (void*)(uintptr_t)position);
 }

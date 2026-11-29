@@ -10,6 +10,73 @@
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
 
+static void consume_statement_separator(Parser* parser, TokenType end_type)
+{
+    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
+
+    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
+        consume(parser, TokenSemicolon);
+    }
+}
+
+static bool parse_statements(Parser* parser, Vector* nodes, TokenType type)
+{
+    Token token = parser->current_token;
+
+    while (token.type != type && token.type != TokenIncompleteInput) {
+        ASTNode* stmt = parse_statement(parser);
+        if (!stmt) {
+            return false;
+        }
+
+        consume_statement_separator(parser, type);
+
+        append_statement(nodes, stmt);
+        token = parser->current_token;
+    }
+
+    return true;
+}
+
+static bool parse_top_level_statements(Parser* parser)
+{
+    return parse_statements(parser, &parser->top_level->compound.statements, TokenEof);
+}
+
+void advance(Parser* parser)
+{
+    parser->previous_token = parser->current_token;
+    parser->current_token = scan_token(&parser->lexer);
+}
+
+void append_statement(Vector* nodes, ASTNode* statement)
+{
+    if (statement->type != ASTCompound || !statement->compound.destructuring) {
+        push_vector_item(nodes, statement);
+
+        return;
+    }
+
+    Vector* bindings = &statement->compound.statements;
+
+    for (size_t i = 0; i < bindings->count; i++) {
+        push_vector_item(nodes, bindings->data[i]);
+    }
+
+    bindings->count = 0;
+
+    free_ast_node(statement);
+}
+
+void consume(Parser* parser, TokenType type)
+{
+    if (parser->current_token.type != type) {
+        expected_token_error(type, parser->current_token);
+    }
+
+    advance(parser);
+}
+
 _Noreturn void expected_expression_error(Token token)
 {
     fatal_token_error(token, "", "Expected expression but found ");
@@ -30,19 +97,11 @@ _Noreturn void expected_tokens_error(TokenType first_type, TokenType second_type
     fatal_token_error(token, "", "Expected %s or %s but found ", first_name, second_name);
 }
 
-void advance(Parser* parser)
+void init_parser(Parser* parser, ASTNode* ast)
 {
-    parser->previous_token = parser->current_token;
-    parser->current_token = scan_token(&parser->lexer);
-}
-
-void consume(Parser* parser, TokenType type)
-{
-    if (parser->current_token.type != type) {
-        expected_token_error(type, parser->current_token);
-    }
-
-    advance(parser);
+    parser->top_level = ast;
+    parser->generic_bindings = NULL;
+    parser->destructuring_count = 0;
 }
 
 bool is_end_of_file(Parser* parser)
@@ -50,22 +109,34 @@ bool is_end_of_file(Parser* parser)
     return parser->current_token.type == TokenIncompleteInput || parser->current_token.type == TokenEof;
 }
 
-bool requires_statement_separator(Parser* parser)
+bool parse(Parser* parser, const char* source)
 {
-    if (is_end_of_file(parser) || parser->previous_token.type == TokenRbrace) {
+    init_lexer(&parser->lexer, source);
+    advance(parser);
+
+    return parse_top_level_statements(parser) && parser->current_token.type != TokenIncompleteInput;
+}
+
+bool parse_braced_block(Parser* parser, ASTNode** block)
+{
+    *block = NULL;
+
+    if (is_end_of_file(parser)) {
         return false;
     }
 
-    return parser->current_token.line == parser->previous_token.line;
-}
+    consume(parser, TokenLbrace);
 
-static void consume_statement_separator(Parser* parser, TokenType end_type)
-{
-    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
+    *block = create_compound_node(NULL);
+    bool complete = parse_statements(parser, &(*block)->compound.statements, TokenRbrace);
 
-    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
-        consume(parser, TokenSemicolon);
+    if (!complete || is_end_of_file(parser)) {
+        return false;
     }
+
+    consume(parser, TokenRbrace);
+
+    return true;
 }
 
 ASTNode* parse_statement(Parser* parser)
@@ -100,82 +171,11 @@ ASTNode* parse_statement(Parser* parser)
     }
 }
 
-void append_statement(Vector* nodes, ASTNode* statement)
+bool requires_statement_separator(Parser* parser)
 {
-    if (statement->type != ASTCompound || !statement->compound.destructuring) {
-        push_vector_item(nodes, statement);
-
-        return;
-    }
-
-    Vector* bindings = &statement->compound.statements;
-
-    for (size_t i = 0; i < bindings->count; i++) {
-        push_vector_item(nodes, bindings->data[i]);
-    }
-
-    bindings->count = 0;
-
-    free_ast_node(statement);
-}
-
-static bool parse_statements(Parser* parser, Vector* nodes, TokenType type)
-{
-    Token token = parser->current_token;
-
-    while (token.type != type && token.type != TokenIncompleteInput) {
-        ASTNode* stmt = parse_statement(parser);
-        if (!stmt) {
-            return false;
-        }
-
-        consume_statement_separator(parser, type);
-
-        append_statement(nodes, stmt);
-        token = parser->current_token;
-    }
-
-    return true;
-}
-
-bool parse_braced_block(Parser* parser, ASTNode** block)
-{
-    *block = NULL;
-
-    if (is_end_of_file(parser)) {
+    if (is_end_of_file(parser) || parser->previous_token.type == TokenRbrace) {
         return false;
     }
 
-    consume(parser, TokenLbrace);
-
-    *block = create_compound_node(NULL);
-    bool complete = parse_statements(parser, &(*block)->compound.statements, TokenRbrace);
-
-    if (!complete || is_end_of_file(parser)) {
-        return false;
-    }
-
-    consume(parser, TokenRbrace);
-
-    return true;
-}
-
-static bool parse_top_level_statements(Parser* parser)
-{
-    return parse_statements(parser, &parser->top_level->compound.statements, TokenEof);
-}
-
-void init_parser(Parser* parser, ASTNode* ast)
-{
-    parser->top_level = ast;
-    parser->generic_bindings = NULL;
-    parser->destructuring_count = 0;
-}
-
-bool parse(Parser* parser, const char* source)
-{
-    init_lexer(&parser->lexer, source);
-    advance(parser);
-
-    return parse_top_level_statements(parser) && parser->current_token.type != TokenIncompleteInput;
+    return parser->current_token.line == parser->previous_token.line;
 }

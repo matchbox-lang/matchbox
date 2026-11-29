@@ -327,15 +327,6 @@ static void compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, 
     }
 }
 
-Operand compile_array(Compiler* compiler, ASTNode* ast)
-{
-    Operand array = compile_array_new(compiler, ast->array.type_id);
-
-    compile_array_into(compiler, ast, array, 0);
-
-    return array;
-}
-
 static Operand create_array_binary_result(Compiler* compiler, TokenType operator_type, Type type, bool same_shape)
 {
     bool equality = is_equality_token(operator_type);
@@ -361,32 +352,13 @@ static void emit_array_binary_result(Compiler* compiler, const BinaryOperation* 
     }
 }
 
-Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
-    Type result_type, Type operand_type, Operand left, Operand right)
+Operand compile_array(Compiler* compiler, ASTNode* ast)
 {
-    bool broadcast = is_array_type(left_type.kind) != is_array_type(right_type.kind);
-    bool same_shape = broadcast || array_shapes_equal(left_type, right_type);
-    Operand result = create_array_binary_result(compiler, operator_type, result_type, same_shape);
-    int previous_register_count = compiler->register_count;
+    Operand array = compile_array_new(compiler, ast->array.type_id);
 
-    BinaryOperation operation = {
-        .operator_type = operator_type,
-        .left_type = left_type,
-        .right_type = right_type,
-        .operand_type = operand_type,
-        .result_type = result_type
-    };
-    
-    left.temporary = false;
-    right.temporary = false;
-    left = materialize_operand(compiler, left);
-    right = materialize_operand(compiler, right);
+    compile_array_into(compiler, ast, array, 0);
 
-    emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
-
-    compiler->register_count = previous_register_count;
-
-    return result;
+    return array;
 }
 
 Operand compile_array_binary(Compiler* compiler, ASTNode* ast)
@@ -499,14 +471,28 @@ Operand compile_array_prefix(Compiler* compiler, ASTNode* ast)
     return result;
 }
 
-Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source)
+Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
+    Type result_type, Type operand_type, Operand left, Operand right)
 {
-    Operand result = compile_array_new(compiler, type);
+    bool broadcast = is_array_type(left_type.kind) != is_array_type(right_type.kind);
+    bool same_shape = broadcast || array_shapes_equal(left_type, right_type);
+    Operand result = create_array_binary_result(compiler, operator_type, result_type, same_shape);
     int previous_register_count = compiler->register_count;
-    source.temporary = false;
-    source = materialize_operand(compiler, source);
 
-    compile_array_prefix_loop(compiler, operator_type, source, result, type);
+    BinaryOperation operation = {
+        .operator_type = operator_type,
+        .left_type = left_type,
+        .right_type = right_type,
+        .operand_type = operand_type,
+        .result_type = result_type
+    };
+    
+    left.temporary = false;
+    right.temporary = false;
+    left = materialize_operand(compiler, left);
+    right = materialize_operand(compiler, right);
+
+    emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
 
     compiler->register_count = previous_register_count;
 
@@ -527,4 +513,18 @@ Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type
     arguments[1] = compile_usize_literal(compiler, size);
 
     return emit_builtin_operands(compiler, &builtin, types, arguments, 2, discard);
+}
+
+Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source)
+{
+    Operand result = compile_array_new(compiler, type);
+    int previous_register_count = compiler->register_count;
+    source.temporary = false;
+    source = materialize_operand(compiler, source);
+
+    compile_array_prefix_loop(compiler, operator_type, source, result, type);
+
+    compiler->register_count = previous_register_count;
+
+    return result;
 }

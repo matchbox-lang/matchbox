@@ -10,19 +10,6 @@
 
 typedef bool (*ParseListItem)(Parser* parser, Vector* items, ASTNode* function);
 
-ASTNode* parse_return_statement(Parser* parser)
-{
-    Token token = parser->current_token;
-    consume(parser, TokenKeywordReturn);
-
-    ASTNode* expr = parse_expression(parser);
-    if (!expr) {
-        return NULL;
-    }
-
-    return create_return_node(token, expr);
-}
-
 static void validate_missing_argument_expression(Token token)
 {
     if (token.type == TokenComma || token.type == TokenRparen) {
@@ -76,11 +63,6 @@ static bool parse_parenthesized_list(Parser* parser, Vector* items, ParseListIte
     consume(parser, TokenRparen);
 
     return true;
-}
-
-bool parse_argument_list(Parser* parser, Vector* args)
-{
-    return parse_parenthesized_list(parser, args, parse_argument_list_item, NULL);
 }
 
 static bool parse_parameter_default(Parser* parser, ASTNode* ast)
@@ -202,20 +184,6 @@ static bool parse_parameter_list(Parser* parser, ASTNode* function)
     return true;
 }
 
-ASTNode* parse_function_call(Parser* parser)
-{
-    ASTNode* ast = create_function_call_node(parser->previous_token);
-
-    if (!parse_type_arguments(parser, &ast->function_call.type_args)
-        || !parse_argument_list(parser, &ast->function_call.args)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    return ast;
-}
-
 static bool parse_function_expression_body(Parser* parser, ASTNode* ast)
 {
     Token token = parser->current_token;
@@ -235,19 +203,6 @@ static bool parse_function_expression_body(Parser* parser, ASTNode* ast)
     push_vector_item(&body->compound.statements, statement);
 
     return true;
-}
-
-bool parse_function_body(Parser* parser, ASTNode* ast)
-{
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    if (parser->current_token.type == TokenEqual) {
-        return parse_function_expression_body(parser, ast);
-    }
-
-    return parse_braced_block(parser, &ast->function_definition.body);
 }
 
 static bool parse_function_return_type(Parser* parser, ASTNode* ast)
@@ -323,6 +278,38 @@ static ASTNode* parse_function_declaration(Parser* parser, Vector* types)
     return ast;
 }
 
+bool parse_argument_list(Parser* parser, Vector* args)
+{
+    return parse_parenthesized_list(parser, args, parse_argument_list_item, NULL);
+}
+
+bool parse_function_body(Parser* parser, ASTNode* ast)
+{
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    if (parser->current_token.type == TokenEqual) {
+        return parse_function_expression_body(parser, ast);
+    }
+
+    return parse_braced_block(parser, &ast->function_definition.body);
+}
+
+ASTNode* parse_function_call(Parser* parser)
+{
+    ASTNode* ast = create_function_call_node(parser->previous_token);
+
+    if (!parse_type_arguments(parser, &ast->function_call.type_args)
+        || !parse_argument_list(parser, &ast->function_call.args)) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    return ast;
+}
+
 ASTNode* parse_function_definition(Parser* parser)
 {
     GenericBindings* parent = parser->generic_bindings;
@@ -361,4 +348,17 @@ ASTNode* parse_function_specialization(ASTNode* template, Vector* types)
     }
 
     return ast;
+}
+
+ASTNode* parse_return_statement(Parser* parser)
+{
+    Token token = parser->current_token;
+    consume(parser, TokenKeywordReturn);
+
+    ASTNode* expr = parse_expression(parser);
+    if (!expr) {
+        return NULL;
+    }
+
+    return create_return_node(token, expr);
 }

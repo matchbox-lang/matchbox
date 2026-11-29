@@ -4,17 +4,17 @@
 #include "compiler/generator/operand.h"
 
 Operand compile_tuple(Compiler* compiler, ASTNode* ast);
+Operand compile_tuple_address(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast);
+Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard);
+Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference);
+void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast);
+Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard);
 Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right);
-Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
-Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard);
-Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard);
-Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference);
-Operand compile_tuple_address(Compiler* compiler, ASTNode* ast);
-void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast);
-void store_tuple_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset);
-Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type);
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source);
+Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
+Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type);
+void store_tuple_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset);
 
 #endif

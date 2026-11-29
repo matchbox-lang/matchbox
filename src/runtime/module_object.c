@@ -6,21 +6,6 @@
 #include "runtime/string_object.h"
 #include "runtime/value.h"
 
-ModuleObject* create_module_object()
-{
-    ModuleObject* module = ALLOCATE_OBJECT(ModuleObject, ObjModule);
-    FunctionObject* function = create_function_object();
-
-    init_value_array(&module->constants);
-    init_vector(&module->functions);
-    init_vector(&module->objects);
-    push_vector_item(&module->functions, function);
-    
-    module->global_count = 0;
-
-    return module;
-}
-
 static void free_module_functions(ModuleObject* module)
 {
     size_t function_count = count_vector(&module->functions);
@@ -45,14 +30,6 @@ static void free_module_objects(ModuleObject* module)
     }
 
     free_vector(&module->objects);
-}
-
-void free_module_object(ModuleObject* module)
-{
-    free_module_functions(module);
-    free_module_objects(module);
-    free_value_array(&module->constants);
-    free_memory(module);
 }
 
 static size_t find_object_constant(const ModuleObject* module, const Object* object)
@@ -85,19 +62,6 @@ static size_t find_string_object_constant(const ModuleObject* module, const Obje
     }
 
     return find_object_constant(module, object);
-}
-
-size_t find_string_constant(const ModuleObject* module, const char* chars, size_t length)
-{
-    size_t position = SIZE_MAX;
-    size_t index = 0;
-
-    while (index < module->objects.count && position == SIZE_MAX) {
-        Object* object = module->objects.data[index++];
-        position = find_string_object_constant(module, object, chars, length);
-    }
-
-    return position;
 }
 
 static StringObject* find_string_object(const ModuleObject* module, const char* chars, size_t length)
@@ -142,4 +106,40 @@ size_t add_string_constant(ModuleObject* module, const char* chars, size_t lengt
     size_t position = push_value(&module->constants, value);
 
     return position - 1;
+}
+
+ModuleObject* create_module_object()
+{
+    ModuleObject* module = ALLOCATE_OBJECT(ModuleObject, ObjModule);
+    FunctionObject* function = create_function_object();
+
+    init_value_array(&module->constants);
+    init_vector(&module->functions);
+    init_vector(&module->objects);
+    push_vector_item(&module->functions, function);
+    
+    module->global_count = 0;
+
+    return module;
+}
+
+size_t find_string_constant(const ModuleObject* module, const char* chars, size_t length)
+{
+    size_t position = SIZE_MAX;
+    size_t index = 0;
+
+    while (index < module->objects.count && position == SIZE_MAX) {
+        Object* object = module->objects.data[index++];
+        position = find_string_object_constant(module, object, chars, length);
+    }
+
+    return position;
+}
+
+void free_module_object(ModuleObject* module)
+{
+    free_module_functions(module);
+    free_module_objects(module);
+    free_value_array(&module->constants);
+    free_memory(module);
 }

@@ -35,39 +35,6 @@ static Type array_binary_result_type(Analyzer* analyzer, Type shape, Type leaf)
     return add_array_type(&analyzer->array_types, element, shape.array->count);
 }
 
-Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
-{
-    bool equality = is_equality_token(operator.type);
-    bool broadcast = is_array_type(left.kind) != is_array_type(right.kind);
-    bool same_shape = broadcast || array_shapes_equal(left, right);
-
-    if (broadcast && equality) {
-        semantic_error("Array binary operators require two arrays", operator);
-    }
-
-    if (!same_shape && !equality) {
-        semantic_error("Array binary operators require matching shapes", operator);
-    }
-
-    if (!same_shape) {
-        *operand_type = (Type){.kind = TypeUnknown};
-
-        return (Type){.kind = TypeBool};
-    }
-
-    Type left_leaf = get_array_leaf_type(left);
-    Type right_leaf = get_array_leaf_type(right);
-    Type result = analyze_value_binary_types(analyzer, operator, left_leaf, right_leaf, operand_type);
-
-    if (equality) {
-        return (Type){.kind = TypeBool};
-    }
-
-    Type shape = is_array_type(left.kind) ? left : right;
-
-    return array_binary_result_type(analyzer, shape, result);
-}
-
 static void set_inferred_array_count(Vector* dimensions, size_t index, size_t count, Token token)
 {
     if (dimensions->data[index]) {
@@ -114,47 +81,6 @@ static void infer_typed_array_counts(Type type, Vector* dimensions, size_t index
 
     set_inferred_array_count(dimensions, index, type.array->count, token);
     infer_typed_array_counts(type.array->element_type, dimensions, index + 1, depth, token);
-}
-
-bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
-{
-    Type type = ast->variable_definition.type_id;
-
-    if (type.kind != TypeArray || !type.array->dimensions) {
-        return false;
-    }
-
-    Vector* dimensions = type.array->dimensions;
-    size_t depth = dimensions->count;
-
-    while (depth && dimensions->data[depth - 1]) {
-        depth--;
-    }
-
-    if (!depth) {
-        return false;
-    }
-
-    ASTNode* initializer = ast->variable_definition.expr;
-    Token token = ast->variable_definition.token;
-
-    if (!initializer || is_none(initializer)) {
-        semantic_error("Cannot infer array length without an initializer", token);
-    }
-
-    bool inferred = infer_literal_array_counts(initializer, dimensions, 0, depth, token);
-
-    if (inferred) {
-        return false;
-    }
-
-    analyze_node(analyzer, initializer);
-
-    type = get_node_data_type(initializer);
-
-    infer_typed_array_counts(type, dimensions, 0, depth, token);
-
-    return true;
 }
 
 static size_t resolve_array_count(Analyzer* analyzer, ASTNode* expression)
@@ -246,45 +172,6 @@ static void free_array_dimensions(const ArrayType* array_type)
     free_vector(dimensions);
     free_memory(dimensions);
     free_memory((void*)array_type);
-}
-
-void resolve_array_dimensions(Analyzer* analyzer, Type* type)
-{
-    if (!is_contiguous_type(type->kind) || !type->array->dimensions) {
-        return;
-    }
-
-    Vector counts;
-
-    resolve_dimension_counts(analyzer, *type, &counts);
-
-    Type resolved_type = resolve_dimension_types(analyzer, *type, &counts);
-
-    free_vector(&counts);
-    free_array_dimensions(type->array);
-
-    *type = resolved_type;
-}
-
-void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
-{
-    apply_literal_type(element, expected);
-    analyze_node(analyzer, element);
-
-    Type actual = get_node_data_type(element);
-    bool references = has_value_references(analyzer, element);
-    bool compatible = types_equal(actual, expected) || can_implicitly_widen_type(actual.kind, expected.kind);
-
-    if (actual.kind == TypeUnknown) {
-        semantic_error("Array element requires an explicit type", token);
-    }
-
-    if (references || (expected.kind != TypeUnknown && !compatible)
-        || actual.kind == TypeVoid) {
-        semantic_error("Array element type does not match", token);
-    }
-
-    consume_owned_value(analyzer, element);
 }
 
 static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)
@@ -407,4 +294,117 @@ void analyze_array(Analyzer* analyzer, ASTNode* ast)
     if (ast->array.type_id.kind == TypeUnknown) {
         ast->array.type_id = add_array_type(&analyzer->array_types, expected, count);
     }
+}
+
+Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
+{
+    bool equality = is_equality_token(operator.type);
+    bool broadcast = is_array_type(left.kind) != is_array_type(right.kind);
+    bool same_shape = broadcast || array_shapes_equal(left, right);
+
+    if (broadcast && equality) {
+        semantic_error("Array binary operators require two arrays", operator);
+    }
+
+    if (!same_shape && !equality) {
+        semantic_error("Array binary operators require matching shapes", operator);
+    }
+
+    if (!same_shape) {
+        *operand_type = (Type){.kind = TypeUnknown};
+
+        return (Type){.kind = TypeBool};
+    }
+
+    Type left_leaf = get_array_leaf_type(left);
+    Type right_leaf = get_array_leaf_type(right);
+    Type result = analyze_value_binary_types(analyzer, operator, left_leaf, right_leaf, operand_type);
+
+    if (equality) {
+        return (Type){.kind = TypeBool};
+    }
+
+    Type shape = is_array_type(left.kind) ? left : right;
+
+    return array_binary_result_type(analyzer, shape, result);
+}
+
+void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
+{
+    apply_literal_type(element, expected);
+    analyze_node(analyzer, element);
+
+    Type actual = get_node_data_type(element);
+    bool references = has_value_references(analyzer, element);
+    bool compatible = types_equal(actual, expected) || can_implicitly_widen_type(actual.kind, expected.kind);
+
+    if (actual.kind == TypeUnknown) {
+        semantic_error("Array element requires an explicit type", token);
+    }
+
+    if (references || (expected.kind != TypeUnknown && !compatible)
+        || actual.kind == TypeVoid) {
+        semantic_error("Array element type does not match", token);
+    }
+
+    consume_owned_value(analyzer, element);
+}
+
+bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
+{
+    Type type = ast->variable_definition.type_id;
+
+    if (type.kind != TypeArray || !type.array->dimensions) {
+        return false;
+    }
+
+    Vector* dimensions = type.array->dimensions;
+    size_t depth = dimensions->count;
+
+    while (depth && dimensions->data[depth - 1]) {
+        depth--;
+    }
+
+    if (!depth) {
+        return false;
+    }
+
+    ASTNode* initializer = ast->variable_definition.expr;
+    Token token = ast->variable_definition.token;
+
+    if (!initializer || is_none(initializer)) {
+        semantic_error("Cannot infer array length without an initializer", token);
+    }
+
+    bool inferred = infer_literal_array_counts(initializer, dimensions, 0, depth, token);
+
+    if (inferred) {
+        return false;
+    }
+
+    analyze_node(analyzer, initializer);
+
+    type = get_node_data_type(initializer);
+
+    infer_typed_array_counts(type, dimensions, 0, depth, token);
+
+    return true;
+}
+
+void resolve_array_dimensions(Analyzer* analyzer, Type* type)
+{
+    if (!is_contiguous_type(type->kind) || !type->array->dimensions) {
+        return;
+    }
+
+    Vector counts;
+
+    resolve_dimension_counts(analyzer, *type, &counts);
+
+    Type resolved_type = resolve_dimension_types(analyzer, *type, &counts);
+
+    free_vector(&counts);
+    free_array_dimensions(type->array);
+
+    *type = resolved_type;
 }

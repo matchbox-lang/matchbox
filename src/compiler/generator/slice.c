@@ -50,25 +50,6 @@ static Operand compile_slice_source(Compiler* compiler, ASTNode* expression)
     return make_slice_operand(buffer.reg, true);
 }
 
-Operand compile_slice_length(Compiler* compiler, ASTNode* ast, bool discard)
-{
-    ASTNode* argument = ast->builtin_call.args.data[0];
-    Operand slice = compile_slice_source(compiler, argument);
-    int reg = slice.reg;
-
-    release_operand(compiler, slice);
-
-    if (discard) {
-        return no_operand();
-    }
-
-    int destination = allocate_register(compiler);
-
-    emit_mov(compiler, destination, reg + 1);
-
-    return make_operand(destination, true);
-}
-
 static void compile_slice_bounds(Compiler* compiler, Operand start, Operand end, Operand length)
 {
     Type type = {.kind = TypeUsize};
@@ -161,6 +142,25 @@ Operand compile_slice(Compiler* compiler, ASTNode* ast)
     emit_buffer_offset(compiler, pointer, start);
 
     return slice;
+}
+
+Operand compile_slice_length(Compiler* compiler, ASTNode* ast, bool discard)
+{
+    ASTNode* argument = ast->builtin_call.args.data[0];
+    Operand slice = compile_slice_source(compiler, argument);
+    int reg = slice.reg;
+
+    release_operand(compiler, slice);
+
+    if (discard) {
+        return no_operand();
+    }
+
+    int destination = allocate_register(compiler);
+
+    emit_mov(compiler, destination, reg + 1);
+
+    return make_operand(destination, true);
 }
 
 Operand compile_string_slice_comparison(Compiler* compiler, ASTNode* ast)

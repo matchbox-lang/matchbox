@@ -15,77 +15,6 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-void merge_branch_reference(Analyzer* analyzer, ASTNode* ast, ASTNode* result, bool first, bool has_expected_type,
-    Token token)
-{
-    ReferenceType type = get_reference_type(result);
-
-    if (first && !has_expected_type) {
-        set_expression_reference_type(ast, type);
-    } else if (get_reference_type(ast) != type) {
-        semantic_token_error("Expression branches have incompatible reference types ", token);
-    }
-
-    Vector* origins = get_reference_origins_from_expression(result);
-    Vector* expression_origins = get_reference_origins(ast);
-    
-    merge_reference_origins(expression_origins, origins);
-
-    Type value_type = get_node_data_type(result);
-    size_t slots = get_value_slot_count(value_type);
-
-    copy_tuple_references(analyzer, ast, result, 0, 0, slots);
-}
-
-Scope* enter_branch_scope(Analyzer* analyzer, ASTNode* branch, ASTNode* binding)
-{
-    Scope* previous_scope = analyzer->current_scope;
-    branch->compound.scope = create_scope(previous_scope);
-    analyzer->current_scope = branch->compound.scope;
-
-    if (binding) {
-        binding->variable_definition.scope = analyzer->current_scope;
-        binding->variable_definition.position = get_next_local_position(analyzer->current_scope);
-        
-        StringView id = get_string_view(binding->variable_definition.id);
-
-        initialize_variable(binding);
-        set_local_variable_symbol(analyzer->current_scope, id, binding);
-    }
-
-    return previous_scope;
-}
-
-Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
-{
-    size_t count = count_vector(&branch->compound.statements);
-
-    if (count) {
-        ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
-
-        apply_literal_type(result, type);
-    }
-
-    analyze_expression_nodes(analyzer, &branch->compound.statements);
-
-    if (!count) {
-        return (Type){.kind = TypeVoid};
-    }
-
-    ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
-    Type result_type = get_node_data_type(result);
-
-    if (moves_result) {
-        consume_owned_value(analyzer, result);
-    }
-
-    if (types_equal(result_type, type) || can_implicitly_widen_type(result_type.kind, type.kind)) {
-        return type;
-    }
-
-    return result_type;
-}
-
 static Type analyze_scoped_branch(Analyzer* analyzer, ASTNode* branch, ASTNode* binding, Type type, bool moves_result)
 {
     Scope* previous_scope = enter_branch_scope(analyzer, branch, binding);
@@ -93,67 +22,6 @@ static Type analyze_scoped_branch(Analyzer* analyzer, ASTNode* branch, ASTNode* 
     analyzer->current_scope = previous_scope;
 
     return result_type;
-}
-
-Type analyze_else_branch(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
-{
-    if (!branch) {
-        return (Type){.kind = TypeVoid};
-    }
-
-    if (branch->type == ASTConditional) {
-        branch->conditional.type_id = type;
-        analyze_node(analyzer, branch);
-
-        return get_node_data_type(branch);
-    }
-
-    return analyze_scoped_branch(analyzer, branch, NULL, type, moves_result);
-}
-
-void analyze_while(Analyzer* analyzer, ASTNode* ast)
-{
-    Vector entry_states;
-    Vector body_states;
-    LoopPath path = {ast, analyzer->loop_path, &entry_states};
-    analyzer->loop_path = &path;
-
-    capture_ownership_states(analyzer, &entry_states, analyzer->current_scope);
-    copy_ownership_states(&body_states, &entry_states);
-    analyze_node(analyzer, ast->while_statement.condition);
-
-    Type type = get_node_data_type(ast->while_statement.condition);
-
-    if (type.kind != TypeBool) {
-        semantic_error("While condition must have type bool", ast->while_statement.token);
-    }
-
-    analyze_scoped_branch(analyzer, ast->while_statement.body, NULL, (Type){.kind = TypeVoid}, false);
-    validate_loop_ownership(&entry_states, ast->while_statement.token);
-    update_ownership_states(analyzer, &body_states);
-
-    analyzer->loop_path = path.previous;
-
-    merge_ownership_states(analyzer, &entry_states, &body_states);
-    free_ownership_states(&entry_states);
-    free_ownership_states(&body_states);
-}
-
-void validate_expression_branch(ASTNode* branch, Token token)
-{
-    if (branch->type == ASTConditional) {
-        return;
-    }
-
-    Vector* statements = &branch->compound.statements;
-    if (count_vector(statements) != 1) {
-        semantic_token_error("Expression branch must contain exactly one expression ", token);
-    }
-
-    ASTNode* expression = get_vector_at(statements, 0);
-    if (!is_expression_statement(expression)) {
-        semantic_token_error("Expression branch must contain exactly one expression ", token);
-    }
 }
 
 static void validate_conditional_expression(ASTNode* ast)
@@ -235,26 +103,6 @@ static void merge_conditional_references(Analyzer* analyzer, ASTNode* ast)
 
     merge_branch_reference(analyzer, ast, then_result, true, has_expected_type, ast->conditional.token);
     merge_branch_reference(analyzer, ast, else_result, false, has_expected_type, ast->conditional.token);
-}
-
-void analyze_conditional(Analyzer* analyzer, ASTNode* ast)
-{
-    Type then_type;
-    Type else_type;
-
-    validate_conditional_expression(ast);
-    analyze_conditional_branches(analyzer, ast, &then_type, &else_type);
-
-    if (!ast->conditional.expression) {
-        ast->conditional.type_id = (Type){.kind = TypeVoid};
-
-        return;
-    }
-
-    validate_conditional_result(ast, then_type, else_type);
-    merge_conditional_references(analyzer, ast);
-
-    ast->conditional.type_id = then_type;
 }
 
 static void resolve_for_binding_type(ASTNode* binding, Type type)
@@ -402,6 +250,72 @@ static void analyze_range_bound(Analyzer* analyzer, ASTNode* bound, Token token)
     }
 }
 
+Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
+{
+    size_t count = count_vector(&branch->compound.statements);
+
+    if (count) {
+        ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
+
+        apply_literal_type(result, type);
+    }
+
+    analyze_expression_nodes(analyzer, &branch->compound.statements);
+
+    if (!count) {
+        return (Type){.kind = TypeVoid};
+    }
+
+    ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
+    Type result_type = get_node_data_type(result);
+
+    if (moves_result) {
+        consume_owned_value(analyzer, result);
+    }
+
+    if (types_equal(result_type, type) || can_implicitly_widen_type(result_type.kind, type.kind)) {
+        return type;
+    }
+
+    return result_type;
+}
+
+void analyze_conditional(Analyzer* analyzer, ASTNode* ast)
+{
+    Type then_type;
+    Type else_type;
+
+    validate_conditional_expression(ast);
+    analyze_conditional_branches(analyzer, ast, &then_type, &else_type);
+
+    if (!ast->conditional.expression) {
+        ast->conditional.type_id = (Type){.kind = TypeVoid};
+
+        return;
+    }
+
+    validate_conditional_result(ast, then_type, else_type);
+    merge_conditional_references(analyzer, ast);
+
+    ast->conditional.type_id = then_type;
+}
+
+Type analyze_else_branch(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
+{
+    if (!branch) {
+        return (Type){.kind = TypeVoid};
+    }
+
+    if (branch->type == ASTConditional) {
+        branch->conditional.type_id = type;
+        analyze_node(analyzer, branch);
+
+        return get_node_data_type(branch);
+    }
+
+    return analyze_scoped_branch(analyzer, branch, NULL, type, moves_result);
+}
+
 void analyze_for(Analyzer* analyzer, ASTNode* ast)
 {
     if (ast->for_statement.end) {
@@ -431,4 +345,90 @@ void analyze_loop_control(Analyzer* analyzer, ASTNode* ast)
     }
 
     validate_loop_ownership(path->entry_states, ast->loop_control.token);
+}
+
+void analyze_while(Analyzer* analyzer, ASTNode* ast)
+{
+    Vector entry_states;
+    Vector body_states;
+    LoopPath path = {ast, analyzer->loop_path, &entry_states};
+    analyzer->loop_path = &path;
+
+    capture_ownership_states(analyzer, &entry_states, analyzer->current_scope);
+    copy_ownership_states(&body_states, &entry_states);
+    analyze_node(analyzer, ast->while_statement.condition);
+
+    Type type = get_node_data_type(ast->while_statement.condition);
+
+    if (type.kind != TypeBool) {
+        semantic_error("While condition must have type bool", ast->while_statement.token);
+    }
+
+    analyze_scoped_branch(analyzer, ast->while_statement.body, NULL, (Type){.kind = TypeVoid}, false);
+    validate_loop_ownership(&entry_states, ast->while_statement.token);
+    update_ownership_states(analyzer, &body_states);
+
+    analyzer->loop_path = path.previous;
+
+    merge_ownership_states(analyzer, &entry_states, &body_states);
+    free_ownership_states(&entry_states);
+    free_ownership_states(&body_states);
+}
+
+Scope* enter_branch_scope(Analyzer* analyzer, ASTNode* branch, ASTNode* binding)
+{
+    Scope* previous_scope = analyzer->current_scope;
+    branch->compound.scope = create_scope(previous_scope);
+    analyzer->current_scope = branch->compound.scope;
+
+    if (binding) {
+        binding->variable_definition.scope = analyzer->current_scope;
+        binding->variable_definition.position = get_next_local_position(analyzer->current_scope);
+        
+        StringView id = get_string_view(binding->variable_definition.id);
+
+        initialize_variable(binding);
+        set_local_variable_symbol(analyzer->current_scope, id, binding);
+    }
+
+    return previous_scope;
+}
+
+void merge_branch_reference(Analyzer* analyzer, ASTNode* ast, ASTNode* result, bool first, bool has_expected_type,
+    Token token)
+{
+    ReferenceType type = get_reference_type(result);
+
+    if (first && !has_expected_type) {
+        set_expression_reference_type(ast, type);
+    } else if (get_reference_type(ast) != type) {
+        semantic_token_error("Expression branches have incompatible reference types ", token);
+    }
+
+    Vector* origins = get_reference_origins_from_expression(result);
+    Vector* expression_origins = get_reference_origins(ast);
+    
+    merge_reference_origins(expression_origins, origins);
+
+    Type value_type = get_node_data_type(result);
+    size_t slots = get_value_slot_count(value_type);
+
+    copy_tuple_references(analyzer, ast, result, 0, 0, slots);
+}
+
+void validate_expression_branch(ASTNode* branch, Token token)
+{
+    if (branch->type == ASTConditional) {
+        return;
+    }
+
+    Vector* statements = &branch->compound.statements;
+    if (count_vector(statements) != 1) {
+        semantic_token_error("Expression branch must contain exactly one expression ", token);
+    }
+
+    ASTNode* expression = get_vector_at(statements, 0);
+    if (!is_expression_statement(expression)) {
+        semantic_token_error("Expression branch must contain exactly one expression ", token);
+    }
 }

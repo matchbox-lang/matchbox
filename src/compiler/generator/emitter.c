@@ -13,11 +13,6 @@ static _Noreturn void branch_offset_overflow_error(void)
     fatal_error("Branch offset exceeds instruction range");
 }
 
-CodeObject* get_current_code_object(Compiler* compiler)
-{
-    return &compiler->function->code;
-}
-
 static void emit_instruction_word(Compiler* compiler, Opcode opcode, int a, int b, int c)
 {
     CodeObject* code = get_current_code_object(compiler);
@@ -37,37 +32,6 @@ static int get_register_high_byte(Compiler* compiler, int operand, uint8_t flag,
     check_register_count(compiler, operand + 1);
 
     return operand >> 8;
-}
-
-void emit_instruction(Compiler* compiler, Opcode opcode, int a, int b, int c)
-{
-    uint8_t flag = get_opcode_register_flags(opcode);
-
-    int high_a = get_register_high_byte(compiler, a, flag, OpFlagRegA);
-    int high_b = get_register_high_byte(compiler, b, flag, OpFlagRegB);
-    int high_c = get_register_high_byte(compiler, c, flag, OpFlagRegC);
-
-    if (high_a || high_b || high_c) {
-        emit_instruction_word(compiler, OpWide, high_a, high_b, high_c);
-    }
-
-    emit_instruction_word(compiler, opcode, a, b, c);
-}
-
-void emit_buffer_offset(Compiler* compiler, Operand buffer, Operand offset)
-{
-    Type type = {.kind = TypeUsize};
-    Opcode opcode = get_integer_opcode(type, IntAdd);
-
-    reserve_pointer_padding(compiler);
-    emit_instruction(compiler, opcode, buffer.reg, buffer.reg, offset.reg);
-    release_pointer_padding(compiler);
-    release_operand(compiler, offset);
-}
-
-void emit_hlt(Compiler* compiler)
-{
-    emit_instruction(compiler, OpHlt, 0, 0, 0);
 }
 
 static bool get_instruction_before(Compiler* compiler, size_t count, PreviousInstruction* instruction)
@@ -98,152 +62,11 @@ static bool get_instruction_before(Compiler* compiler, size_t count, PreviousIns
     return true;
 }
 
-bool get_previous_instruction(Compiler* compiler, PreviousInstruction* instruction)
-{
-    CodeObject* code = get_current_code_object(compiler);
-    size_t count = count_code_object(code);
-
-    return get_instruction_before(compiler, count, instruction);
-}
-
-void emit_mov(Compiler* compiler, int destination, int source)
-{
-    if (destination == source) {
-        return;
-    }
-
-    emit_instruction(compiler, OpMov, destination, source, 0);
-}
-
 static void emit_cell_moves(Compiler* compiler, int destination, Operand operand)
 {
     for (size_t i = 0; i < operand.slots; i++) {
         emit_mov(compiler, destination + i, operand.reg + i);
     }
-}
-
-void emit_operand_mov(Compiler* compiler, int destination, Operand operand)
-{
-    if (operand.pair) {
-        emit_cell_moves(compiler, destination, operand);
-
-        return;
-    }
-
-    if (operand.slots != 2) {
-        emit_mov(compiler, destination, operand.reg);
-        return;
-    }
-
-    if (destination == operand.reg) {
-        return;
-    }
-
-    emit_instruction(compiler, OpMov64, destination, operand.reg, 0);
-}
-
-int emit_ldc(Compiler* compiler, uint16_t imm)
-{
-    int reg = allocate_register(compiler);
-
-    emit_instruction(compiler, OpLdc, reg, imm >> 8, imm);
-
-    return reg;
-}
-
-int emit_ldc_i64(Compiler* compiler, uint16_t position)
-{
-    int reg = allocate_registers(compiler, 2);
-
-    emit_instruction(compiler, OpLdc64, reg, position >> 8, position);
-
-    return reg;
-}
-
-int emit_ldi(Compiler* compiler, int16_t imm)
-{
-    int reg = allocate_register(compiler);
-
-    emit_instruction(compiler, OpLdi, reg, imm >> 8, imm);
-
-    return reg;
-}
-
-void emit_global_instruction(Compiler* compiler, Opcode opcode, int reg, size_t position)
-{
-    if (position > UINT16_MAX) {
-        global_index_overflow_error();
-    }
-
-    emit_instruction(compiler, opcode, reg, position >> 8, position);
-}
-
-int emit_ldg(Compiler* compiler, size_t position)
-{
-    int reg = allocate_register(compiler);
-
-    emit_global_instruction(compiler, OpLdg, reg, position);
-
-    return reg;
-}
-
-void emit_call_instruction(Compiler* compiler, int frame_register, uint16_t function_position)
-{
-    check_register_count(compiler, frame_register + 1);
-
-    emit_instruction(compiler, OpCall, frame_register, function_position >> 8, function_position);
-}
-
-void emit_ret(Compiler* compiler)
-{
-    emit_instruction(compiler, OpRet, 0, 0, 0);
-}
-
-void emit_retv(Compiler* compiler, Operand operand)
-{
-    Opcode opcode = operand.slots == 2 ? OpRet64 : OpRetv;
-
-    emit_instruction(compiler, opcode, operand.reg, 0, 0);
-}
-
-bool retarget_temporary(Compiler* compiler, Operand value, int destination)
-{
-    PreviousInstruction previous;
-
-    if (value.pair || !value.temporary || destination > (int)UINT8_MAX) {
-        return false;
-    }
-
-    if (!get_previous_instruction(compiler, &previous) || previous.a != value.reg) {
-        return false;
-    }
-
-    if (!opcode_writes_a(previous.opcode)) {
-        return false;
-    }
-
-    set_byte_at(previous.code, previous.start + 1, destination);
-
-    return true;
-}
-
-void emit_operand_to_register(Compiler* compiler, int destination, Operand value)
-{
-    if (retarget_temporary(compiler, value, destination)) {
-        return;
-    }
-
-    emit_operand_mov(compiler, destination, value);
-}
-
-size_t emit_jump(Compiler* compiler, Opcode opcode, int condition_register)
-{
-    CodeObject* code = get_current_code_object(compiler);
-    size_t position = count_code_object(code);
-
-    emit_instruction(compiler, opcode, condition_register, 0, 0);
-
-    return position;
 }
 
 static Opcode expand_condition_jump(CodeObject* code, size_t position, Opcode opcode, ptrdiff_t offset)
@@ -283,6 +106,212 @@ static void check_jump_offset(Opcode opcode, ptrdiff_t offset)
     }
 }
 
+void emit_buffer_offset(Compiler* compiler, Operand buffer, Operand offset)
+{
+    Type type = {.kind = TypeUsize};
+    Opcode opcode = get_integer_opcode(type, IntAdd);
+
+    reserve_pointer_padding(compiler);
+    emit_instruction(compiler, opcode, buffer.reg, buffer.reg, offset.reg);
+    release_pointer_padding(compiler);
+    release_operand(compiler, offset);
+}
+
+void emit_call_instruction(Compiler* compiler, int frame_register, uint16_t function_position)
+{
+    check_register_count(compiler, frame_register + 1);
+
+    emit_instruction(compiler, OpCall, frame_register, function_position >> 8, function_position);
+}
+
+size_t emit_condition_jump(Compiler* compiler, Operand condition)
+{
+    PreviousInstruction comparison;
+
+    if (!condition.temporary || !get_previous_instruction(compiler, &comparison) || comparison.a != condition.reg) {
+        return emit_jump(compiler, OpBz, condition.reg);
+    }
+
+    Opcode opcode = get_condition_jump_opcode(comparison.opcode);
+
+    if (opcode == OpHlt) {
+        return emit_jump(compiler, OpBz, condition.reg);
+    }
+
+    size_t position = comparison.start + INSTRUCTION_SIZE;
+    int left = comparison.b;
+    int right = comparison.c;
+
+    if (is_ordered_comparison_branch_opcode(opcode)) {
+        left = comparison.c;
+        right = comparison.b;
+    }
+
+    set_byte_at(comparison.code, comparison.start, OpNop);
+    emit_instruction(compiler, opcode, left, right, 0);
+
+    return position;
+}
+
+void emit_global_instruction(Compiler* compiler, Opcode opcode, int reg, size_t position)
+{
+    if (position > UINT16_MAX) {
+        global_index_overflow_error();
+    }
+
+    emit_instruction(compiler, opcode, reg, position >> 8, position);
+}
+
+void emit_hlt(Compiler* compiler)
+{
+    emit_instruction(compiler, OpHlt, 0, 0, 0);
+}
+
+void emit_instruction(Compiler* compiler, Opcode opcode, int a, int b, int c)
+{
+    uint8_t flag = get_opcode_register_flags(opcode);
+
+    int high_a = get_register_high_byte(compiler, a, flag, OpFlagRegA);
+    int high_b = get_register_high_byte(compiler, b, flag, OpFlagRegB);
+    int high_c = get_register_high_byte(compiler, c, flag, OpFlagRegC);
+
+    if (high_a || high_b || high_c) {
+        emit_instruction_word(compiler, OpWide, high_a, high_b, high_c);
+    }
+
+    emit_instruction_word(compiler, opcode, a, b, c);
+}
+
+size_t emit_jump(Compiler* compiler, Opcode opcode, int condition_register)
+{
+    CodeObject* code = get_current_code_object(compiler);
+    size_t position = count_code_object(code);
+
+    emit_instruction(compiler, opcode, condition_register, 0, 0);
+
+    return position;
+}
+
+int emit_ldc(Compiler* compiler, uint16_t imm)
+{
+    int reg = allocate_register(compiler);
+
+    emit_instruction(compiler, OpLdc, reg, imm >> 8, imm);
+
+    return reg;
+}
+
+int emit_ldc_i64(Compiler* compiler, uint16_t position)
+{
+    int reg = allocate_registers(compiler, 2);
+
+    emit_instruction(compiler, OpLdc64, reg, position >> 8, position);
+
+    return reg;
+}
+
+int emit_ldg(Compiler* compiler, size_t position)
+{
+    int reg = allocate_register(compiler);
+
+    emit_global_instruction(compiler, OpLdg, reg, position);
+
+    return reg;
+}
+
+int emit_ldi(Compiler* compiler, int16_t imm)
+{
+    int reg = allocate_register(compiler);
+
+    emit_instruction(compiler, OpLdi, reg, imm >> 8, imm);
+
+    return reg;
+}
+
+void emit_loop_jump(Compiler* compiler, size_t target)
+{
+    CodeObject* code = get_current_code_object(compiler);
+    size_t position = count_code_object(code);
+    size_t distance = (position + INSTRUCTION_SIZE - target) / INSTRUCTION_SIZE;
+
+    check_jump_offset(OpJmp, distance);
+
+    int offset = -(int)distance;
+
+    emit_instruction(compiler, OpJmp, (offset >> 16) & 255, (offset >> 8) & 255, offset & 255);
+}
+
+void emit_mov(Compiler* compiler, int destination, int source)
+{
+    if (destination == source) {
+        return;
+    }
+
+    emit_instruction(compiler, OpMov, destination, source, 0);
+}
+
+void emit_operand_mov(Compiler* compiler, int destination, Operand operand)
+{
+    if (operand.pair) {
+        emit_cell_moves(compiler, destination, operand);
+
+        return;
+    }
+
+    if (operand.slots != 2) {
+        emit_mov(compiler, destination, operand.reg);
+        return;
+    }
+
+    if (destination == operand.reg) {
+        return;
+    }
+
+    emit_instruction(compiler, OpMov64, destination, operand.reg, 0);
+}
+
+void emit_operand_to_register(Compiler* compiler, int destination, Operand value)
+{
+    if (retarget_temporary(compiler, value, destination)) {
+        return;
+    }
+
+    emit_operand_mov(compiler, destination, value);
+}
+
+void emit_ret(Compiler* compiler)
+{
+    emit_instruction(compiler, OpRet, 0, 0, 0);
+}
+
+void emit_retv(Compiler* compiler, Operand operand)
+{
+    Opcode opcode = operand.slots == 2 ? OpRet64 : OpRetv;
+
+    emit_instruction(compiler, opcode, operand.reg, 0, 0);
+}
+
+CodeObject* get_current_code_object(Compiler* compiler)
+{
+    return &compiler->function->code;
+}
+
+bool get_previous_instruction(Compiler* compiler, PreviousInstruction* instruction)
+{
+    CodeObject* code = get_current_code_object(compiler);
+    size_t count = count_code_object(code);
+
+    return get_instruction_before(compiler, count, instruction);
+}
+
+void patch_jump(Compiler* compiler, size_t position)
+{
+    CodeObject* code = get_current_code_object(compiler);
+    size_t target = count_code_object(code);
+
+    patch_jump_to(compiler, position, target);
+}
+
 void patch_jump_to(Compiler* compiler, size_t position, size_t target)
 {
     CodeObject* code = get_current_code_object(compiler);
@@ -319,52 +348,23 @@ void patch_jump_to(Compiler* compiler, size_t position, size_t target)
     set_byte_at(code, position + 3, offset);
 }
 
-void patch_jump(Compiler* compiler, size_t position)
+bool retarget_temporary(Compiler* compiler, Operand value, int destination)
 {
-    CodeObject* code = get_current_code_object(compiler);
-    size_t target = count_code_object(code);
+    PreviousInstruction previous;
 
-    patch_jump_to(compiler, position, target);
-}
-
-size_t emit_condition_jump(Compiler* compiler, Operand condition)
-{
-    PreviousInstruction comparison;
-
-    if (!condition.temporary || !get_previous_instruction(compiler, &comparison) || comparison.a != condition.reg) {
-        return emit_jump(compiler, OpBz, condition.reg);
+    if (value.pair || !value.temporary || destination > (int)UINT8_MAX) {
+        return false;
     }
 
-    Opcode opcode = get_condition_jump_opcode(comparison.opcode);
-
-    if (opcode == OpHlt) {
-        return emit_jump(compiler, OpBz, condition.reg);
+    if (!get_previous_instruction(compiler, &previous) || previous.a != value.reg) {
+        return false;
     }
 
-    size_t position = comparison.start + INSTRUCTION_SIZE;
-    int left = comparison.b;
-    int right = comparison.c;
-
-    if (is_ordered_comparison_branch_opcode(opcode)) {
-        left = comparison.c;
-        right = comparison.b;
+    if (!opcode_writes_a(previous.opcode)) {
+        return false;
     }
 
-    set_byte_at(comparison.code, comparison.start, OpNop);
-    emit_instruction(compiler, opcode, left, right, 0);
+    set_byte_at(previous.code, previous.start + 1, destination);
 
-    return position;
-}
-
-void emit_loop_jump(Compiler* compiler, size_t target)
-{
-    CodeObject* code = get_current_code_object(compiler);
-    size_t position = count_code_object(code);
-    size_t distance = (position + INSTRUCTION_SIZE - target) / INSTRUCTION_SIZE;
-
-    check_jump_offset(OpJmp, distance);
-
-    int offset = -(int)distance;
-
-    emit_instruction(compiler, OpJmp, (offset >> 16) & 255, (offset >> 8) & 255, offset & 255);
+    return true;
 }

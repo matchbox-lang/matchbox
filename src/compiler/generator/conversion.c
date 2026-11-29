@@ -230,47 +230,6 @@ static Operand compile_integer_literal_as_float(Compiler* compiler, ASTNode* ast
     return compile_float_value(compiler, number, destination);
 }
 
-Operand convert_operand(Compiler* compiler, Operand operand, Type source, Type destination)
-{
-    if (!types_equal(source, destination) && can_implicitly_widen_type(source.kind, destination.kind)) {
-        operand = normalize_unsigned_operand(compiler, operand, source);
-    }
-
-    operand = widen_integer_operand(compiler, operand, source, destination);
-    operand = convert_integer_to_float_operand(compiler, operand, source, destination);
-
-    return widen_float_operand(compiler, operand, source, destination);
-}
-
-Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type destination, bool reference)
-{
-    Type source = get_node_data_type(ast);
-    bool integer_to_float = can_implicitly_convert_integer_to_float(source.kind, destination.kind);
-    bool float_widening = can_implicitly_widen_float(source.kind, destination.kind);
-
-    if (!reference && ast->type == ASTInteger && (integer_to_float || float_widening)) {
-        return compile_integer_literal_as_float(compiler, ast, destination);
-    }
-
-    if (!reference && ast->type == ASTInteger && can_implicitly_widen_integer(source.kind, destination.kind)) {
-        return compile_widened_integer_literal(compiler, ast, destination);
-    }
-
-    if (!reference && ast->type == ASTFloat && source.kind == TypeF32 && destination.kind == TypeF64) {
-        double value = (float)ast->float_literal.value;
-
-        return compile_float_value(compiler, value, destination);
-    }
-
-    Operand operand = compile_reference_aware_expression(compiler, ast, reference);
-
-    if (reference) {
-        return operand;
-    }
-
-    return convert_operand(compiler, operand, source, destination);
-}
-
 static Opcode get_float_to_integer_opcode(Type source, Type destination)
 {
     static const Opcode opcodes[2][4] = {
@@ -371,6 +330,35 @@ static Operand compile_boolean_to_integer(Compiler* compiler, ASTNode* expressio
     return operand;
 }
 
+Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type destination, bool reference)
+{
+    Type source = get_node_data_type(ast);
+    bool integer_to_float = can_implicitly_convert_integer_to_float(source.kind, destination.kind);
+    bool float_widening = can_implicitly_widen_float(source.kind, destination.kind);
+
+    if (!reference && ast->type == ASTInteger && (integer_to_float || float_widening)) {
+        return compile_integer_literal_as_float(compiler, ast, destination);
+    }
+
+    if (!reference && ast->type == ASTInteger && can_implicitly_widen_integer(source.kind, destination.kind)) {
+        return compile_widened_integer_literal(compiler, ast, destination);
+    }
+
+    if (!reference && ast->type == ASTFloat && source.kind == TypeF32 && destination.kind == TypeF64) {
+        double value = (float)ast->float_literal.value;
+
+        return compile_float_value(compiler, value, destination);
+    }
+
+    Operand operand = compile_reference_aware_expression(compiler, ast, reference);
+
+    if (reference) {
+        return operand;
+    }
+
+    return convert_operand(compiler, operand, source, destination);
+}
+
 Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
 {
     ASTNode* expression = ast->conversion.expr;
@@ -400,4 +388,16 @@ Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
     Opcode opcode = get_numeric_conversion_opcode(source, destination);
 
     return emit_conversion_operand(compiler, operand, destination, opcode);
+}
+
+Operand convert_operand(Compiler* compiler, Operand operand, Type source, Type destination)
+{
+    if (!types_equal(source, destination) && can_implicitly_widen_type(source.kind, destination.kind)) {
+        operand = normalize_unsigned_operand(compiler, operand, source);
+    }
+
+    operand = widen_integer_operand(compiler, operand, source, destination);
+    operand = convert_integer_to_float_operand(compiler, operand, source, destination);
+
+    return widen_float_operand(compiler, operand, source, destination);
 }

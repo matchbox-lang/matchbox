@@ -3,7 +3,7 @@
 
 #include "compiler/parser/parser.h"
 
-ASTNode* parse_group_expression(Parser* parser);
 ASTNode* parse_expression(Parser* parser);
+ASTNode* parse_group_expression(Parser* parser);
 
 #endif

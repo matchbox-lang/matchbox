@@ -212,14 +212,6 @@ static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* of
     return compile_expression(compiler, base, false);
 }
 
-Operand compile_index_address(Compiler* compiler, ASTNode* ast)
-{
-    size_t offset;
-    Operand buffer = compile_index_buffer(compiler, ast, &offset);
-
-    return offset_buffer(compiler, buffer, offset);
-}
-
 static void compile_runtime_index_load(Compiler* compiler, ASTNode* ast, int destination)
 {
     Operand buffer = compile_expression(compiler, ast->index.array, false);
@@ -311,6 +303,14 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
     Operand result = {destination, true, slots, false};
 
     return normalize_integer_operand(compiler, result, ast->index.type_id);
+}
+
+Operand compile_index_address(Compiler* compiler, ASTNode* ast)
+{
+    size_t offset;
+    Operand buffer = compile_index_buffer(compiler, ast, &offset);
+
+    return offset_buffer(compiler, buffer, offset);
 }
 
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)

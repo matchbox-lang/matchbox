@@ -358,53 +358,6 @@ static void schedule_previous_reference_releases(ReferenceLifetimes* lifetimes, 
     }
 }
 
-void init_reference_lifetimes(ReferenceLifetimes* lifetimes, Vector* nodes, size_t start)
-{
-    size_t count = count_vector(nodes);
-
-    init_table(&lifetimes->last_uses, count * 2);
-
-    lifetimes->releases = allocate_zeroed_memory(count, sizeof(Vector));
-
-    record_pending_reference_uses(lifetimes, nodes, start);
-    schedule_previous_reference_releases(lifetimes, nodes, start);
-}
-
-void schedule_reference_release(ReferenceLifetimes* lifetimes, ASTNode* ast, size_t position)
-{
-    if (!is_variable_definition(ast) || !ast->variable_definition.reference_access_active) {
-        return;
-    }
-
-    StringView id = get_string_view(ast->variable_definition.id);
-    ReferenceUse* use = get_table_at(&lifetimes->last_uses, id);
-
-    if (use) {
-        position = MAX(position, use->last);
-    }
-
-    push_vector_item(&lifetimes->releases[position], ast);
-}
-
-void free_reference_lifetimes(ReferenceLifetimes* lifetimes, size_t count)
-{
-    for (size_t i = 0; i < count; i++) {
-        free_vector(&lifetimes->releases[i]);
-    }
-
-    for (size_t i = 0; i < lifetimes->last_uses.capacity; i++) {
-        TableItem* item = lifetimes->last_uses.data[i];
-
-        while (item) {
-            free_memory(item->value);
-            item = item->next;
-        }
-    }
-
-    free_memory(lifetimes->releases);
-    free_table(&lifetimes->last_uses);
-}
-
 bool branch_uses_reference(ASTNode* branch, StringObject* id, ASTNode* binding)
 {
     if (!branch) {
@@ -442,4 +395,51 @@ bool continuation_uses_reference(Analyzer* analyzer, StringObject* id)
     ReferenceUse* use = get_table_at(&lifetimes->last_uses, view);
 
     return use && use->last >= analyzer->next_node;
+}
+
+void free_reference_lifetimes(ReferenceLifetimes* lifetimes, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        free_vector(&lifetimes->releases[i]);
+    }
+
+    for (size_t i = 0; i < lifetimes->last_uses.capacity; i++) {
+        TableItem* item = lifetimes->last_uses.data[i];
+
+        while (item) {
+            free_memory(item->value);
+            item = item->next;
+        }
+    }
+
+    free_memory(lifetimes->releases);
+    free_table(&lifetimes->last_uses);
+}
+
+void init_reference_lifetimes(ReferenceLifetimes* lifetimes, Vector* nodes, size_t start)
+{
+    size_t count = count_vector(nodes);
+
+    init_table(&lifetimes->last_uses, count * 2);
+
+    lifetimes->releases = allocate_zeroed_memory(count, sizeof(Vector));
+
+    record_pending_reference_uses(lifetimes, nodes, start);
+    schedule_previous_reference_releases(lifetimes, nodes, start);
+}
+
+void schedule_reference_release(ReferenceLifetimes* lifetimes, ASTNode* ast, size_t position)
+{
+    if (!is_variable_definition(ast) || !ast->variable_definition.reference_access_active) {
+        return;
+    }
+
+    StringView id = get_string_view(ast->variable_definition.id);
+    ReferenceUse* use = get_table_at(&lifetimes->last_uses, id);
+
+    if (use) {
+        position = MAX(position, use->last);
+    }
+
+    push_vector_item(&lifetimes->releases[position], ast);
 }

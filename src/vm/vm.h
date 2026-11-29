@@ -19,9 +19,9 @@ typedef struct VM
     jmp_buf exit_jump;
 } VM;
 
-void init_vm(VM* vm, ModuleObject* module);
-void free_vm(VM* vm);
-int interpret(VM* vm);
 _Noreturn void exit_vm(VM* vm, int status);
+void free_vm(VM* vm);
+void init_vm(VM* vm, ModuleObject* module);
+int interpret(VM* vm);
 
 #endif

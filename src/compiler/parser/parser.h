@@ -15,17 +15,17 @@ typedef struct Parser
     Token previous_token;
 } Parser;
 
+void advance(Parser* parser);
+void append_statement(Vector* nodes, ASTNode* statement);
+void consume(Parser* parser, TokenType type);
 _Noreturn void expected_expression_error(Token token);
 _Noreturn void expected_token_error(TokenType type, Token token);
 _Noreturn void expected_tokens_error(TokenType first_type, TokenType second_type, Token token);
-void advance(Parser* parser);
-void consume(Parser* parser, TokenType type);
-bool is_end_of_file(Parser* parser);
-bool requires_statement_separator(Parser* parser);
-ASTNode* parse_statement(Parser* parser);
-void append_statement(Vector* nodes, ASTNode* statement);
-bool parse_braced_block(Parser* parser, ASTNode** block);
 void init_parser(Parser* parser, ASTNode* ast);
+bool is_end_of_file(Parser* parser);
 bool parse(Parser* parser, const char* source);
+bool parse_braced_block(Parser* parser, ASTNode** block);
+ASTNode* parse_statement(Parser* parser);
+bool requires_statement_separator(Parser* parser);
 
 #endif

@@ -5,9 +5,9 @@
 #include "compiler/ast/ast.h"
 #include <stddef.h>
 
-typedef struct ReferenceLifetimes ReferenceLifetimes;
 typedef struct FunctionPath FunctionPath;
 typedef struct LoopPath LoopPath;
+typedef struct ReferenceLifetimes ReferenceLifetimes;
 
 typedef struct Analyzer
 {
@@ -27,9 +27,9 @@ typedef struct Analyzer
     LoopPath* loop_path;
 } Analyzer;
 
-void init_analyzer(Analyzer* analyzer, ASTNode* ast);
+bool analyze(Analyzer* analyzer, size_t start);
 void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes);
 void analyze_node(Analyzer* analyzer, ASTNode* ast);
-bool analyze(Analyzer* analyzer, size_t start);
+void init_analyzer(Analyzer* analyzer, ASTNode* ast);
 
 #endif

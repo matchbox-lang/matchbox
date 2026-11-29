@@ -563,28 +563,6 @@ void builtin_lerp_f64(VM* vm, const FunctionObject* function, Value* frame)
     write_f64(frame, result);
 }
 
-void builtin_log10_f32(VM* vm, const FunctionObject* function, Value* frame)
-{
-    (void)vm;
-    (void)function;
-
-    float a = AS_F32(frame[0]);
-    float result = log10f(a);
-
-    frame[-2] = F32_VALUE(result);
-}
-
-void builtin_log10_f64(VM* vm, const FunctionObject* function, Value* frame)
-{
-    (void)vm;
-    (void)function;
-
-    double a = read_f64(frame, 0);
-    double result = log10(a);
-
-    write_f64(frame, result);
-}
-
 void builtin_log2_f32(VM* vm, const FunctionObject* function, Value* frame)
 {
     (void)vm;
@@ -603,6 +581,28 @@ void builtin_log2_f64(VM* vm, const FunctionObject* function, Value* frame)
 
     double a = read_f64(frame, 0);
     double result = log2(a);
+
+    write_f64(frame, result);
+}
+
+void builtin_log10_f32(VM* vm, const FunctionObject* function, Value* frame)
+{
+    (void)vm;
+    (void)function;
+
+    float a = AS_F32(frame[0]);
+    float result = log10f(a);
+
+    frame[-2] = F32_VALUE(result);
+}
+
+void builtin_log10_f64(VM* vm, const FunctionObject* function, Value* frame)
+{
+    (void)vm;
+    (void)function;
+
+    double a = read_f64(frame, 0);
+    double result = log10(a);
 
     write_f64(frame, result);
 }

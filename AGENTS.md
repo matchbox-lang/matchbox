@@ -11,7 +11,7 @@ These rules apply to implementation code, tests, and verification scripts.
 - Use `UPPER_SNAKE_CASE` for `const` bindings in Matchbox tests
 - Generally place `const` bindings before `var` and `let` bindings within each scope, unless dependencies or evaluation order require otherwise
 - Prefix public API functions with `matchbox_`
-- Order public function definitions and declarations alphabetically by function name, with helpers before their callers
+- Order public function declarations and definitions alphabetically within each file, comparing numeric portions numerically (for example, i8 before i16, i32, and i64). Place private helpers before their first caller where practical, keeping related helpers together. Use forward declarations when recursion requires them
 - Include the matching header first in each `.c` file when one exists
 - Place project headers (`"..."`) before system headers (`<...>`) after the matching header
 - Sort includes by path within each group, placing directories before files at every path level and sorting names alphabetically within each category. For example, `compiler/lexer/token.h` comes before `compiler/ast.h` and `compiler/scope.h`

@@ -35,25 +35,6 @@ static ASTNode* parse_if_condition(Parser* parser)
     return parse_group_expression(parser);
 }
 
-bool parse_branch_statement(Parser* parser, ASTNode* branch, bool expression)
-{
-    ASTNode* statement = NULL;
-
-    if (expression) {
-        statement = parse_expression(parser);
-    } else {
-        statement = parse_statement(parser);
-    }
-
-    if (!statement) {
-        return false;
-    }
-
-    append_statement(&branch->compound.statements, statement);
-
-    return true;
-}
-
 static ASTNode* parse_if_branch(Parser* parser, bool expression)
 {
     bool braced = parser->current_token.type == TokenLbrace;
@@ -91,81 +72,6 @@ static ASTNode* parse_if_branch(Parser* parser, bool expression)
     consume(parser, TokenRbrace);
 
     return branch;
-}
-
-ASTNode* parse_conditional(Parser* parser, bool expression)
-{
-    Token token = parser->current_token;
-
-    consume(parser, TokenKeywordIf);
-
-    if (is_end_of_file(parser)) {
-        return NULL;
-    }
-
-    ASTNode* condition = parse_if_condition(parser);
-
-    if (!condition) {
-        return NULL;
-    }
-
-    ASTNode* then_branch = parse_if_branch(parser, expression);
-
-    if (!then_branch) {
-        free_ast_node(condition);
-
-        return NULL;
-    }
-
-    ASTNode* ast = create_conditional_node(token, condition, then_branch, NULL);
-    ast->conditional.expression = expression;
-
-    if (!expression && parser->current_token.type != TokenKeywordElse) {
-        return ast;
-    }
-
-    if (is_end_of_file(parser)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    consume(parser, TokenKeywordElse);
-
-    if (parser->current_token.type == TokenKeywordIf) {
-        ast->conditional.else_branch = parse_conditional(parser, expression);
-    } else {
-        ast->conditional.else_branch = parse_if_branch(parser, expression);
-    }
-
-    if (!ast->conditional.else_branch) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    return ast;
-}
-
-ASTNode* parse_while_statement(Parser* parser)
-{
-    Token token = parser->current_token;
-    consume(parser, TokenKeywordWhile);
-    ASTNode* condition = parse_expression(parser);
-
-    if (!condition) {
-        return NULL;
-    }
-
-    ASTNode* body = parse_conditional_branch(parser);
-
-    if (!body) {
-        free_ast_node(condition);
-
-        return NULL;
-    }
-
-    return create_while_node(token, condition, body);
 }
 
 static ASTNode* parse_for_binding(Parser* parser)
@@ -238,6 +144,79 @@ static bool parse_for_header(Parser* parser, ASTNode* ast)
     return !is_end_of_file(parser);
 }
 
+bool parse_branch_statement(Parser* parser, ASTNode* branch, bool expression)
+{
+    ASTNode* statement = NULL;
+
+    if (expression) {
+        statement = parse_expression(parser);
+    } else {
+        statement = parse_statement(parser);
+    }
+
+    if (!statement) {
+        return false;
+    }
+
+    append_statement(&branch->compound.statements, statement);
+
+    return true;
+}
+
+ASTNode* parse_conditional(Parser* parser, bool expression)
+{
+    Token token = parser->current_token;
+
+    consume(parser, TokenKeywordIf);
+
+    if (is_end_of_file(parser)) {
+        return NULL;
+    }
+
+    ASTNode* condition = parse_if_condition(parser);
+
+    if (!condition) {
+        return NULL;
+    }
+
+    ASTNode* then_branch = parse_if_branch(parser, expression);
+
+    if (!then_branch) {
+        free_ast_node(condition);
+
+        return NULL;
+    }
+
+    ASTNode* ast = create_conditional_node(token, condition, then_branch, NULL);
+    ast->conditional.expression = expression;
+
+    if (!expression && parser->current_token.type != TokenKeywordElse) {
+        return ast;
+    }
+
+    if (is_end_of_file(parser)) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    consume(parser, TokenKeywordElse);
+
+    if (parser->current_token.type == TokenKeywordIf) {
+        ast->conditional.else_branch = parse_conditional(parser, expression);
+    } else {
+        ast->conditional.else_branch = parse_if_branch(parser, expression);
+    }
+
+    if (!ast->conditional.else_branch) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
+
+    return ast;
+}
+
 ASTNode* parse_for_statement(Parser* parser)
 {
     Token token = parser->current_token;
@@ -270,4 +249,25 @@ ASTNode* parse_loop_control(Parser* parser)
     advance(parser);
 
     return create_loop_control_node(token);
+}
+
+ASTNode* parse_while_statement(Parser* parser)
+{
+    Token token = parser->current_token;
+    consume(parser, TokenKeywordWhile);
+    ASTNode* condition = parse_expression(parser);
+
+    if (!condition) {
+        return NULL;
+    }
+
+    ASTNode* body = parse_conditional_branch(parser);
+
+    if (!body) {
+        free_ast_node(condition);
+
+        return NULL;
+    }
+
+    return create_while_node(token, condition, body);
 }

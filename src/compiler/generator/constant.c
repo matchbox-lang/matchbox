@@ -32,25 +32,6 @@ static size_t make_constant(Compiler* compiler, Value value)
     return push_value(&compiler->module->constants, value) - 1;
 }
 
-size_t make_i64_constant(Compiler* compiler, uint64_t value)
-{
-    size_t position = count_value_array(&compiler->module->constants);
-
-    if (position > (size_t)UINT16_MAX - 1) {
-        constant_index_overflow_error();
-    }
-
-#if UINTPTR_MAX == UINT32_MAX
-    push_value(&compiler->module->constants, U32_VALUE(value));
-    push_value(&compiler->module->constants, U32_VALUE(value >> 32));
-#else
-    push_value(&compiler->module->constants, UNSIGNED_VALUE(value));
-    push_value(&compiler->module->constants, UNSIGNED_VALUE(0));
-#endif
-
-    return position;
-}
-
 static size_t make_f32_constant(Compiler* compiler, float value)
 {
     Value constant = F32_VALUE(value);
@@ -85,97 +66,6 @@ static bool is_narrow_integer_immediate(uint64_t value, Type type)
     int64_t signed_value = (int64_t)value;
 
     return signed_value >= INT16_MIN && signed_value <= INT16_MAX;
-}
-
-Operand compile_integer_value(Compiler* compiler, uint64_t value, Type type)
-{
-    if (type.kind == TypeF64) {
-        size_t position = make_f64_constant(compiler, (double)value);
-
-        return make_wide_operand(emit_ldc_i64(compiler, position), true);
-    }
-
-    if (type.kind == TypeF32) {
-        size_t position = make_f32_constant(compiler, (float)value);
-
-        return make_operand(emit_ldc(compiler, position), true);
-    }
-
-    if (get_type_slot_count(type.kind) == 2) {
-        return compile_wide_number(compiler, value);
-    }
-
-    bool immediate = is_narrow_integer_immediate(value, type);
-
-    if (!immediate) {
-        Value constant = is_signed_integer_type(type.kind)
-            ? SIGNED_VALUE((int64_t)value)
-            : UNSIGNED_VALUE(value);
-        size_t position = make_constant(compiler, constant);
-
-        return make_operand(emit_ldc(compiler, position), true);
-    }
-
-    return make_operand(emit_ldi(compiler, (int16_t)value), true);
-}
-
-Operand compile_float_value(Compiler* compiler, double value, Type type)
-{
-    if (type.kind == TypeF64) {
-        size_t position = make_f64_constant(compiler, value);
-        int reg = emit_ldc_i64(compiler, position);
-
-        return make_wide_operand(reg, true);
-    }
-
-    size_t position = make_f32_constant(compiler, (float)value);
-    int reg = emit_ldc(compiler, position);
-
-    return make_operand(reg, true);
-}
-
-Operand compile_float(Compiler* compiler, ASTNode* ast)
-{
-    double value = ast->float_literal.value;
-    Type type = get_node_data_type(ast);
-
-    return compile_float_value(compiler, value, type);
-}
-
-Operand compile_string(Compiler* compiler, ASTNode* ast)
-{
-    StringObject* literal = ast->string_literal.value;
-    StringObject* string = copy_string_object(literal->chars, literal->length);
-    Value value = POINTER_VALUE(string);
-
-    push_vector_item(&compiler->module->objects, string);
-
-    size_t position = make_constant(compiler, value);
-    int reg = emit_ldc(compiler, position);
-
-    return make_operand(reg, true);
-}
-
-Operand compile_character(Compiler* compiler, ASTNode* ast)
-{
-    uint32_t value = ast->character_literal.value;
-    int reg;
-
-    if (value <= INT16_MAX) {
-        reg = emit_ldi(compiler, (int16_t)value);
-    } else {
-        Value constant = U32_VALUE(value);
-        size_t position = make_constant(compiler, constant);
-
-        reg = emit_ldc(compiler, position);
-    }
-
-    return make_operand(reg, true);
-}
-
-Operand compile_boolean(Compiler* compiler, ASTNode* ast)
-{
-    return make_operand(emit_ldi(compiler, ast->boolean_literal.value), true);
 }
 
 static void restore_constant_compiler(Compiler* compiler, const Compiler* previous, FunctionObject* entry)
@@ -226,33 +116,6 @@ static void store_constant_result(Compiler* compiler, ASTNode* ast, const VM* vm
     ast->prefix.evaluated = true;
 }
 
-void evaluate_constant_expression(Compiler* compiler, ASTNode* ast)
-{
-    Compiler previous = *compiler;
-    FunctionObject* entry = compiler->module->functions.data[0];
-    FunctionObject* function = create_function_object();
-    VM* vm = allocate_zeroed_memory(1, sizeof(VM));
-    ErrorContext context;
-
-    begin_error_context(&context, NULL);
-
-    if (setjmp(context.jump) != 0) {
-        end_error_context(&context);
-        restore_constant_compiler(compiler, &previous, entry);
-        free_constant_evaluation(vm, function);
-        raise_error();
-    }
-
-    Operand result = compile_constant_expression(compiler, ast, function);
-
-    init_vm(vm, compiler->module);
-    interpret(vm);
-    store_constant_result(compiler, ast, vm, result);
-    end_error_context(&context);
-    restore_constant_compiler(compiler, &previous, entry);
-    free_constant_evaluation(vm, function);
-}
-
 static int emit_scalar_constant(Compiler* compiler, ASTNode* ast, size_t position)
 {
     Type type = get_node_data_type(ast);
@@ -283,6 +146,28 @@ static Operand compile_tuple_constant(Compiler* compiler, size_t position, Type 
     return make_typed_operand(reg, true, type);
 }
 
+Operand compile_boolean(Compiler* compiler, ASTNode* ast)
+{
+    return make_operand(emit_ldi(compiler, ast->boolean_literal.value), true);
+}
+
+Operand compile_character(Compiler* compiler, ASTNode* ast)
+{
+    uint32_t value = ast->character_literal.value;
+    int reg;
+
+    if (value <= INT16_MAX) {
+        reg = emit_ldi(compiler, (int16_t)value);
+    } else {
+        Value constant = U32_VALUE(value);
+        size_t position = make_constant(compiler, constant);
+
+        reg = emit_ldc(compiler, position);
+    }
+
+    return make_operand(reg, true);
+}
+
 Operand compile_constant(Compiler* compiler, ASTNode* ast)
 {
     if (!ast->prefix.evaluated) {
@@ -308,9 +193,124 @@ Operand compile_constant(Compiler* compiler, ASTNode* ast)
     return make_operand(reg, true);
 }
 
+Operand compile_float(Compiler* compiler, ASTNode* ast)
+{
+    double value = ast->float_literal.value;
+    Type type = get_node_data_type(ast);
+
+    return compile_float_value(compiler, value, type);
+}
+
+Operand compile_float_value(Compiler* compiler, double value, Type type)
+{
+    if (type.kind == TypeF64) {
+        size_t position = make_f64_constant(compiler, value);
+        int reg = emit_ldc_i64(compiler, position);
+
+        return make_wide_operand(reg, true);
+    }
+
+    size_t position = make_f32_constant(compiler, (float)value);
+    int reg = emit_ldc(compiler, position);
+
+    return make_operand(reg, true);
+}
+
+Operand compile_integer_value(Compiler* compiler, uint64_t value, Type type)
+{
+    if (type.kind == TypeF64) {
+        size_t position = make_f64_constant(compiler, (double)value);
+
+        return make_wide_operand(emit_ldc_i64(compiler, position), true);
+    }
+
+    if (type.kind == TypeF32) {
+        size_t position = make_f32_constant(compiler, (float)value);
+
+        return make_operand(emit_ldc(compiler, position), true);
+    }
+
+    if (get_type_slot_count(type.kind) == 2) {
+        return compile_wide_number(compiler, value);
+    }
+
+    bool immediate = is_narrow_integer_immediate(value, type);
+
+    if (!immediate) {
+        Value constant = is_signed_integer_type(type.kind)
+            ? SIGNED_VALUE((int64_t)value)
+            : UNSIGNED_VALUE(value);
+        size_t position = make_constant(compiler, constant);
+
+        return make_operand(emit_ldc(compiler, position), true);
+    }
+
+    return make_operand(emit_ldi(compiler, (int16_t)value), true);
+}
+
+Operand compile_string(Compiler* compiler, ASTNode* ast)
+{
+    StringObject* literal = ast->string_literal.value;
+    StringObject* string = copy_string_object(literal->chars, literal->length);
+    Value value = POINTER_VALUE(string);
+
+    push_vector_item(&compiler->module->objects, string);
+
+    size_t position = make_constant(compiler, value);
+    int reg = emit_ldc(compiler, position);
+
+    return make_operand(reg, true);
+}
+
 Operand compile_usize_literal(Compiler* compiler, size_t value)
 {
     Type type = {.kind = TypeUsize};
 
     return compile_integer_value(compiler, value, type);
+}
+
+void evaluate_constant_expression(Compiler* compiler, ASTNode* ast)
+{
+    Compiler previous = *compiler;
+    FunctionObject* entry = compiler->module->functions.data[0];
+    FunctionObject* function = create_function_object();
+    VM* vm = allocate_zeroed_memory(1, sizeof(VM));
+    ErrorContext context;
+
+    begin_error_context(&context, NULL);
+
+    if (setjmp(context.jump) != 0) {
+        end_error_context(&context);
+        restore_constant_compiler(compiler, &previous, entry);
+        free_constant_evaluation(vm, function);
+        raise_error();
+    }
+
+    Operand result = compile_constant_expression(compiler, ast, function);
+
+    init_vm(vm, compiler->module);
+    interpret(vm);
+    store_constant_result(compiler, ast, vm, result);
+    end_error_context(&context);
+    restore_constant_compiler(compiler, &previous, entry);
+    free_constant_evaluation(vm, function);
+}
+
+size_t make_i64_constant(Compiler* compiler, uint64_t value)
+{
+    size_t position = count_value_array(&compiler->module->constants);
+
+    if (position > (size_t)UINT16_MAX - 1) {
+        constant_index_overflow_error();
+    }
+
+#if UINTPTR_MAX == UINT32_MAX
+    push_value(&compiler->module->constants, U32_VALUE(value));
+    push_value(&compiler->module->constants, U32_VALUE(value >> 32));
+#else
+    push_value(&compiler->module->constants, UNSIGNED_VALUE(value));
+    push_value(&compiler->module->constants, UNSIGNED_VALUE(0));
+#endif
+
+    return position;
 }

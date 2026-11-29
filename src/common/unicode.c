@@ -1,25 +1,5 @@
 #include "common/unicode.h"
 
-bool is_utf8_boundary(const char* chars, size_t index, size_t length)
-{
-    if (index == length) {
-        return true;
-    }
-
-    if (index > length) {
-        return false;
-    }
-
-    unsigned char byte = (unsigned char)chars[index];
-
-    return (byte & 0xc0) != 0x80;
-}
-
-bool is_unicode_scalar(uint32_t value)
-{
-    return value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF);
-}
-
 static size_t utf8_sequence_length(unsigned char first)
 {
     if (first <= 0x7F) {
@@ -129,4 +109,24 @@ size_t encode_utf8(uint32_t value, char bytes[4])
     bytes[3] = (char)(0x80 | (value & 0x3F));
 
     return 4;
+}
+
+bool is_unicode_scalar(uint32_t value)
+{
+    return value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF);
+}
+
+bool is_utf8_boundary(const char* chars, size_t index, size_t length)
+{
+    if (index == length) {
+        return true;
+    }
+
+    if (index > length) {
+        return false;
+    }
+
+    unsigned char byte = (unsigned char)chars[index];
+
+    return (byte & 0xc0) != 0x80;
 }

@@ -556,17 +556,6 @@ static void optimize_node(ASTNode* ast)
     }
 }
 
-void optimize_ast(ASTNode* ast, size_t start)
-{
-    size_t count = count_vector(&ast->compound.statements);
-
-    for (size_t i = start; i < count; i++) {
-        ASTNode* node = get_vector_at(&ast->compound.statements, i);
-
-        optimize_node(node);
-    }
-}
-
 static void remove_unread_initializer_reads(ASTNode* ast)
 {
     if (!has_no_value_reads(ast) || ast->variable_definition.discarded_reads_analyzed) {
@@ -639,17 +628,6 @@ static void remove_discarded_statement_reads(ASTNode* ast)
     }
 
     remove_discarded_expression_reads(ast);
-}
-
-void remove_discarded_reads(Vector* nodes, size_t start)
-{
-    size_t count = count_vector(nodes);
-
-    for (size_t i = start; i < count; i++) {
-        ASTNode* node = get_vector_at(nodes, i);
-
-        remove_discarded_statement_reads(node);
-    }
 }
 
 static void mark_called_functions_in_vector(Vector* nodes)
@@ -881,5 +859,27 @@ void mark_reachable_functions(Vector* nodes)
         ASTNode* ast = get_vector_at(nodes, i);
 
         mark_root_called_functions(ast);
+    }
+}
+
+void optimize_ast(ASTNode* ast, size_t start)
+{
+    size_t count = count_vector(&ast->compound.statements);
+
+    for (size_t i = start; i < count; i++) {
+        ASTNode* node = get_vector_at(&ast->compound.statements, i);
+
+        optimize_node(node);
+    }
+}
+
+void remove_discarded_reads(Vector* nodes, size_t start)
+{
+    size_t count = count_vector(nodes);
+
+    for (size_t i = start; i < count; i++) {
+        ASTNode* node = get_vector_at(nodes, i);
+
+        remove_discarded_statement_reads(node);
     }
 }

@@ -18,33 +18,6 @@
 
 static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast);
 
-void validate_global_binding_access(Analyzer* analyzer, ASTNode* origin, ReferenceType type, Token token)
-{
-    validate_constant_mutation(origin, type, token);
-
-    if (!origin || !is_top_level_scope(get_scope(origin))) {
-        return;
-    }
-
-    validate_constant_binding(analyzer, origin, token);
-
-    Type value_type = get_node_data_type(origin);
-    bool moved = is_moved(origin);
-
-    if (is_owned_type(value_type) && moved) {
-        semantic_error("Function cannot access a moved array", token);
-    }
-
-    if (type == RefShared && has_exclusive_access(origin)) {
-        binding_access_error("Function requires shared access to binding ", token, " while exclusive access is active");
-    }
-
-    if (type == RefExclusive
-        && (has_exclusive_access(origin) || *get_shared_access_count(origin))) {
-        binding_access_error("Function requires exclusive access to binding ", token, " while another access is active");
-    }
-}
-
 static bool is_function_in_path(FunctionPath* path, ASTNode* function)
 {
     if (!path || path->function == function) {
@@ -79,17 +52,6 @@ static void validate_function_array_moves(Analyzer* analyzer, ASTNode* function)
     }
 }
 
-bool contains_binding(const Vector* bindings, const ASTNode* symbol)
-{
-    size_t position = 0;
-
-    while (position < bindings->count && bindings->data[position] != symbol) {
-        position++;
-    }
-
-    return position < bindings->count;
-}
-
 static void validate_function_array_initialization(ASTNode* function, ASTNode* symbol, bool recursive)
 {
     bool initialized = symbol->variable_definition.binding_state != BindingUninitialized;
@@ -111,33 +73,6 @@ static void validate_function_array_initializations(ASTNode* function, bool recu
     for (size_t i = 0; i < bindings->count; i++) {
         validate_function_array_initialization(function, bindings->data[i], recursive);
     }
-}
-
-void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool moves_arrays)
-{
-    if (analyzer->constant_scope && is_function_in_path(analyzer->constant_functions, function)) {
-        semantic_token_error("Cannot evaluate incomplete function ", function->function_definition.token);
-    }
-
-    bool recursive = is_function_in_path(analyzer->function_path, function);
-
-    validate_function_array_initializations(function, recursive);
-
-    if (recursive) {
-        return;
-    }
-
-    FunctionPath path = {function, analyzer->function_path};
-    analyzer->function_path = &path;
-
-    validate_function_array_moves(analyzer, function);
-    validate_global_access_in_nodes(analyzer, &function->function_definition.body->compound.statements);
-
-    if (moves_arrays) {
-        apply_function_ownership_effects(analyzer, function);
-    }
-
-    analyzer->function_path = path.previous;
 }
 
 static void validate_branch_global_access(Analyzer* analyzer, ASTNode* branch)
@@ -326,5 +261,70 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
             break;
         default:
             break;
+    }
+}
+
+bool contains_binding(const Vector* bindings, const ASTNode* symbol)
+{
+    size_t position = 0;
+
+    while (position < bindings->count && bindings->data[position] != symbol) {
+        position++;
+    }
+
+    return position < bindings->count;
+}
+
+void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool moves_arrays)
+{
+    if (analyzer->constant_scope && is_function_in_path(analyzer->constant_functions, function)) {
+        semantic_token_error("Cannot evaluate incomplete function ", function->function_definition.token);
+    }
+
+    bool recursive = is_function_in_path(analyzer->function_path, function);
+
+    validate_function_array_initializations(function, recursive);
+
+    if (recursive) {
+        return;
+    }
+
+    FunctionPath path = {function, analyzer->function_path};
+    analyzer->function_path = &path;
+
+    validate_function_array_moves(analyzer, function);
+    validate_global_access_in_nodes(analyzer, &function->function_definition.body->compound.statements);
+
+    if (moves_arrays) {
+        apply_function_ownership_effects(analyzer, function);
+    }
+
+    analyzer->function_path = path.previous;
+}
+
+void validate_global_binding_access(Analyzer* analyzer, ASTNode* origin, ReferenceType type, Token token)
+{
+    validate_constant_mutation(origin, type, token);
+
+    if (!origin || !is_top_level_scope(get_scope(origin))) {
+        return;
+    }
+
+    validate_constant_binding(analyzer, origin, token);
+
+    Type value_type = get_node_data_type(origin);
+    bool moved = is_moved(origin);
+
+    if (is_owned_type(value_type) && moved) {
+        semantic_error("Function cannot access a moved array", token);
+    }
+
+    if (type == RefShared && has_exclusive_access(origin)) {
+        binding_access_error("Function requires shared access to binding ", token, " while exclusive access is active");
+    }
+
+    if (type == RefExclusive
+        && (has_exclusive_access(origin) || *get_shared_access_count(origin))) {
+        binding_access_error("Function requires exclusive access to binding ", token, " while another access is active");
     }
 }

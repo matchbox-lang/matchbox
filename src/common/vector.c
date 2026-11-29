@@ -4,11 +4,9 @@
 #include "common/memory.h"
 #include <stdint.h>
 
-void init_vector(Vector* vector)
+size_t count_vector(const Vector* vector)
 {
-    vector->data = NULL;
-    vector->capacity = 0;
-    vector->count = 0;
+    return vector->count;
 }
 
 void free_vector(Vector* vector)
@@ -16,8 +14,41 @@ void free_vector(Vector* vector)
     free_memory(vector->data);
 }
 
-size_t count_vector(const Vector* vector)
+void* get_vector_at(const Vector* vector, size_t index)
 {
+    if (index >= vector->count) {
+        return NULL;
+    }
+
+    return vector->data[index];
+}
+
+void init_vector(Vector* vector)
+{
+    vector->data = NULL;
+    vector->capacity = 0;
+    vector->count = 0;
+}
+
+void* pop_vector_item(Vector* vector)
+{
+    if (vector->count > 0) {
+        return vector->data[--vector->count];
+    }
+
+    return NULL;
+}
+
+size_t push_vector_item(Vector* vector, void* item)
+{
+    if (vector->capacity == vector->count) {
+        size_t capacity = MAX(vector->capacity * 2, 4);
+
+        reserve_vector(vector, capacity);
+    }
+    
+    vector->data[vector->count++] = item;
+    
     return vector->count;
 }
 
@@ -49,37 +80,6 @@ void resize_vector(Vector* vector, size_t size)
     }
 
     vector->count = size;
-}
-
-size_t push_vector_item(Vector* vector, void* item)
-{
-    if (vector->capacity == vector->count) {
-        size_t capacity = MAX(vector->capacity * 2, 4);
-
-        reserve_vector(vector, capacity);
-    }
-    
-    vector->data[vector->count++] = item;
-    
-    return vector->count;
-}
-
-void* pop_vector_item(Vector* vector)
-{
-    if (vector->count > 0) {
-        return vector->data[--vector->count];
-    }
-
-    return NULL;
-}
-
-void* get_vector_at(const Vector* vector, size_t index)
-{
-    if (index >= vector->count) {
-        return NULL;
-    }
-
-    return vector->data[index];
 }
 
 void set_vector_at(Vector* vector, size_t index, void* item)

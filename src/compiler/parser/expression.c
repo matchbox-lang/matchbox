@@ -51,21 +51,6 @@ static ASTNode* finish_group_expression(Parser* parser, ASTNode* ast)
     return ast;
 }
 
-ASTNode* parse_group_expression(Parser* parser)
-{
-    if (is_tuple_initializer(parser)) {
-        return parse_tuple_initializer(parser);
-    }
-
-    Token token = parser->current_token;
-
-    consume(parser, TokenLparen);
-
-    ASTNode* ast = parse_group_contents(parser, token);
-
-    return finish_group_expression(parser, ast);
-}
-
 static ASTNode* parse_primary(Parser* parser)
 {
     switch (parser->current_token.type) {
@@ -312,4 +297,19 @@ static ASTNode* parse_boolean_or(Parser* parser)
 ASTNode* parse_expression(Parser* parser)
 {
     return parse_boolean_or(parser);
+}
+
+ASTNode* parse_group_expression(Parser* parser)
+{
+    if (is_tuple_initializer(parser)) {
+        return parse_tuple_initializer(parser);
+    }
+
+    Token token = parser->current_token;
+
+    consume(parser, TokenLparen);
+
+    ASTNode* ast = parse_group_contents(parser, token);
+
+    return finish_group_expression(parser, ast);
 }

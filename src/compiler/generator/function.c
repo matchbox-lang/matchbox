@@ -42,17 +42,6 @@ static int get_call_area_count(const FunctionObject* function)
     return function->param_count;
 }
 
-CallArea open_call_area(Compiler* compiler)
-{
-    CallArea call = { .result_register = compiler->register_count };
-
-    allocate_register(compiler);
-    allocate_register(compiler);
-    call.frame_register = compiler->register_count;
-
-    return call;
-}
-
 static void relocate_call_area(Compiler* compiler, CallArea* call, size_t argument_slots)
 {
     int first_argument = call->frame_register;
@@ -65,32 +54,6 @@ static void relocate_call_area(Compiler* compiler, CallArea* call, size_t argume
     }
 
     call->frame_register = relocated.frame_register;
-}
-
-Operand close_call_area(
-    Compiler* compiler, FunctionObject* function, uint16_t function_position, CallArea call, bool discard)
-{
-    int end = call.frame_register + get_call_area_count(function);
-
-    while (compiler->register_count < end) {
-        emit_ldi(compiler, 0);
-    }
-
-    emit_call_instruction(compiler, call.frame_register, function_position);
-
-    if (!discard && function->return_count) {
-        Operand result = {call.frame_register - 2, true, function->return_count, false};
-
-        emit_operand_mov(compiler, call.result_register, result);
-        result.reg = call.result_register;
-        compiler->register_count = call.result_register + function->return_count;
-
-        return result;
-    }
-
-    compiler->register_count = call.result_register;
-
-    return no_operand();
 }
 
 static uint16_t make_function_position(size_t position)
@@ -126,34 +89,6 @@ static FunctionObject* create_builtin_function_object(const Builtin* builtin)
 static bool matches_builtin_function(const FunctionObject* function, const Builtin* builtin)
 {
     return function->type == FuncBuiltin && function->entry == builtin->entry;
-}
-
-size_t find_builtin_function_position(const Compiler* compiler, const Builtin* builtin)
-{
-    const Vector* functions = &compiler->module->functions;
-    size_t position = 0;
-
-    while (position < functions->count && !matches_builtin_function(functions->data[position], builtin)) {
-        position++;
-    }
-
-    if (position == functions->count) {
-        return SIZE_MAX;
-    }
-
-    return position;
-}
-
-uint16_t add_builtin_function(Compiler* compiler, const Builtin* builtin)
-{
-    size_t function_count = count_vector(&compiler->module->functions);
-    uint16_t position = make_function_position(function_count);
-    FunctionObject* function = create_builtin_function_object(builtin);
-
-    push_vector_item(&compiler->module->functions, function);
-    push_vector_item(&compiler->function_references, NULL);
-
-    return position;
 }
 
 static bool matches_builtin_arguments(const FunctionObject* function, const Builtin* builtin,
@@ -263,57 +198,6 @@ static uint16_t add_typed_builtin_call(Compiler* compiler, const Builtin* builti
     push_vector_item(&compiler->function_references, NULL);
 
     return position;
-}
-
-Operand emit_builtin_operands(Compiler* compiler, const Builtin* builtin,
-    const Type* types, const Operand* arguments, size_t count, bool discard)
-{
-    size_t position = find_typed_builtin_call_position(compiler, builtin, types, count);
-
-    if (position == SIZE_MAX) {
-        position = add_typed_builtin_call(compiler, builtin, types, count);
-    }
-
-    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
-    CallArea call = open_call_area(compiler);
-
-    for (size_t i = 0; i < count; i++) {
-        Operand argument = arguments[i];
-        int reg = allocate_registers(compiler, argument.slots);
-
-        emit_operand_mov(compiler, reg, argument);
-    }
-
-    Operand result = close_call_area(compiler, function, position, call, discard);
-
-    release_operand(compiler, result);
-
-    for (size_t i = count; i > 0; i--) {
-        release_operand(compiler, arguments[i - 1]);
-    }
-
-    if (!result.temporary) {
-        return result;
-    }
-
-    int destination = allocate_registers(compiler, result.slots);
-
-    emit_operand_mov(compiler, destination, result);
-
-    result.reg = destination;
-
-    return result;
-}
-
-Operand emit_binary_builtin(Compiler* compiler, TokenType operator_type,
-    Type left_type, Type right_type, Operand left, Operand right)
-{
-    const char* name = operator_type == TokenPower ? "pow" : "string";
-    Type types[] = {left_type, right_type};
-    Operand arguments[] = {left, right};
-    const Builtin* builtin = resolve_builtin(name, types, 2);
-
-    return emit_builtin_operands(compiler, builtin, types, arguments, 2, false);
 }
 
 static bool requires_reserved_argument(Vector* args, Vector* params, size_t position)
@@ -583,55 +467,6 @@ static Type* create_builtin_argument_types(const Vector* args)
     return types;
 }
 
-size_t find_builtin_call_position(const Compiler* compiler, const Builtin* builtin, const Vector* args)
-{
-    if (builtin->param_count >= 0) {
-        return find_builtin_function_position(compiler, builtin);
-    }
-
-    Type* types = create_builtin_argument_types(args);
-    size_t position = find_typed_builtin_call_position(compiler, builtin, types, args->count);
-
-    free_memory(types);
-
-    return position;
-}
-
-uint16_t add_builtin_call(Compiler* compiler, const Builtin* builtin, const Vector* args)
-{
-    if (builtin->param_count >= 0) {
-        return add_builtin_function(compiler, builtin);
-    }
-
-    Type* types = create_builtin_argument_types(args);
-    uint16_t position = add_typed_builtin_call(compiler, builtin, types, args->count);
-
-    free_memory(types);
-
-    return position;
-}
-
-uint16_t get_function_position(Compiler* compiler, ASTNode* ast)
-{
-    size_t function_count = count_vector(&compiler->function_references);
-
-    for (size_t i = 0; i < function_count; i++) {
-        if (ast == compiler->function_references.data[i]) {
-            return make_function_position(i);
-        }
-    }
-
-    if (is_function_specialization(ast)) {
-        compile_function_definition(compiler, ast);
-
-        return get_function_position(compiler, ast);
-    }
-
-    function_not_found_error(ast);
-
-    return 0;
-}
-
 static bool returns_slice(Compiler* compiler, uint16_t position)
 {
     ASTNode* definition = compiler->function_references.data[position];
@@ -674,55 +509,6 @@ static Operand compile_slice_call(Compiler* compiler, FunctionObject* function, 
     compiler->register_count = result + slots;
 
     return make_typed_operand(result, true, type);
-}
-
-Operand compile_call(Compiler* compiler, FunctionObject* function, uint16_t function_position,
-    Vector* args, Vector* params, bool discard)
-{
-    if (returns_slice(compiler, function_position)) {
-        return compile_slice_call(compiler, function, function_position, args, params, discard);
-    }
-
-    size_t argument_count = count_vector(args);
-
-    if (function->type == FuncBuiltin && !function->return_count && argument_count == 1) {
-        int previous_register_count = compiler->register_count;
-        Operand argument = compile_argument_expression(compiler, args, params, 0);
-
-        emit_call_instruction(compiler, argument.reg, function_position);
-        release_operand(compiler, argument);
-        compiler->register_count = previous_register_count;
-
-        return no_operand();
-    }
-
-    CallArea call = open_call_area(compiler);
-    bool reserved = compile_arguments(compiler, args, params);
-
-    if (reserved) {
-        relocate_call_area(compiler, &call, function->param_count);
-    }
-
-    return close_call_area(compiler, function, function_position, call, discard);
-}
-
-void compile_call_with_argument(Compiler* compiler, FunctionObject* function,
-    uint16_t function_position, Operand argument, bool discard)
-{
-    if (function->type == FuncBuiltin && !function->return_count) {
-        emit_call_instruction(compiler, argument.reg, function_position);
-        release_operand(compiler, argument);
-
-        return;
-    }
-
-    CallArea call = open_call_area(compiler);
-    int call_argument_register = compiler->register_count;
-
-    allocate_registers(compiler, argument.slots);
-    emit_operand_mov(compiler, call_argument_register, argument);
-    close_call_area(compiler, function, function_position, call, discard);
-    release_operand(compiler, argument);
 }
 
 static Operand compile_typed_builtin_call(Compiler* compiler, ASTNode* ast, FunctionObject* function,
@@ -783,6 +569,58 @@ static Operand compile_copy(Compiler* compiler, ASTNode* ast, bool discard)
     return compile_array_copy(compiler, ast, discard);
 }
 
+uint16_t add_builtin_call(Compiler* compiler, const Builtin* builtin, const Vector* args)
+{
+    if (builtin->param_count >= 0) {
+        return add_builtin_function(compiler, builtin);
+    }
+
+    Type* types = create_builtin_argument_types(args);
+    uint16_t position = add_typed_builtin_call(compiler, builtin, types, args->count);
+
+    free_memory(types);
+
+    return position;
+}
+
+uint16_t add_builtin_function(Compiler* compiler, const Builtin* builtin)
+{
+    size_t function_count = count_vector(&compiler->module->functions);
+    uint16_t position = make_function_position(function_count);
+    FunctionObject* function = create_builtin_function_object(builtin);
+
+    push_vector_item(&compiler->module->functions, function);
+    push_vector_item(&compiler->function_references, NULL);
+
+    return position;
+}
+
+Operand close_call_area(
+    Compiler* compiler, FunctionObject* function, uint16_t function_position, CallArea call, bool discard)
+{
+    int end = call.frame_register + get_call_area_count(function);
+
+    while (compiler->register_count < end) {
+        emit_ldi(compiler, 0);
+    }
+
+    emit_call_instruction(compiler, call.frame_register, function_position);
+
+    if (!discard && function->return_count) {
+        Operand result = {call.frame_register - 2, true, function->return_count, false};
+
+        emit_operand_mov(compiler, call.result_register, result);
+        result.reg = call.result_register;
+        compiler->register_count = call.result_register + function->return_count;
+
+        return result;
+    }
+
+    compiler->register_count = call.result_register;
+
+    return no_operand();
+}
+
 Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
 {
     const Builtin* builtin = ast->builtin_call.builtin;
@@ -808,6 +646,55 @@ Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
     }
 
     return compile_typed_builtin_call(compiler, ast, function, position, discard);
+}
+
+Operand compile_call(Compiler* compiler, FunctionObject* function, uint16_t function_position,
+    Vector* args, Vector* params, bool discard)
+{
+    if (returns_slice(compiler, function_position)) {
+        return compile_slice_call(compiler, function, function_position, args, params, discard);
+    }
+
+    size_t argument_count = count_vector(args);
+
+    if (function->type == FuncBuiltin && !function->return_count && argument_count == 1) {
+        int previous_register_count = compiler->register_count;
+        Operand argument = compile_argument_expression(compiler, args, params, 0);
+
+        emit_call_instruction(compiler, argument.reg, function_position);
+        release_operand(compiler, argument);
+        compiler->register_count = previous_register_count;
+
+        return no_operand();
+    }
+
+    CallArea call = open_call_area(compiler);
+    bool reserved = compile_arguments(compiler, args, params);
+
+    if (reserved) {
+        relocate_call_area(compiler, &call, function->param_count);
+    }
+
+    return close_call_area(compiler, function, function_position, call, discard);
+}
+
+void compile_call_with_argument(Compiler* compiler, FunctionObject* function,
+    uint16_t function_position, Operand argument, bool discard)
+{
+    if (function->type == FuncBuiltin && !function->return_count) {
+        emit_call_instruction(compiler, argument.reg, function_position);
+        release_operand(compiler, argument);
+
+        return;
+    }
+
+    CallArea call = open_call_area(compiler);
+    int call_argument_register = compiler->register_count;
+
+    allocate_registers(compiler, argument.slots);
+    emit_operand_mov(compiler, call_argument_register, argument);
+    close_call_area(compiler, function, function_position, call, discard);
+    release_operand(compiler, argument);
 }
 
 Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
@@ -913,4 +800,117 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
 
     release_operand(compiler, value);
     compiler->register_count = compiler->frame_base_count;
+}
+
+Operand emit_binary_builtin(Compiler* compiler, TokenType operator_type,
+    Type left_type, Type right_type, Operand left, Operand right)
+{
+    const char* name = operator_type == TokenPower ? "pow" : "string";
+    Type types[] = {left_type, right_type};
+    Operand arguments[] = {left, right};
+    const Builtin* builtin = resolve_builtin(name, types, 2);
+
+    return emit_builtin_operands(compiler, builtin, types, arguments, 2, false);
+}
+
+Operand emit_builtin_operands(Compiler* compiler, const Builtin* builtin,
+    const Type* types, const Operand* arguments, size_t count, bool discard)
+{
+    size_t position = find_typed_builtin_call_position(compiler, builtin, types, count);
+
+    if (position == SIZE_MAX) {
+        position = add_typed_builtin_call(compiler, builtin, types, count);
+    }
+
+    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
+    CallArea call = open_call_area(compiler);
+
+    for (size_t i = 0; i < count; i++) {
+        Operand argument = arguments[i];
+        int reg = allocate_registers(compiler, argument.slots);
+
+        emit_operand_mov(compiler, reg, argument);
+    }
+
+    Operand result = close_call_area(compiler, function, position, call, discard);
+
+    release_operand(compiler, result);
+
+    for (size_t i = count; i > 0; i--) {
+        release_operand(compiler, arguments[i - 1]);
+    }
+
+    if (!result.temporary) {
+        return result;
+    }
+
+    int destination = allocate_registers(compiler, result.slots);
+
+    emit_operand_mov(compiler, destination, result);
+
+    result.reg = destination;
+
+    return result;
+}
+
+size_t find_builtin_call_position(const Compiler* compiler, const Builtin* builtin, const Vector* args)
+{
+    if (builtin->param_count >= 0) {
+        return find_builtin_function_position(compiler, builtin);
+    }
+
+    Type* types = create_builtin_argument_types(args);
+    size_t position = find_typed_builtin_call_position(compiler, builtin, types, args->count);
+
+    free_memory(types);
+
+    return position;
+}
+
+size_t find_builtin_function_position(const Compiler* compiler, const Builtin* builtin)
+{
+    const Vector* functions = &compiler->module->functions;
+    size_t position = 0;
+
+    while (position < functions->count && !matches_builtin_function(functions->data[position], builtin)) {
+        position++;
+    }
+
+    if (position == functions->count) {
+        return SIZE_MAX;
+    }
+
+    return position;
+}
+
+uint16_t get_function_position(Compiler* compiler, ASTNode* ast)
+{
+    size_t function_count = count_vector(&compiler->function_references);
+
+    for (size_t i = 0; i < function_count; i++) {
+        if (ast == compiler->function_references.data[i]) {
+            return make_function_position(i);
+        }
+    }
+
+    if (is_function_specialization(ast)) {
+        compile_function_definition(compiler, ast);
+
+        return get_function_position(compiler, ast);
+    }
+
+    function_not_found_error(ast);
+
+    return 0;
+}
+
+CallArea open_call_area(Compiler* compiler)
+{
+    CallArea call = { .result_register = compiler->register_count };
+
+    allocate_register(compiler);
+    allocate_register(compiler);
+    call.frame_register = compiler->register_count;
+
+    return call;
 }

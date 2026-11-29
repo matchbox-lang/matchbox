@@ -17,14 +17,6 @@ union Allocation
 
 static _Thread_local MemoryGroup* current_group;
 
-MemoryGroup* use_memory_group(MemoryGroup* group)
-{
-    MemoryGroup* previous = current_group;
-    current_group = group;
-
-    return previous;
-}
-
 static void link_allocation(Allocation* allocation)
 {
     MemoryGroup* group = allocation->links.group;
@@ -102,6 +94,27 @@ void* allocate_zeroed_memory(size_t count, size_t size)
     return pointer;
 }
 
+void free_memory(void* pointer)
+{
+    if (!pointer) {
+        return;
+    }
+
+    Allocation* allocation = (Allocation*)pointer - 1;
+
+    unlink_allocation(allocation);
+    free(allocation);
+}
+
+void free_memory_group(MemoryGroup* group)
+{
+    while (group->allocations) {
+        void* pointer = group->allocations + 1;
+
+        free_memory(pointer);
+    }
+}
+
 void* reallocate_memory(void* pointer, size_t size)
 {
     if (!pointer) {
@@ -124,23 +137,10 @@ void* reallocate_memory(void* pointer, size_t size)
     return allocation + 1;
 }
 
-void free_memory(void* pointer)
+MemoryGroup* use_memory_group(MemoryGroup* group)
 {
-    if (!pointer) {
-        return;
-    }
+    MemoryGroup* previous = current_group;
+    current_group = group;
 
-    Allocation* allocation = (Allocation*)pointer - 1;
-
-    unlink_allocation(allocation);
-    free(allocation);
-}
-
-void free_memory_group(MemoryGroup* group)
-{
-    while (group->allocations) {
-        void* pointer = group->allocations + 1;
-
-        free_memory(pointer);
-    }
+    return previous;
 }

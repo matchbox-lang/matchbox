@@ -91,64 +91,6 @@ static void recover_compiler(Compiler* compiler)
     compiler->function->max_stack_count = 0;
 }
 
-void init_compiler(Compiler* compiler, ModuleObject* module)
-{
-    init_vector(&compiler->function_references);
-    init_vector(&compiler->omitted_statements);
-    init_vector(&compiler->repl_submission_boundaries);
-
-    for (size_t i = 0; i < count_vector(&module->functions); i++) {
-        push_vector_item(&compiler->function_references, NULL);
-    }
-
-    Scope* scope = create_scope(NULL);
-    ASTNode* ast = create_compound_node(scope);
-
-    init_parser(&compiler->parser, ast);
-    init_analyzer(&compiler->analyzer, ast);
-
-    compiler->module = module;
-    compiler->function = get_vector_at(&module->functions, 0);
-    compiler->ast = ast;
-    compiler->statement_index = 0;
-    compiler->peephole_barrier = 0;
-    compiler->loop_jumps = NULL;
-    compiler->register_count = 0;
-    compiler->frame_base_count = 0;
-    compiler->local_position_offset = 0;
-    compiler->repl_mode = false;
-    compiler->test_mode = false;
-    compiler->test_index = 0;
-}
-
-void free_compiler(Compiler* compiler)
-{
-    free_vector(&compiler->function_references);
-    free_vector(&compiler->repl_submission_boundaries);
-
-    for (size_t i = 0; i < compiler->omitted_statements.count; i++) {
-        ASTNode* ast = compiler->omitted_statements.data[i];
-
-        free_ast_node(ast);
-    }
-
-    free_vector(&compiler->omitted_statements);
-    free_ast_node(compiler->ast);
-
-    for (size_t i = 0; i < compiler->analyzer.array_types.count; i++) {
-        free_memory(compiler->analyzer.array_types.data[i]);
-    }
-
-    free_vector(&compiler->analyzer.array_types);
-
-    for (size_t i = 0; i < compiler->analyzer.tuple_types.count; i++) {
-        free_memory(compiler->analyzer.tuple_types.data[i]);
-    }
-
-    free_vector(&compiler->analyzer.tuple_types);
-    free_tuple_reference_states(&compiler->analyzer);
-}
-
 static void compile_statement_bytecode(Compiler* compiler, CompileStatements compile_statements)
 {
     CodeObject* code = get_current_code_object(compiler);
@@ -295,14 +237,6 @@ bool compile(Compiler* compiler, const char* source)
     return compile_source(compiler, source, compile_top_level_statements);
 }
 
-bool compile_test(Compiler* compiler, const char* source, size_t test_index)
-{
-    compiler->test_mode = true;
-    compiler->test_index = test_index;
-
-    return compile_source(compiler, source, compile_top_level_statements);
-}
-
 CompileResult compile_repl(Compiler* compiler, const char* source)
 {
     ErrorContext context;
@@ -335,4 +269,70 @@ CompileResult compile_repl(Compiler* compiler, const char* source)
     }
 
     return CompileSuccess;
+}
+
+bool compile_test(Compiler* compiler, const char* source, size_t test_index)
+{
+    compiler->test_mode = true;
+    compiler->test_index = test_index;
+
+    return compile_source(compiler, source, compile_top_level_statements);
+}
+
+void free_compiler(Compiler* compiler)
+{
+    free_vector(&compiler->function_references);
+    free_vector(&compiler->repl_submission_boundaries);
+
+    for (size_t i = 0; i < compiler->omitted_statements.count; i++) {
+        ASTNode* ast = compiler->omitted_statements.data[i];
+
+        free_ast_node(ast);
+    }
+
+    free_vector(&compiler->omitted_statements);
+    free_ast_node(compiler->ast);
+
+    for (size_t i = 0; i < compiler->analyzer.array_types.count; i++) {
+        free_memory(compiler->analyzer.array_types.data[i]);
+    }
+
+    free_vector(&compiler->analyzer.array_types);
+
+    for (size_t i = 0; i < compiler->analyzer.tuple_types.count; i++) {
+        free_memory(compiler->analyzer.tuple_types.data[i]);
+    }
+
+    free_vector(&compiler->analyzer.tuple_types);
+    free_tuple_reference_states(&compiler->analyzer);
+}
+
+void init_compiler(Compiler* compiler, ModuleObject* module)
+{
+    init_vector(&compiler->function_references);
+    init_vector(&compiler->omitted_statements);
+    init_vector(&compiler->repl_submission_boundaries);
+
+    for (size_t i = 0; i < count_vector(&module->functions); i++) {
+        push_vector_item(&compiler->function_references, NULL);
+    }
+
+    Scope* scope = create_scope(NULL);
+    ASTNode* ast = create_compound_node(scope);
+
+    init_parser(&compiler->parser, ast);
+    init_analyzer(&compiler->analyzer, ast);
+
+    compiler->module = module;
+    compiler->function = get_vector_at(&module->functions, 0);
+    compiler->ast = ast;
+    compiler->statement_index = 0;
+    compiler->peephole_barrier = 0;
+    compiler->loop_jumps = NULL;
+    compiler->register_count = 0;
+    compiler->frame_base_count = 0;
+    compiler->local_position_offset = 0;
+    compiler->repl_mode = false;
+    compiler->test_mode = false;
+    compiler->test_index = 0;
 }

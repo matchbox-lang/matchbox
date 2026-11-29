@@ -6,12 +6,13 @@
 #include "runtime/string_object.h"
 #include "vm/vm.h"
 
-void builtin_string(VM* vm, const FunctionObject* function, Value* frame)
+static void validate_string_boundary(const char* data, size_t index, size_t length)
 {
-    StringObject* string = concatenate_arguments(frame, function->argument_formats, function->argument_count);
+    bool valid = is_utf8_boundary(data, index, length);
 
-    push_vector_item(&vm->module->objects, string);
-    frame[-2] = POINTER_VALUE(string);
+    if (!valid) {
+        fatal_error("String slice bound splits a UTF-8 character");
+    }
 }
 
 void builtin_copy_string(VM* vm, const FunctionObject* function, Value* frame)
@@ -25,13 +26,24 @@ void builtin_copy_string(VM* vm, const FunctionObject* function, Value* frame)
     frame[-2] = POINTER_VALUE(string);
 }
 
-static void validate_string_boundary(const char* data, size_t index, size_t length)
+void builtin_string(VM* vm, const FunctionObject* function, Value* frame)
 {
-    bool valid = is_utf8_boundary(data, index, length);
+    StringObject* string = concatenate_arguments(frame, function->argument_formats, function->argument_count);
 
-    if (!valid) {
-        fatal_error("String slice bound splits a UTF-8 character");
-    }
+    push_vector_item(&vm->module->objects, string);
+    frame[-2] = POINTER_VALUE(string);
+}
+
+void builtin_string_slices_equal(VM* vm, const FunctionObject* function, Value* frame)
+{
+    (void)vm;
+    (void)function;
+
+    StringView left = {.chars = AS_POINTER(frame[0]), .length = AS_UNSIGNED(frame[1])};
+    StringView right = {.chars = AS_POINTER(frame[2]), .length = AS_UNSIGNED(frame[3])};
+    bool equal = string_views_equal(left, right);
+    
+    frame[-2] = BOOL_VALUE(equal);
 }
 
 void builtin_validate_string_slice(VM* vm, const FunctionObject* function, Value* frame)
@@ -46,16 +58,4 @@ void builtin_validate_string_slice(VM* vm, const FunctionObject* function, Value
 
     validate_string_boundary(data, start, length);
     validate_string_boundary(data, end, length);
-}
-
-void builtin_string_slices_equal(VM* vm, const FunctionObject* function, Value* frame)
-{
-    (void)vm;
-    (void)function;
-
-    StringView left = {.chars = AS_POINTER(frame[0]), .length = AS_UNSIGNED(frame[1])};
-    StringView right = {.chars = AS_POINTER(frame[2]), .length = AS_UNSIGNED(frame[3])};
-    bool equal = string_views_equal(left, right);
-    
-    frame[-2] = BOOL_VALUE(equal);
 }

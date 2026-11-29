@@ -251,6 +251,24 @@ static const Builtin* consider_builtin_overload(const Builtin* builtin, const ch
     return builtin;
 }
 
+bool is_builtin_name(const char* name)
+{
+    for (int i = 0; i < BUILTINS_MAX; i++) {
+        if (strcmp(name, builtins[i].name) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+const Builtin* resolve_builtin(const char* name, const Type* argument_types, size_t argument_count)
+{
+    bool ambiguous;
+
+    return resolve_builtin_overload(name, argument_types, argument_count, &ambiguous);
+}
+
 const Builtin* resolve_builtin_overload(const char* name, const Type* types, size_t count, bool* ambiguous)
 {
     const Builtin* best = NULL;
@@ -266,22 +284,4 @@ const Builtin* resolve_builtin_overload(const char* name, const Type* types, siz
     }
 
     return best;
-}
-
-const Builtin* resolve_builtin(const char* name, const Type* argument_types, size_t argument_count)
-{
-    bool ambiguous;
-
-    return resolve_builtin_overload(name, argument_types, argument_count, &ambiguous);
-}
-
-bool is_builtin_name(const char* name)
-{
-    for (int i = 0; i < BUILTINS_MAX; i++) {
-        if (strcmp(name, builtins[i].name) == 0) {
-            return true;
-        }
-    }
-
-    return false;
 }

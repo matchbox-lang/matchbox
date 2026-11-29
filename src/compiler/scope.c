@@ -27,6 +27,21 @@ static size_t get_local_offset(const Scope* parent)
     return parent->local_offset + parent->local_count;
 }
 
+static size_t get_symbol_slot_count(const ASTNode* symbol)
+{
+    if (!is_variable_type(symbol)) {
+        return 0;
+    }
+
+    Type type = get_node_data_type(symbol);
+
+    if (get_reference_type(symbol) != RefNone && !is_slice_type(type.kind)) {
+        return 1;
+    }
+
+    return get_value_slot_count(type);
+}
+
 Scope* create_scope(Scope* parent)
 {
     Scope* scope = allocate_memory(sizeof(Scope));
@@ -52,19 +67,9 @@ void free_scope(Scope* scope)
     free_memory(scope);
 }
 
-static size_t get_symbol_slot_count(const ASTNode* symbol)
+ASTNode* get_local_symbol(const Scope* scope, StringView id)
 {
-    if (!is_variable_type(symbol)) {
-        return 0;
-    }
-
-    Type type = get_node_data_type(symbol);
-
-    if (get_reference_type(symbol) != RefNone && !is_slice_type(type.kind)) {
-        return 1;
-    }
-
-    return get_value_slot_count(type);
+    return get_table_at(&scope->symbols, id);
 }
 
 size_t get_max_local_count(const Scope* scope)
@@ -80,6 +85,20 @@ size_t get_next_local_position(const Scope* scope)
 size_t get_scope_level(const Scope* scope)
 {
     return scope ? scope->level : 0;
+}
+
+ASTNode* get_symbol(const Scope* scope, StringView id)
+{
+    ASTNode* symbol = get_table_at(&scope->symbols, id);
+    if (symbol) {
+        return symbol;
+    }
+
+    if (scope->parent) {
+        return get_symbol(scope->parent, id);
+    }
+
+    return NULL;
 }
 
 bool is_top_level_scope(const Scope* scope)
@@ -104,23 +123,4 @@ ASTNode* set_local_variable_symbol(Scope* scope, StringView id, ASTNode* symbol)
     scope->frame_scope->max_local_count = MAX(scope->frame_scope->max_local_count, local_extent);
     
     return set_local_symbol(scope, id, symbol);
-}
-
-ASTNode* get_local_symbol(const Scope* scope, StringView id)
-{
-    return get_table_at(&scope->symbols, id);
-}
-
-ASTNode* get_symbol(const Scope* scope, StringView id)
-{
-    ASTNode* symbol = get_table_at(&scope->symbols, id);
-    if (symbol) {
-        return symbol;
-    }
-
-    if (scope->parent) {
-        return get_symbol(scope->parent, id);
-    }
-
-    return NULL;
 }

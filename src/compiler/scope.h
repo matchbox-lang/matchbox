@@ -19,13 +19,13 @@ typedef struct Scope
 
 Scope* create_scope(Scope* parent);
 void free_scope(Scope* scope);
+ASTNode* get_local_symbol(const Scope* scope, StringView id);
 size_t get_max_local_count(const Scope* scope);
 size_t get_next_local_position(const Scope* scope);
 size_t get_scope_level(const Scope* scope);
+ASTNode* get_symbol(const Scope* scope, StringView id);
 bool is_top_level_scope(const Scope* scope);
 ASTNode* set_local_symbol(Scope* scope, StringView id, ASTNode* symbol);
 ASTNode* set_local_variable_symbol(Scope* scope, StringView id, ASTNode* symbol);
-ASTNode* get_local_symbol(const Scope* scope, StringView id);
-ASTNode* get_symbol(const Scope* scope, StringView id);
 
 #endif

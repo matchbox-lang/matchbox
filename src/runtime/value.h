@@ -64,20 +64,20 @@ typedef struct ValueArray
     size_t count;
 } ValueArray;
 
-void init_value_array(ValueArray* array);
-void free_value_array(ValueArray* array);
-int32_t read_signed_value(Value value, Type type);
-uint32_t read_unsigned_value(Value value, Type type);
-int64_t read_i64(const Value* frame, size_t position);
-uint64_t read_u64(const Value* frame, size_t position);
-double read_f64(const Value* frame, size_t position);
-void write_i64(Value* frame, int64_t value);
-void write_f64(Value* frame, double value);
 size_t count_value_array(const ValueArray* array);
+void free_value_array(ValueArray* array);
+void* get_value_as_pointer(const ValueArray* array, size_t index);
+void init_value_array(ValueArray* array);
+size_t push_value(ValueArray* array, Value value);
+double read_f64(const Value* frame, size_t position);
+int64_t read_i64(const Value* frame, size_t position);
+int32_t read_signed_value(Value value, Type type);
+uint64_t read_u64(const Value* frame, size_t position);
+uint32_t read_unsigned_value(Value value, Type type);
 void reserve_value_array(ValueArray* array, size_t capacity);
 void resize_value_array(ValueArray* array, size_t size);
-size_t push_value(ValueArray* array, Value value);
-void* get_value_as_pointer(const ValueArray* array, size_t index);
 void set_value_at(ValueArray* array, size_t index, Value item);
+void write_f64(Value* frame, double value);
+void write_i64(Value* frame, int64_t value);
 
 #endif

@@ -4,15 +4,6 @@
 
 static _Thread_local ErrorContext* current_context;
 
-_Noreturn void raise_error(void)
-{
-    if (current_context) {
-        longjmp(current_context->jump, 1);
-    }
-
-    exit(EXIT_FAILURE);
-}
-
 void begin_error_context(ErrorContext* context, MemoryGroup* memory)
 {
     context->previous = current_context;
@@ -32,22 +23,6 @@ void end_error_context(ErrorContext* context)
     use_memory_group(context->previous_memory);
 }
 
-void write_error_message(const char* format, va_list arguments)
-{
-    fprintf(stderr, "Error: ");
-    vfprintf(stderr, format, arguments);
-}
-
-void report_error(const char* format, ...)
-{
-    va_list arguments;
-
-    va_start(arguments, format);
-    write_error_message(format, arguments);
-    va_end(arguments);
-    fprintf(stderr, "\n");
-}
-
 _Noreturn void fatal_error(const char* format, ...)
 {
     va_list arguments;
@@ -62,4 +37,29 @@ _Noreturn void fatal_error(const char* format, ...)
 _Noreturn void out_of_memory_error(void)
 {
     fatal_error("Out of memory");
+}
+
+_Noreturn void raise_error(void)
+{
+    if (current_context) {
+        longjmp(current_context->jump, 1);
+    }
+
+    exit(EXIT_FAILURE);
+}
+
+void report_error(const char* format, ...)
+{
+    va_list arguments;
+
+    va_start(arguments, format);
+    write_error_message(format, arguments);
+    va_end(arguments);
+    fprintf(stderr, "\n");
+}
+
+void write_error_message(const char* format, va_list arguments)
+{
+    fprintf(stderr, "Error: ");
+    vfprintf(stderr, format, arguments);
 }

@@ -273,23 +273,6 @@ static bool fold_boolean_value(TokenType operator, int64_t left, int64_t right, 
     return true;
 }
 
-ASTNode* create_constant_node(ConstantValue value, Type type, Token token)
-{
-    if (type.kind == TypeBool) {
-        return create_boolean_node(token, value.integer != 0);
-    }
-
-    if (type.kind == TypeChar) {
-        return create_character_node(token, value.integer);
-    }
-
-    if (is_float_type(type.kind)) {
-        return create_float_node(token, value.floating, type);
-    }
-
-    return create_integer_node(token, value.integer, type);
-}
-
 static bool evaluate_conversion(const ASTNode* ast, ConstantValue* value)
 {
     const ASTNode* expression = ast->conversion.expr;
@@ -619,31 +602,6 @@ static bool evaluate_string_constant(const ASTNode* ast, StringView* value)
     return evaluate_string_slice_constant(ast, value);
 }
 
-bool validate_string_slice_constant(const ASTNode* ast)
-{
-    StringView source = {0};
-    uint64_t start = 0;
-    uint64_t end = 0;
-    bool constant = get_string_slice_constants(ast, &source, &start, &end);
-
-    if (!constant) {
-        return false;
-    }
-
-    if (start > end || end > source.length) {
-        semantic_error("String slice is out of bounds", ast->slice.token);
-    }
-
-    bool valid_start = is_utf8_boundary(source.chars, (size_t)start, source.length);
-    bool valid_end = is_utf8_boundary(source.chars, (size_t)end, source.length);
-
-    if (!valid_start || !valid_end) {
-        semantic_error("String slice bound splits a UTF-8 character", ast->slice.token);
-    }
-
-    return true;
-}
-
 static const ASTNode* get_constant_tuple_element(const ASTNode* ast)
 {
     if (!ast->index.constant) {
@@ -749,47 +707,6 @@ static bool evaluate_builtin_call(const ASTNode* ast, ConstantValue* value)
     value->integer = type.array->count;
 
     return true;
-}
-
-bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
-{
-    if (!ast) {
-        return false;
-    }
-
-    Type type = get_node_data_type(ast);
-
-    switch (ast->type) {
-        case ASTIndex:
-            return evaluate_tuple_index(ast, value);
-        case ASTBuiltinCall:
-            return evaluate_builtin_call(ast, value);
-        case ASTInteger:
-            value->integer = normalize_integer_constant(ast->integer_literal.value, type);
-            value->floating = integer_constant_to_float(value->integer, type, (Type){.kind = TypeF64});
-            return true;
-        case ASTFloat:
-            value->floating = rounded_float_constant(ast->float_literal.value, type);
-            return true;
-        case ASTBoolean:
-            value->integer = ast->boolean_literal.value;
-            return true;
-        case ASTCharacter:
-            value->integer = ast->character_literal.value;
-            return true;
-        case ASTPrefix:
-            return evaluate_prefix(ast, value);
-        case ASTBinary:
-            return evaluate_binary(ast, value);
-        case ASTConversion:
-            return evaluate_conversion(ast, value);
-        case ASTVariable:
-            return evaluate_variable(ast, value);
-        case ASTConditional:
-            return evaluate_conditional(ast, value);
-        default:
-            return false;
-    }
 }
 
 static bool evaluate_count_variable(const ASTNode* ast, uint64_t* value)
@@ -965,6 +882,64 @@ static bool evaluate_count_expression(const ASTNode* ast, uint64_t* value)
     return evaluated;
 }
 
+ASTNode* create_constant_node(ConstantValue value, Type type, Token token)
+{
+    if (type.kind == TypeBool) {
+        return create_boolean_node(token, value.integer != 0);
+    }
+
+    if (type.kind == TypeChar) {
+        return create_character_node(token, value.integer);
+    }
+
+    if (is_float_type(type.kind)) {
+        return create_float_node(token, value.floating, type);
+    }
+
+    return create_integer_node(token, value.integer, type);
+}
+
+bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
+{
+    if (!ast) {
+        return false;
+    }
+
+    Type type = get_node_data_type(ast);
+
+    switch (ast->type) {
+        case ASTIndex:
+            return evaluate_tuple_index(ast, value);
+        case ASTBuiltinCall:
+            return evaluate_builtin_call(ast, value);
+        case ASTInteger:
+            value->integer = normalize_integer_constant(ast->integer_literal.value, type);
+            value->floating = integer_constant_to_float(value->integer, type, (Type){.kind = TypeF64});
+            return true;
+        case ASTFloat:
+            value->floating = rounded_float_constant(ast->float_literal.value, type);
+            return true;
+        case ASTBoolean:
+            value->integer = ast->boolean_literal.value;
+            return true;
+        case ASTCharacter:
+            value->integer = ast->character_literal.value;
+            return true;
+        case ASTPrefix:
+            return evaluate_prefix(ast, value);
+        case ASTBinary:
+            return evaluate_binary(ast, value);
+        case ASTConversion:
+            return evaluate_conversion(ast, value);
+        case ASTVariable:
+            return evaluate_variable(ast, value);
+        case ASTConditional:
+            return evaluate_conditional(ast, value);
+        default:
+            return false;
+    }
+}
+
 bool evaluate_integer_constant(const ASTNode* ast, uint64_t* value)
 {
     Type type = get_node_data_type(ast);
@@ -978,4 +953,29 @@ bool evaluate_integer_constant(const ASTNode* ast, uint64_t* value)
     *value = normalize_integer_constant(*value, type);
 
     return evaluated;
+}
+
+bool validate_string_slice_constant(const ASTNode* ast)
+{
+    StringView source = {0};
+    uint64_t start = 0;
+    uint64_t end = 0;
+    bool constant = get_string_slice_constants(ast, &source, &start, &end);
+
+    if (!constant) {
+        return false;
+    }
+
+    if (start > end || end > source.length) {
+        semantic_error("String slice is out of bounds", ast->slice.token);
+    }
+
+    bool valid_start = is_utf8_boundary(source.chars, (size_t)start, source.length);
+    bool valid_end = is_utf8_boundary(source.chars, (size_t)end, source.length);
+
+    if (!valid_start || !valid_end) {
+        semantic_error("String slice bound splits a UTF-8 character", ast->slice.token);
+    }
+
+    return true;
 }

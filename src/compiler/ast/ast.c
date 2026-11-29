@@ -23,23 +23,6 @@ static void free_tuple_move_effects(Vector* effects)
     free_vector(effects);
 }
 
-void clear_function_array_effects(ASTNode* function)
-{
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    if (!effects) {
-        return;
-    }
-
-    free_vector(&effects->moves);
-    free_tuple_move_effects(&effects->tuple_moves);
-    free_vector(&effects->initializations);
-    free_vector(&effects->possible_initializations);
-    free_vector(&effects->uninitialized_returns);
-    free_memory(effects);
-
-    function->function_definition.array_effects = NULL;
-}
-
 static void free_ast_node_vector(Vector* nodes)
 {
     size_t count = count_vector(nodes);
@@ -119,20 +102,6 @@ static void free_type_argument(Type* type)
     free_memory(type);
 }
 
-void free_type_argument_vector(Vector* types)
-{
-    for (size_t i = 0; i < types->count; i++) {
-        free_type_argument(types->data[i]);
-    }
-
-    free_vector(types);
-}
-
-void free_named_type(const NamedType* named)
-{
-    free_memory((void*)named);
-}
-
 static void free_function_generics(GenericFunction* generics)
 {
     if (!generics) {
@@ -145,46 +114,28 @@ static void free_function_generics(GenericFunction* generics)
     free_memory(generics);
 }
 
-void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source)
+static void wrap_destructured_constant(ASTNode* binding, Token token)
 {
-    GenericFunction* generics = allocate_zeroed_memory(1, sizeof(GenericFunction));
-    generics->bindings.parent = parent;
-    generics->source = source;
-    function->function_definition.generics = generics;
-
-    init_vector(&generics->bindings.names);
-    init_vector(&generics->bindings.arguments);
-
-    if (types) {
-        generics->bindings.arguments = *types;
-    }
-}
-
-void finish_function_generics(ASTNode* function)
-{
-    GenericFunction* generics = function->function_definition.generics;
-
-    if (generics->bindings.names.count || generics->bindings.arguments.count) {
+    if (binding->variable_definition.binding_type != BindingConstant) {
         return;
     }
 
-    free_function_generics(generics);
-
-    function->function_definition.generics = NULL;
+    token.type = TokenKeywordConst;
+    ASTNode* expression = binding->variable_definition.expr;
+    binding->variable_definition.expr = create_prefix_node(token, expression);
 }
 
-FunctionArrayEffects* create_function_array_effects(ASTNode* function)
+static bool parameter_signatures_equal(ASTNode* left, ASTNode* right)
 {
-    FunctionArrayEffects* effects = allocate_zeroed_memory(1, sizeof(FunctionArrayEffects));
-    function->function_definition.array_effects = effects;
+    if (left->parameter.variadic != right->parameter.variadic) {
+        return false;
+    }
 
-    init_vector(&effects->moves);
-    init_vector(&effects->tuple_moves);
-    init_vector(&effects->initializations);
-    init_vector(&effects->possible_initializations);
-    init_vector(&effects->uninitialized_returns);
+    if (left->parameter.reference_type != right->parameter.reference_type) {
+        return false;
+    }
 
-    return effects;
+    return types_equal(left->parameter.type_id, right->parameter.type_id);
 }
 
 void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores)
@@ -198,24 +149,17 @@ void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, 
     push_vector_item(&effects->tuple_moves, move);
 }
 
-ASTNode* create_array_node(Token token, Type type, bool flat)
+Type add_implicit_generic_parameter(ASTNode* function, Token token)
 {
-    ASTNode* ast = create_ast_node(ASTArray);
-    ast->array.token = token;
-    ast->array.type_id = type;
-    ast->array.flat = flat;
+    GenericBindings* bindings = &function->function_definition.generics->bindings;
+    size_t index = bindings->names.count;
+    Token* name = allocate_memory(sizeof(Token));
+    *name = token;
+    name->length = 0;
 
-    return ast;
-}
+    push_vector_item(&bindings->names, name);
 
-ASTNode* create_tuple_node(Token token, bool initializer)
-{
-    ASTNode* ast = create_ast_node(ASTTuple);
-    ast->tuple.token = token;
-    ast->tuple.type_id = (Type){.kind = TypeUnknown};
-    ast->tuple.initializer = initializer;
-
-    return ast;
+    return get_generic_argument_type(bindings, index);
 }
 
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
@@ -231,13 +175,21 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
     push_vector_item(&ast->tuple.elements, element);
 }
 
-StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
+void clear_function_array_effects(ASTNode* function)
 {
-    if (index >= ast->tuple.field_names.count || !ast->tuple.field_names.data[index]) {
-        return (StringView){0};
+    FunctionArrayEffects* effects = function->function_definition.array_effects;
+    if (!effects) {
+        return;
     }
 
-    return *(StringView*)ast->tuple.field_names.data[index];
+    free_vector(&effects->moves);
+    free_tuple_move_effects(&effects->tuple_moves);
+    free_vector(&effects->initializations);
+    free_vector(&effects->possible_initializations);
+    free_vector(&effects->uninitialized_returns);
+    free_memory(effects);
+
+    function->function_definition.array_effects = NULL;
 }
 
 void convert_tuple_initializer(ASTNode* ast, Type type)
@@ -258,43 +210,14 @@ void convert_tuple_initializer(ASTNode* ast, Type type)
     init_vector(&ast->tuple.field_names);
 }
 
-static void wrap_destructured_constant(ASTNode* binding, Token token)
+ASTNode* create_array_node(Token token, Type type, bool flat)
 {
-    if (binding->variable_definition.binding_type != BindingConstant) {
-        return;
-    }
+    ASTNode* ast = create_ast_node(ASTArray);
+    ast->array.token = token;
+    ast->array.type_id = type;
+    ast->array.flat = flat;
 
-    token.type = TokenKeywordConst;
-    ASTNode* expression = binding->variable_definition.expr;
-    binding->variable_definition.expr = create_prefix_node(token, expression);
-}
-
-void initialize_destructuring(ASTNode* group, ASTNode* source)
-{
-    Token token = source->variable_definition.token;
-    Type index_type = {.kind = TypeUsize};
-    
-    source->variable_definition.destructure_count = group->compound.statements.count;
-    group->compound.destructuring = true;
-
-    for (size_t i = 0; i < group->compound.statements.count; i++) {
-        ASTNode* binding = group->compound.statements.data[i];
-        ASTNode* index = create_ast_node(ASTIndex);
-        index->index.token = token;
-        index->index.array = create_variable_node(token);
-        index->index.index = create_integer_node(token, i, index_type);
-        binding->variable_definition.expr = index;
-
-        wrap_destructured_constant(binding, token);
-    }
-
-    push_vector_item(&group->compound.statements, source);
-
-    for (size_t i = group->compound.statements.count - 1; i > 0; i--) {
-        group->compound.statements.data[i] = group->compound.statements.data[i - 1];
-    }
-
-    group->compound.statements.data[0] = source;
+    return ast;
 }
 
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr)
@@ -461,6 +384,20 @@ ASTNode* create_for_node(Token token)
     return ast;
 }
 
+FunctionArrayEffects* create_function_array_effects(ASTNode* function)
+{
+    FunctionArrayEffects* effects = allocate_zeroed_memory(1, sizeof(FunctionArrayEffects));
+    function->function_definition.array_effects = effects;
+
+    init_vector(&effects->moves);
+    init_vector(&effects->tuple_moves);
+    init_vector(&effects->initializations);
+    init_vector(&effects->possible_initializations);
+    init_vector(&effects->uninitialized_returns);
+
+    return effects;
+}
+
 ASTNode* create_function_call_node(Token token)
 {
     ASTNode* ast = create_ast_node(ASTFunctionCall);
@@ -483,32 +420,6 @@ ASTNode* create_function_definition_node(Token token, StringObject* id)
     ast->function_definition.return_reference_origin = NULL;
     ast->function_definition.has_explicit_return_type = false;
     ast->function_definition.body = NULL;
-
-    return ast;
-}
-
-ASTNode* create_type_alias_node(Token token, StringObject* id)
-{
-    ASTNode* ast = create_ast_node(ASTTypeAlias);
-    ast->type_alias.token = token;
-    ast->type_alias.id = id;
-    ast->type_alias.reference_type = RefNone;
-
-    init_vector(&ast->type_alias.bindings.names);
-    init_vector(&ast->type_alias.bindings.arguments);
-
-    return ast;
-}
-
-ASTNode* create_test_block_node(Token token, StringObject* id)
-{
-    ASTNode* function = create_function_definition_node(token, id);
-    function->function_definition.has_explicit_return_type = true;
-    function->function_definition.return_type_id = (Type){.kind = TypeVoid};
-
-    ASTNode* ast = create_ast_node(ASTTestBlock);
-    ast->test_block.token = token;
-    ast->test_block.function = function;
 
     return ast;
 }
@@ -598,6 +509,42 @@ ASTNode* create_string_node(Token token, StringObject* value)
     return ast;
 }
 
+ASTNode* create_test_block_node(Token token, StringObject* id)
+{
+    ASTNode* function = create_function_definition_node(token, id);
+    function->function_definition.has_explicit_return_type = true;
+    function->function_definition.return_type_id = (Type){.kind = TypeVoid};
+
+    ASTNode* ast = create_ast_node(ASTTestBlock);
+    ast->test_block.token = token;
+    ast->test_block.function = function;
+
+    return ast;
+}
+
+ASTNode* create_tuple_node(Token token, bool initializer)
+{
+    ASTNode* ast = create_ast_node(ASTTuple);
+    ast->tuple.token = token;
+    ast->tuple.type_id = (Type){.kind = TypeUnknown};
+    ast->tuple.initializer = initializer;
+
+    return ast;
+}
+
+ASTNode* create_type_alias_node(Token token, StringObject* id)
+{
+    ASTNode* ast = create_ast_node(ASTTypeAlias);
+    ast->type_alias.token = token;
+    ast->type_alias.id = id;
+    ast->type_alias.reference_type = RefNone;
+
+    init_vector(&ast->type_alias.bindings.names);
+    init_vector(&ast->type_alias.bindings.arguments);
+
+    return ast;
+}
+
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type)
 {
     ASTNode* ast = create_binary_node(left, right, token);
@@ -643,121 +590,17 @@ ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body)
     return ast;
 }
 
-bool is_generic_function(const ASTNode* function)
+void finish_function_generics(ASTNode* function)
 {
-    const GenericFunction* generics = function->function_definition.generics;
+    GenericFunction* generics = function->function_definition.generics;
 
-    return generics && generics->bindings.names.count && !generics->template;
-}
-
-bool is_function_specialization(const ASTNode* function)
-{
-    const GenericFunction* generics = function->function_definition.generics;
-
-    return generics && generics->template;
-}
-
-ASTNode* get_function_analysis_body(const ASTNode* function)
-{
-    if (is_generic_function(function)) {
-        return function->function_definition.generics->specializations;
+    if (generics->bindings.names.count || generics->bindings.arguments.count) {
+        return;
     }
 
-    return function->function_definition.body;
-}
+    free_function_generics(generics);
 
-Type add_implicit_generic_parameter(ASTNode* function, Token token)
-{
-    GenericBindings* bindings = &function->function_definition.generics->bindings;
-    size_t index = bindings->names.count;
-    Token* name = allocate_memory(sizeof(Token));
-    *name = token;
-    name->length = 0;
-
-    push_vector_item(&bindings->names, name);
-
-    return get_generic_argument_type(bindings, index);
-}
-
-Type get_parameter_argument_type(ASTNode* parameter)
-{
-    if (parameter->parameter.variadic) {
-        return parameter->parameter.type_id.array->element_type;
-    }
-
-    return parameter->parameter.type_id;
-}
-
-bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
-{
-    ReferenceType source = get_reference_type(argument);
-    ReferenceType destination = get_parameter_argument_reference(parameter);
-
-    if (source == RefNone || destination == RefNone || source == destination) {
-        return true;
-    }
-
-    return source == RefExclusive && destination == RefShared;
-}
-
-bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument)
-{
-    Type source = get_node_data_type(argument);
-    Type destination = get_parameter_argument_type(parameter);
-    ReferenceType source_reference = get_reference_type(argument);
-    ReferenceType destination_reference = get_parameter_argument_reference(parameter);
-
-    return can_assign_type(source, destination, source_reference, destination_reference);
-}
-
-bool function_accepts_argument_count(const ASTNode* function, size_t count)
-{
-    const Vector* params = &function->function_definition.params;
-
-    if (count > params->count) {
-        ASTNode* last = get_vector_at(params, params->count - 1);
-
-        return last && last->parameter.variadic;
-    }
-
-    if (count == params->count) {
-        return true;
-    }
-
-    ASTNode* first_omitted = params->data[count];
-
-    return first_omitted->parameter.default_value || first_omitted->parameter.variadic;
-}
-
-static bool parameter_signatures_equal(ASTNode* left, ASTNode* right)
-{
-    if (left->parameter.variadic != right->parameter.variadic) {
-        return false;
-    }
-
-    if (left->parameter.reference_type != right->parameter.reference_type) {
-        return false;
-    }
-
-    return types_equal(left->parameter.type_id, right->parameter.type_id);
-}
-
-bool function_signatures_equal(ASTNode* left, ASTNode* right)
-{
-    Vector* left_params = &left->function_definition.params;
-    Vector* right_params = &right->function_definition.params;
-
-    if (left_params->count != right_params->count) {
-        return false;
-    }
-
-    bool equal = true;
-
-    for (size_t i = 0; i < left_params->count && equal; i++) {
-        equal = parameter_signatures_equal(left_params->data[i], right_params->data[i]);
-    }
-
-    return equal;
+    function->function_definition.generics = NULL;
 }
 
 void free_ast_node(ASTNode* ast)
@@ -883,6 +726,163 @@ void free_ast_node(ASTNode* ast)
     }
 
     free_memory(ast);
+}
+
+void free_named_type(const NamedType* named)
+{
+    free_memory((void*)named);
+}
+
+void free_type_argument_vector(Vector* types)
+{
+    for (size_t i = 0; i < types->count; i++) {
+        free_type_argument(types->data[i]);
+    }
+
+    free_vector(types);
+}
+
+bool function_accepts_argument_count(const ASTNode* function, size_t count)
+{
+    const Vector* params = &function->function_definition.params;
+
+    if (count > params->count) {
+        ASTNode* last = get_vector_at(params, params->count - 1);
+
+        return last && last->parameter.variadic;
+    }
+
+    if (count == params->count) {
+        return true;
+    }
+
+    ASTNode* first_omitted = params->data[count];
+
+    return first_omitted->parameter.default_value || first_omitted->parameter.variadic;
+}
+
+bool function_signatures_equal(ASTNode* left, ASTNode* right)
+{
+    Vector* left_params = &left->function_definition.params;
+    Vector* right_params = &right->function_definition.params;
+
+    if (left_params->count != right_params->count) {
+        return false;
+    }
+
+    bool equal = true;
+
+    for (size_t i = 0; i < left_params->count && equal; i++) {
+        equal = parameter_signatures_equal(left_params->data[i], right_params->data[i]);
+    }
+
+    return equal;
+}
+
+ASTNode* get_function_analysis_body(const ASTNode* function)
+{
+    if (is_generic_function(function)) {
+        return function->function_definition.generics->specializations;
+    }
+
+    return function->function_definition.body;
+}
+
+Type get_parameter_argument_type(ASTNode* parameter)
+{
+    if (parameter->parameter.variadic) {
+        return parameter->parameter.type_id.array->element_type;
+    }
+
+    return parameter->parameter.type_id;
+}
+
+StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
+{
+    if (index >= ast->tuple.field_names.count || !ast->tuple.field_names.data[index]) {
+        return (StringView){0};
+    }
+
+    return *(StringView*)ast->tuple.field_names.data[index];
+}
+
+void initialize_destructuring(ASTNode* group, ASTNode* source)
+{
+    Token token = source->variable_definition.token;
+    Type index_type = {.kind = TypeUsize};
+    
+    source->variable_definition.destructure_count = group->compound.statements.count;
+    group->compound.destructuring = true;
+
+    for (size_t i = 0; i < group->compound.statements.count; i++) {
+        ASTNode* binding = group->compound.statements.data[i];
+        ASTNode* index = create_ast_node(ASTIndex);
+        index->index.token = token;
+        index->index.array = create_variable_node(token);
+        index->index.index = create_integer_node(token, i, index_type);
+        binding->variable_definition.expr = index;
+
+        wrap_destructured_constant(binding, token);
+    }
+
+    push_vector_item(&group->compound.statements, source);
+
+    for (size_t i = group->compound.statements.count - 1; i > 0; i--) {
+        group->compound.statements.data[i] = group->compound.statements.data[i - 1];
+    }
+
+    group->compound.statements.data[0] = source;
+}
+
+void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source)
+{
+    GenericFunction* generics = allocate_zeroed_memory(1, sizeof(GenericFunction));
+    generics->bindings.parent = parent;
+    generics->source = source;
+    function->function_definition.generics = generics;
+
+    init_vector(&generics->bindings.names);
+    init_vector(&generics->bindings.arguments);
+
+    if (types) {
+        generics->bindings.arguments = *types;
+    }
+}
+
+bool is_function_specialization(const ASTNode* function)
+{
+    const GenericFunction* generics = function->function_definition.generics;
+
+    return generics && generics->template;
+}
+
+bool is_generic_function(const ASTNode* function)
+{
+    const GenericFunction* generics = function->function_definition.generics;
+
+    return generics && generics->bindings.names.count && !generics->template;
+}
+
+bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
+{
+    ReferenceType source = get_reference_type(argument);
+    ReferenceType destination = get_parameter_argument_reference(parameter);
+
+    if (source == RefNone || destination == RefNone || source == destination) {
+        return true;
+    }
+
+    return source == RefExclusive && destination == RefShared;
+}
+
+bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument)
+{
+    Type source = get_node_data_type(argument);
+    Type destination = get_parameter_argument_type(parameter);
+    ReferenceType source_reference = get_reference_type(argument);
+    ReferenceType destination_reference = get_parameter_argument_reference(parameter);
+
+    return can_assign_type(source, destination, source_reference, destination_reference);
 }
 
 void replace_ast_node(ASTNode* ast, ASTNode* replacement)

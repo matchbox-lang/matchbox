@@ -251,34 +251,6 @@ static void validate_builtin_resolution(ASTNode* ast, const Builtin* builtin)
     symbol_error(" is undefined", ast->function_call.token);
 }
 
-void validate_constant_builtin(Analyzer* analyzer, const Builtin* builtin, Token token)
-{
-    if (!analyzer->constant_scope || builtin->constant_evaluable) {
-        return;
-    }
-
-    fatal_token_error(token, " during constant evaluation", "Cannot call builtin ");
-}
-
-void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
-{
-    const Builtin* builtin = find_builtin_overload(ast);
-
-    validate_builtin_resolution(ast, builtin);
-    validate_constant_builtin(analyzer, builtin, ast->function_call.token);
-    validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_builtin_call(ast, builtin);
-}
-
-void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)
-{
-    const Builtin* builtin = resolve_builtin("string", NULL, 0);
-
-    validate_constant_builtin(analyzer, builtin, ast->function_call.token);
-    validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_builtin_call(ast, builtin);
-}
-
 void analyze_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_expression_nodes(analyzer, &ast->builtin_call.args);
@@ -294,4 +266,32 @@ void analyze_builtin_call(Analyzer* analyzer, ASTNode* ast)
     Token token = ast->builtin_call.token;
 
     validate_variadic_arguments(&ast->builtin_call.args, ast->builtin_call.builtin, token);
+}
+
+void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)
+{
+    const Builtin* builtin = resolve_builtin("string", NULL, 0);
+
+    validate_constant_builtin(analyzer, builtin, ast->function_call.token);
+    validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
+    convert_builtin_call(ast, builtin);
+}
+
+void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
+{
+    const Builtin* builtin = find_builtin_overload(ast);
+
+    validate_builtin_resolution(ast, builtin);
+    validate_constant_builtin(analyzer, builtin, ast->function_call.token);
+    validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
+    convert_builtin_call(ast, builtin);
+}
+
+void validate_constant_builtin(Analyzer* analyzer, const Builtin* builtin, Token token)
+{
+    if (!analyzer->constant_scope || builtin->constant_evaluable) {
+        return;
+    }
+
+    fatal_token_error(token, " during constant evaluation", "Cannot call builtin ");
 }

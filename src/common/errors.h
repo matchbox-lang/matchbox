@@ -14,11 +14,10 @@ typedef struct ErrorContext
 
 void begin_error_context(ErrorContext* context, MemoryGroup* memory);
 void end_error_context(ErrorContext* context);
-_Noreturn void raise_error(void);
-
-void write_error_message(const char* format, va_list arguments);
-void report_error(const char* format, ...);
 _Noreturn void fatal_error(const char* format, ...);
 _Noreturn void out_of_memory_error(void);
+_Noreturn void raise_error(void);
+void report_error(const char* format, ...);
+void write_error_message(const char* format, va_list arguments);
 
 #endif

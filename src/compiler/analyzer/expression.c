@@ -157,30 +157,43 @@ static Type resolve_binary_result_type(TokenType operator_type, Type operand_typ
     return operand_type;
 }
 
-Type analyze_binary_operand_types(Token operator, Type left_type, Type right_type, Type* operand_type)
-{
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        semantic_error("Invalid operator for tuple operands", operator);
-    }
-
-    Type text_type = analyze_text_binary_types(operator.type, left_type, right_type, operand_type);
-
-    if (text_type.kind != TypeUnknown) {
-        return text_type;
-    }
-
-    *operand_type = resolve_binary_operand_type(operator, left_type, right_type);
-    bool float_operands = is_float_type(operand_type->kind);
-
-    validate_binary_operator(operator, left_type, right_type, float_operands);
-
-    return resolve_binary_result_type(operator.type, *operand_type);
-}
-
 static void analyze_binary_types(ASTNode* ast, Type left_type, Type right_type)
 {
     ast->binary.type_id = analyze_binary_operand_types(
         ast->binary.operator, left_type, right_type, &ast->binary.operand_type);
+}
+
+static void infer_negated_integer_literal_type(ASTNode* ast)
+{
+    bool negative;
+    ASTNode* literal = get_integer_literal(ast, &negative);
+
+    if (!literal || !negative) {
+        return;
+    }
+
+    if (literal->integer_literal.type_id.kind != TypeUnknown) {
+        return;
+    }
+
+    apply_integer_literal_type(ast, (Type){.kind = TypeI64});
+}
+
+static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast)
+{
+    Scope* previous = analyzer->constant_scope;
+    FunctionPath* previous_functions = analyzer->constant_functions;
+    analyzer->constant_scope = analyzer->current_scope;
+    analyzer->constant_functions = analyzer->function_path;
+
+    analyze_node(analyzer, ast->prefix.expr);
+
+    analyzer->constant_scope = previous;
+    analyzer->constant_functions = previous_functions;
+
+    if (get_reference_type(ast->prefix.expr) != RefNone || get_node_data_type(ast).kind == TypeVoid) {
+        semantic_error("Constant expression must produce a value", ast->prefix.operator);
+    }
 }
 
 void analyze_binary(Analyzer* analyzer, ASTNode* ast)
@@ -215,37 +228,24 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
     analyze_binary_types(ast, left_type, right_type);
 }
 
-static void infer_negated_integer_literal_type(ASTNode* ast)
+Type analyze_binary_operand_types(Token operator, Type left_type, Type right_type, Type* operand_type)
 {
-    bool negative;
-    ASTNode* literal = get_integer_literal(ast, &negative);
-
-    if (!literal || !negative) {
-        return;
+    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
+        semantic_error("Invalid operator for tuple operands", operator);
     }
 
-    if (literal->integer_literal.type_id.kind != TypeUnknown) {
-        return;
+    Type text_type = analyze_text_binary_types(operator.type, left_type, right_type, operand_type);
+
+    if (text_type.kind != TypeUnknown) {
+        return text_type;
     }
 
-    apply_integer_literal_type(ast, (Type){.kind = TypeI64});
-}
+    *operand_type = resolve_binary_operand_type(operator, left_type, right_type);
+    bool float_operands = is_float_type(operand_type->kind);
 
-static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast)
-{
-    Scope* previous = analyzer->constant_scope;
-    FunctionPath* previous_functions = analyzer->constant_functions;
-    analyzer->constant_scope = analyzer->current_scope;
-    analyzer->constant_functions = analyzer->function_path;
+    validate_binary_operator(operator, left_type, right_type, float_operands);
 
-    analyze_node(analyzer, ast->prefix.expr);
-
-    analyzer->constant_scope = previous;
-    analyzer->constant_functions = previous_functions;
-
-    if (get_reference_type(ast->prefix.expr) != RefNone || get_node_data_type(ast).kind == TypeVoid) {
-        semantic_error("Constant expression must produce a value", ast->prefix.operator);
-    }
+    return resolve_binary_result_type(operator.type, *operand_type);
 }
 
 void analyze_prefix(Analyzer* analyzer, ASTNode* ast)

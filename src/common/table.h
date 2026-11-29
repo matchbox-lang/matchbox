@@ -22,13 +22,13 @@ typedef struct Table
     size_t count;
 } Table;
 
-TableItem* create_table_item(StringView key, void* value, TableItem* next);
-void free_table_item(TableItem* item);
-void init_table(Table* table, size_t capacity);
-void free_table(Table* table);
 size_t count_table(const Table* table);
-void* get_table_at(const Table* table, StringView key);
-bool set_table_at(Table* table, StringView key, void* value);
+TableItem* create_table_item(StringView key, void* value, TableItem* next);
 bool delete_table_at(Table* table, StringView key);
+void free_table(Table* table);
+void free_table_item(TableItem* item);
+void* get_table_at(const Table* table, StringView key);
+void init_table(Table* table, size_t capacity);
+bool set_table_at(Table* table, StringView key, void* value);
 
 #endif

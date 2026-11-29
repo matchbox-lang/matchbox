@@ -12,8 +12,8 @@ typedef enum FunctionType
 } FunctionType;
 
 typedef struct ArgumentFormat ArgumentFormat;
-typedef struct VM VM;
 typedef struct FunctionObject FunctionObject;
+typedef struct VM VM;
 
 typedef void (*FunctionEntry)(VM* vm, const FunctionObject* function, Value* frame);
 
@@ -32,7 +32,7 @@ typedef struct FunctionObject
 } FunctionObject;
 
 FunctionObject* create_function_object();
-void free_function_object(FunctionObject* function);
 void enter_bytecode_function(VM* vm, const FunctionObject* function, Value* frame);
+void free_function_object(FunctionObject* function);
 
 #endif

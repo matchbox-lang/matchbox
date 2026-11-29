@@ -61,6 +61,24 @@ static const char* get_type_kind_name(TypeKind kind)
     }
 }
 
+static size_t get_element_ownership_slot_count(TupleElement element)
+{
+    if (element.reference != RefNone) {
+        return get_tuple_element_slot_count(element);
+    }
+
+    return get_ownership_slot_count(element.type);
+}
+
+static bool is_owned_tuple_element(TupleElement element)
+{
+    if (element.reference == RefExclusive) {
+        return true;
+    }
+
+    return element.reference == RefNone && is_owned_type(element.type);
+}
+
 bool can_assign_type(Type source, Type destination, ReferenceType source_ref, ReferenceType dest_ref)
 {
     if (types_equal(source, destination)) {
@@ -150,27 +168,6 @@ bool can_implicitly_widen_type(TypeKind source, TypeKind destination)
     return can_implicitly_widen_float(source, destination);
 }
 
-size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination)
-{
-    if (source == destination) {
-        return 0;
-    }
-
-    if (!can_implicitly_widen_type(source, destination)) {
-        return SIZE_MAX;
-    }
-
-    if (is_integer_type(source) && is_integer_type(destination)) {
-        return get_integer_type_size(destination);
-    }
-
-    if (is_float_type(source)) {
-        return 1;
-    }
-
-    return MAX_IMPLICIT_CONVERSION_COST;
-}
-
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
 {
     bool left_numeric = is_integer_type(left) || is_float_type(left);
@@ -217,6 +214,27 @@ const char* get_data_type_name(Type type)
     return get_type_kind_name(type.kind);
 }
 
+size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination)
+{
+    if (source == destination) {
+        return 0;
+    }
+
+    if (!can_implicitly_widen_type(source, destination)) {
+        return SIZE_MAX;
+    }
+
+    if (is_integer_type(source) && is_integer_type(destination)) {
+        return get_integer_type_size(destination);
+    }
+
+    if (is_float_type(source)) {
+        return 1;
+    }
+
+    return MAX_IMPLICIT_CONVERSION_COST;
+}
+
 size_t get_integer_type_size(TypeKind kind)
 {
     switch (kind) {
@@ -238,42 +256,6 @@ size_t get_integer_type_size(TypeKind kind)
         default:
             return 0;
     }
-}
-
-size_t get_type_slot_count(TypeKind kind)
-{
-    return kind == TypeI64 || kind == TypeU64 || kind == TypeF64 || is_slice_type(kind) ? 2 : 1;
-}
-
-size_t get_value_slot_count(Type type)
-{
-    if (type.kind == TypeTuple) {
-        return type.tuple->slots;
-    }
-
-    return get_type_slot_count(type.kind);
-}
-
-static size_t get_element_ownership_slot_count(TupleElement element)
-{
-    if (element.reference != RefNone) {
-        return get_tuple_element_slot_count(element);
-    }
-
-    return get_ownership_slot_count(element.type);
-}
-
-size_t get_ownership_slot_count(Type type)
-{
-    if (is_array_type(type.kind)) {
-        return get_ownership_element_offset(type, type.array->count);
-    }
-
-    if (type.kind == TypeTuple) {
-        return get_ownership_element_offset(type, type.tuple->count);
-    }
-
-    return get_value_slot_count(type);
 }
 
 size_t get_ownership_element_offset(Type type, size_t index)
@@ -322,6 +304,24 @@ size_t get_ownership_reference_offset(Type type, size_t offset)
     return element.offset + inner;
 }
 
+size_t get_ownership_slot_count(Type type)
+{
+    if (is_array_type(type.kind)) {
+        return get_ownership_element_offset(type, type.array->count);
+    }
+
+    if (type.kind == TypeTuple) {
+        return get_ownership_element_offset(type, type.tuple->count);
+    }
+
+    return get_value_slot_count(type);
+}
+
+size_t get_type_slot_count(TypeKind kind)
+{
+    return kind == TypeI64 || kind == TypeU64 || kind == TypeF64 || is_slice_type(kind) ? 2 : 1;
+}
+
 size_t get_type_storage_size(Type type)
 {
     if (type.kind == TypeTuple) {
@@ -335,6 +335,15 @@ size_t get_type_storage_size(Type type)
     const ArrayType* info = type.array;
 
     return info->size;
+}
+
+size_t get_value_slot_count(Type type)
+{
+    if (type.kind == TypeTuple) {
+        return type.tuple->slots;
+    }
+
+    return get_type_slot_count(type.kind);
 }
 
 bool integer_literal_fits_float(uint64_t value, Type type)
@@ -394,13 +403,19 @@ bool is_array_type(TypeKind kind)
     return kind == TypeArray;
 }
 
-static bool is_owned_tuple_element(TupleElement element)
+bool is_contiguous_type(TypeKind kind)
 {
-    if (element.reference == RefExclusive) {
-        return true;
-    }
+    return is_array_type(kind) || is_slice_type(kind);
+}
 
-    return element.reference == RefNone && is_owned_type(element.type);
+bool is_float_type(TypeKind kind)
+{
+    return kind == TypeF32 || kind == TypeF64;
+}
+
+bool is_integer_type(TypeKind kind)
+{
+    return get_integer_type_size(kind) != 0;
 }
 
 bool is_owned_type(Type type)
@@ -416,21 +431,6 @@ bool is_owned_type(Type type)
     }
 
     return index < type.tuple->count;
-}
-
-bool is_contiguous_type(TypeKind kind)
-{
-    return is_array_type(kind) || is_slice_type(kind);
-}
-
-bool is_float_type(TypeKind kind)
-{
-    return kind == TypeF32 || kind == TypeF64;
-}
-
-bool is_integer_type(TypeKind kind)
-{
-    return get_integer_type_size(kind) != 0;
 }
 
 bool is_printable_type(TypeKind kind)

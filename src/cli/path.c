@@ -59,6 +59,11 @@ static bool get_path_info(const char* path, struct stat* info)
     return status == 0;
 }
 
+void free_path(char* path)
+{
+    free_memory(path);
+}
+
 char* join_path(const char* directory, const char* name)
 {
     const char* separator = path_needs_separator(directory) ? "\\" : "";
@@ -66,20 +71,6 @@ char* join_path(const char* directory, const char* name)
     char* path = create_path(length);
 
     snprintf(path, length + 1, "%s%s%s", directory, separator, name);
-
-    return path;
-}
-
-void free_path(char* path)
-{
-    free_memory(path);
-}
-
-const char* strip_relative_path_prefix(const char* path)
-{
-    while (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) {
-        path += 2;
-    }
 
     return path;
 }
@@ -115,4 +106,13 @@ bool path_is_directory(const char* path)
     struct stat info;
 
     return get_path_info(path, &info) && (info.st_mode & S_IFDIR);
+}
+
+const char* strip_relative_path_prefix(const char* path)
+{
+    while (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) {
+        path += 2;
+    }
+
+    return path;
 }

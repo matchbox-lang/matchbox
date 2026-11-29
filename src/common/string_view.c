@@ -11,6 +11,17 @@ StringView create_string_view(const char* chars, size_t length)
     return view;
 }
 
+size_t hash_string_view(const char* chars, size_t length)
+{
+    size_t hash = 0;
+
+    for (size_t i = 0; i < length; i++) {
+        hash = (unsigned char)chars[i] + 31 * hash;
+    }
+
+    return hash;
+}
+
 bool string_views_equal(StringView a, StringView b)
 {
     if (a.length != b.length) {
@@ -22,15 +33,4 @@ bool string_views_equal(StringView a, StringView b)
     }
 
     return memcmp(a.chars, b.chars, a.length) == 0;
-}
-
-size_t hash_string_view(const char* chars, size_t length)
-{
-    size_t hash = 0;
-
-    for (size_t i = 0; i < length; i++) {
-        hash = (unsigned char)chars[i] + 31 * hash;
-    }
-
-    return hash;
 }

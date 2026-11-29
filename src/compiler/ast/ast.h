@@ -11,8 +11,8 @@
 #include <stdint.h>
 
 typedef struct Builtin Builtin;
-typedef struct FunctionArrayEffects FunctionArrayEffects;
 typedef struct GenericFunction GenericFunction;
+typedef struct FunctionArrayEffects FunctionArrayEffects;
 typedef struct Scope Scope;
 typedef struct StringObject StringObject;
 
@@ -314,16 +314,12 @@ typedef struct ASTNode
     };
 } ASTNode;
 
-// Construction
-void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source);
-void finish_function_generics(ASTNode* function);
-FunctionArrayEffects* create_function_array_effects(ASTNode* function);
 void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores);
-ASTNode* create_array_node(Token token, Type type, bool flat);
-ASTNode* create_tuple_node(Token token, bool initializer);
-void convert_tuple_initializer(ASTNode* ast, Type type);
+Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
-void initialize_destructuring(ASTNode* group, ASTNode* source);
+void clear_function_array_effects(ASTNode* function);
+void convert_tuple_initializer(ASTNode* ast, Type type);
+ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
 ASTNode* create_binary_node(ASTNode* left_expr, ASTNode* right_expr, Token token);
@@ -335,10 +331,9 @@ ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_
 ASTNode* create_conversion_node(Token token, ASTNode* expr, Type type_id);
 ASTNode* create_float_node(Token token, double value, Type type_id);
 ASTNode* create_for_node(Token token);
+FunctionArrayEffects* create_function_array_effects(ASTNode* function);
 ASTNode* create_function_call_node(Token token);
 ASTNode* create_function_definition_node(Token token, StringObject* id);
-ASTNode* create_type_alias_node(Token token, StringObject* id);
-ASTNode* create_test_block_node(Token token, StringObject* id);
 ASTNode* create_integer_node(Token token, uint64_t value, Type type_id);
 ASTNode* create_loop_control_node(Token token);
 ASTNode* create_match_node(Token token);
@@ -347,27 +342,27 @@ ASTNode* create_prefix_node(Token token, ASTNode* expr);
 ASTNode* create_return_node(Token token, ASTNode* expr);
 ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start);
 ASTNode* create_string_node(Token token, StringObject* value);
+ASTNode* create_test_block_node(Token token, StringObject* id);
+ASTNode* create_tuple_node(Token token, bool initializer);
+ASTNode* create_type_alias_node(Token token, StringObject* id);
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type);
 ASTNode* create_variable_definition_node(Token token, StringObject* id, BindingType binding_type);
 ASTNode* create_variable_node(Token token);
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body);
-
-// Queries
-StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
-bool is_generic_function(const ASTNode* function);
-bool is_function_specialization(const ASTNode* function);
+void finish_function_generics(ASTNode* function);
+void free_ast_node(ASTNode* ast);
+void free_type_argument_vector(Vector* types);
 bool function_accepts_argument_count(const ASTNode* function, size_t count);
 bool function_signatures_equal(ASTNode* left, ASTNode* right);
 ASTNode* get_function_analysis_body(const ASTNode* function);
-Type add_implicit_generic_parameter(ASTNode* function, Token token);
 Type get_parameter_argument_type(ASTNode* parameter);
+StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
+void initialize_destructuring(ASTNode* group, ASTNode* source);
+void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source);
+bool is_function_specialization(const ASTNode* function);
+bool is_generic_function(const ASTNode* function);
 bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument);
 bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument);
-
-// Lifetime
-void clear_function_array_effects(ASTNode* function);
-void free_type_argument_vector(Vector* types);
-void free_ast_node(ASTNode* ast);
 void replace_ast_node(ASTNode* ast, ASTNode* replacement);
 
 #endif

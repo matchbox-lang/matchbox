@@ -16,14 +16,6 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-bool has_value_references(Analyzer* analyzer, ASTNode* ast)
-{
-    ReferenceType reference = get_reference_type(ast);
-    const Vector* references = get_tuple_references(analyzer, ast);
-
-    return reference != RefNone || references->count;
-}
-
 static void validate_slice_lifetime(ASTNode* destination, ASTNode* origin)
 {
     Type type = get_node_data_type(destination);
@@ -38,58 +30,6 @@ static void validate_slice_lifetime(ASTNode* destination, ASTNode* origin)
 
     if (storage && storage->level > scope->level) {
         semantic_error("Slice cannot outlive its underlying storage", destination->variable_definition.token);
-    }
-}
-
-void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destination, ASTNode* expression)
-{
-    Vector* destination_origins = get_reference_origins(destination);
-    Vector* origins = get_reference_origins_from_expression(expression);
-
-    copy_reference_origins(destination_origins, origins);
-    set_tuple_binding_references(analyzer, destination, expression);
-
-    for (size_t i = 0; i < origins->count; i++) {
-        validate_slice_lifetime(destination, origins->data[i]);
-    }
-}
-
-void release_reference_access(Analyzer* analyzer, ASTNode* reference)
-{
-    const Vector* reference_tuple_references = get_tuple_references(analyzer, reference);
-
-    if (reference_tuple_references->count && get_reference_type(reference) == RefNone) {
-        release_tuple_access(analyzer, reference);
-
-        return;
-    }
-
-    Vector* origins = get_reference_origins(reference);
-    size_t count = count_vector(origins);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* origin = get_vector_at(origins, i);
-
-        if (reference->variable_definition.reference_type == RefShared) {
-            (*get_shared_access_count(origin))--;
-        } else {
-            set_exclusive_access(origin, false);
-        }
-    }
-
-    reference->variable_definition.reference_access_active = false;
-}
-
-void release_inactive_reference_access(Analyzer* analyzer, Vector* references)
-{
-    size_t count = count_vector(references);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* ast = get_vector_at(references, i);
-
-        if (ast->variable_definition.reference_access_active) {
-            release_reference_access(analyzer, ast);
-        }
     }
 }
 
@@ -124,28 +64,6 @@ static ASTNode* find_reference_symbol(Analyzer* analyzer, ASTNode* variable)
     return symbol;
 }
 
-void validate_reference_binding_access(ASTNode* symbol, ReferenceType requested, Token token)
-{
-    Token binding;
-
-    if (is_parameter(symbol)) {
-        binding = symbol->parameter.token;
-    } else {
-        binding = symbol->variable_definition.token;
-    }
-
-    binding.line = token.line;
-    binding.column = token.column;
-
-    if (requested == RefShared && has_exclusive_access(symbol)) {
-        binding_access_error("Cannot share binding ", binding, " while exclusive access is active");
-    }
-
-    if (requested == RefExclusive && (has_exclusive_access(symbol) || *get_shared_access_count(symbol))) {
-        binding_access_error("Cannot take exclusive access to binding ", binding, " while another access is active");
-    }
-}
-
 static void validate_reference_access(ASTNode* ast, ASTNode* variable, ASTNode* symbol)
 {
     ReferenceType requested = get_reference_type(ast);
@@ -173,58 +91,9 @@ static void resolve_string_reference_type(Analyzer* analyzer, ASTNode* ast)
     convert_string_reference_to_slice(ast, type);
 }
 
-void analyze_reference(Analyzer* analyzer, ASTNode* ast)
-{
-    ASTNode* variable = get_reference_variable(ast);
-    ASTNode* symbol = find_reference_symbol(analyzer, variable);
-
-    validate_constant_binding(analyzer, symbol, variable->variable.token);
-    validate_constant_reference(analyzer, symbol, variable->variable.token);
-    validate_reference_access(ast, variable, symbol);
-    mark_address_taken(symbol);
-
-    variable->variable.scope = analyzer->current_scope;
-    variable->variable.symbol = symbol;
-    Vector* origins = get_reference_origins(ast);
-    
-    add_reference_origin(origins, symbol);
-    track_variable_read(symbol);
-    resolve_string_reference_type(analyzer, ast);
-}
-
 static bool reference_argument_requires_binding(ReferenceType type)
 {
     return type == RefExclusive;
-}
-
-void validate_call_argument_access(Analyzer* analyzer, ASTNode* caller, ASTNode* callee, Token token)
-{
-    size_t count = count_vector(&caller->function_call.args);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* param = get_call_parameter(&callee->function_definition.params, i);
-        ReferenceType type = get_parameter_argument_reference(param);
-
-        if (type == RefNone) {
-            continue;
-        }
-
-        ASTNode* arg = get_vector_at(&caller->function_call.args, i);
-
-        if (get_reference_type(arg) != RefNone) {
-            continue;
-        }
-
-        ASTNode* origin = get_argument_reference_origin(arg);
-
-        if (!origin && reference_argument_requires_binding(type)) {
-            semantic_token_error("Reference access requires a binding for ", token);
-        }
-
-        validate_global_binding_access(analyzer, origin, type, token);
-        validate_constant_reference(analyzer, origin, token);
-        mark_address_taken(origin);
-    }
 }
 
 static ReferenceType get_argument_reference_type(ASTNode* argument, ASTNode* parameter)
@@ -349,17 +218,6 @@ static void validate_argument_access(Analyzer* analyzer, Vector* arguments, Vect
     }
 }
 
-void validate_argument_accesses(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)
-{
-    Vector* arguments = &caller->function_call.args;
-    Vector* parameters = &callee->function_definition.params;
-    size_t count = count_vector(arguments);
-
-    for (size_t i = 0; i < count; i++) {
-        validate_argument_access(analyzer, arguments, parameters, i, caller->function_call.token);
-    }
-}
-
 static void transfer_returned_slice(ASTNode* caller, ASTNode* argument)
 {
     Type type = get_node_data_type(caller);
@@ -377,44 +235,13 @@ static void transfer_returned_slice(ASTNode* caller, ASTNode* argument)
     }
 }
 
-void set_call_reference_origins(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)
+static bool transfers_exclusive_reference(ASTNode* binding, ASTNode* expression)
 {
-    set_tuple_call_references(analyzer, caller, callee);
-
-    ASTNode* returned = callee->function_definition.return_reference_origin;
-
-    if (!returned || !is_parameter(returned)) {
-        Vector* origins = get_reference_origins(caller);
-        add_reference_origin(origins, returned);
-
-        return;
+    if (get_reference_type(binding) != RefExclusive || !is_variable(expression)) {
+        return false;
     }
 
-    size_t count = count_vector(&callee->function_definition.params);
-
-    for (size_t i = 0; i < count; i++) {
-        if (get_call_parameter(&callee->function_definition.params, i) != returned) {
-            continue;
-        }
-
-        ASTNode* argument = get_vector_at(&caller->function_call.args, i);
-        set_reference_origins_from_expression(analyzer, caller, argument);
-        transfer_returned_slice(caller, argument);
-
-        return;
-    }
-}
-
-void transfer_exclusive_reference(ASTNode* expression)
-{
-    ASTNode* source = expression->variable.symbol;
-    set_moved_state(source, true);
-
-    if (!is_variable_definition(source)) {
-        return;
-    }
-
-    source->variable_definition.reference_access_active = false;
+    return get_reference_type(expression) == RefExclusive;
 }
 
 void activate_reference_access(ASTNode* ast)
@@ -433,13 +260,23 @@ void activate_reference_access(ASTNode* ast)
     }
 }
 
-static bool transfers_exclusive_reference(ASTNode* binding, ASTNode* expression)
+void analyze_reference(Analyzer* analyzer, ASTNode* ast)
 {
-    if (get_reference_type(binding) != RefExclusive || !is_variable(expression)) {
-        return false;
-    }
+    ASTNode* variable = get_reference_variable(ast);
+    ASTNode* symbol = find_reference_symbol(analyzer, variable);
 
-    return get_reference_type(expression) == RefExclusive;
+    validate_constant_binding(analyzer, symbol, variable->variable.token);
+    validate_constant_reference(analyzer, symbol, variable->variable.token);
+    validate_reference_access(ast, variable, symbol);
+    mark_address_taken(symbol);
+
+    variable->variable.scope = analyzer->current_scope;
+    variable->variable.symbol = symbol;
+    Vector* origins = get_reference_origins(ast);
+    
+    add_reference_origin(origins, symbol);
+    track_variable_read(symbol);
+    resolve_string_reference_type(analyzer, ast);
 }
 
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
@@ -473,6 +310,106 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
     binding->variable_definition.reference_access_active = true;
 }
 
+bool has_value_references(Analyzer* analyzer, ASTNode* ast)
+{
+    ReferenceType reference = get_reference_type(ast);
+    const Vector* references = get_tuple_references(analyzer, ast);
+
+    return reference != RefNone || references->count;
+}
+
+void release_inactive_reference_access(Analyzer* analyzer, Vector* references)
+{
+    size_t count = count_vector(references);
+
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* ast = get_vector_at(references, i);
+
+        if (ast->variable_definition.reference_access_active) {
+            release_reference_access(analyzer, ast);
+        }
+    }
+}
+
+void release_reference_access(Analyzer* analyzer, ASTNode* reference)
+{
+    const Vector* reference_tuple_references = get_tuple_references(analyzer, reference);
+
+    if (reference_tuple_references->count && get_reference_type(reference) == RefNone) {
+        release_tuple_access(analyzer, reference);
+
+        return;
+    }
+
+    Vector* origins = get_reference_origins(reference);
+    size_t count = count_vector(origins);
+
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* origin = get_vector_at(origins, i);
+
+        if (reference->variable_definition.reference_type == RefShared) {
+            (*get_shared_access_count(origin))--;
+        } else {
+            set_exclusive_access(origin, false);
+        }
+    }
+
+    reference->variable_definition.reference_access_active = false;
+}
+
+void set_call_reference_origins(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)
+{
+    set_tuple_call_references(analyzer, caller, callee);
+
+    ASTNode* returned = callee->function_definition.return_reference_origin;
+
+    if (!returned || !is_parameter(returned)) {
+        Vector* origins = get_reference_origins(caller);
+        add_reference_origin(origins, returned);
+
+        return;
+    }
+
+    size_t count = count_vector(&callee->function_definition.params);
+
+    for (size_t i = 0; i < count; i++) {
+        if (get_call_parameter(&callee->function_definition.params, i) != returned) {
+            continue;
+        }
+
+        ASTNode* argument = get_vector_at(&caller->function_call.args, i);
+        set_reference_origins_from_expression(analyzer, caller, argument);
+        transfer_returned_slice(caller, argument);
+
+        return;
+    }
+}
+
+void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destination, ASTNode* expression)
+{
+    Vector* destination_origins = get_reference_origins(destination);
+    Vector* origins = get_reference_origins_from_expression(expression);
+
+    copy_reference_origins(destination_origins, origins);
+    set_tuple_binding_references(analyzer, destination, expression);
+
+    for (size_t i = 0; i < origins->count; i++) {
+        validate_slice_lifetime(destination, origins->data[i]);
+    }
+}
+
+void transfer_exclusive_reference(ASTNode* expression)
+{
+    ASTNode* source = expression->variable.symbol;
+    set_moved_state(source, true);
+
+    if (!is_variable_definition(source)) {
+        return;
+    }
+
+    source->variable_definition.reference_access_active = false;
+}
+
 void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol, bool initializes_binding)
 {
     Type type = get_node_data_type(symbol);
@@ -486,4 +423,67 @@ void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol,
     establish_reference_access(analyzer, symbol, ast->assignment.expr);
 
     ast->assignment.initializes_binding = initializes_binding;
+}
+
+void validate_argument_accesses(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)
+{
+    Vector* arguments = &caller->function_call.args;
+    Vector* parameters = &callee->function_definition.params;
+    size_t count = count_vector(arguments);
+
+    for (size_t i = 0; i < count; i++) {
+        validate_argument_access(analyzer, arguments, parameters, i, caller->function_call.token);
+    }
+}
+
+void validate_call_argument_access(Analyzer* analyzer, ASTNode* caller, ASTNode* callee, Token token)
+{
+    size_t count = count_vector(&caller->function_call.args);
+
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* param = get_call_parameter(&callee->function_definition.params, i);
+        ReferenceType type = get_parameter_argument_reference(param);
+
+        if (type == RefNone) {
+            continue;
+        }
+
+        ASTNode* arg = get_vector_at(&caller->function_call.args, i);
+
+        if (get_reference_type(arg) != RefNone) {
+            continue;
+        }
+
+        ASTNode* origin = get_argument_reference_origin(arg);
+
+        if (!origin && reference_argument_requires_binding(type)) {
+            semantic_token_error("Reference access requires a binding for ", token);
+        }
+
+        validate_global_binding_access(analyzer, origin, type, token);
+        validate_constant_reference(analyzer, origin, token);
+        mark_address_taken(origin);
+    }
+}
+
+void validate_reference_binding_access(ASTNode* symbol, ReferenceType requested, Token token)
+{
+    Token binding;
+
+    if (is_parameter(symbol)) {
+        binding = symbol->parameter.token;
+    } else {
+        binding = symbol->variable_definition.token;
+    }
+
+    binding.line = token.line;
+    binding.column = token.column;
+
+    if (requested == RefShared && has_exclusive_access(symbol)) {
+        binding_access_error("Cannot share binding ", binding, " while exclusive access is active");
+    }
+
+    if (requested == RefExclusive && (has_exclusive_access(symbol) || *get_shared_access_count(symbol))) {
+        binding_access_error("Cannot take exclusive access to binding ", binding, " while another access is active");
+    }
 }

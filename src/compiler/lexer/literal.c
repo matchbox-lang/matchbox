@@ -132,40 +132,6 @@ static bool decode_escape(const char* chars, size_t length, DecodedScalar* scala
     return true;
 }
 
-bool decode_literal_scalar(const char* chars, size_t length, DecodedScalar* scalar)
-{
-    if (length == 0) {
-        return false;
-    }
-
-    if (chars[0] == '\\') {
-        return decode_escape(chars, length, scalar);
-    }
-
-    return decode_utf8(chars, length, scalar);
-}
-
-bool decode_string_contents(const char* chars, size_t length, char* bytes, size_t* count)
-{
-    *count = 0;
-
-    while (length > 0) {
-        DecodedScalar scalar;
-        bool valid = decode_literal_scalar(chars, length, &scalar);
-
-        if (!valid) {
-            return false;
-        }
-
-        size_t encoded_length = encode_utf8(scalar.value, bytes + *count);
-        *count += encoded_length;
-        chars += scalar.length;
-        length -= scalar.length;
-    }
-
-    return true;
-}
-
 static void copy_literal_digit(char c, char** destination, size_t* length)
 {
     if (c == '_') {
@@ -211,9 +177,38 @@ static uint64_t parse_integer_literal_in_base(Token token, size_t offset, int ba
     return value;
 }
 
-uint64_t parse_decimal_literal(Token token)
+bool decode_literal_scalar(const char* chars, size_t length, DecodedScalar* scalar)
 {
-    return parse_integer_literal_in_base(token, 0, 10);
+    if (length == 0) {
+        return false;
+    }
+
+    if (chars[0] == '\\') {
+        return decode_escape(chars, length, scalar);
+    }
+
+    return decode_utf8(chars, length, scalar);
+}
+
+bool decode_string_contents(const char* chars, size_t length, char* bytes, size_t* count)
+{
+    *count = 0;
+
+    while (length > 0) {
+        DecodedScalar scalar;
+        bool valid = decode_literal_scalar(chars, length, &scalar);
+
+        if (!valid) {
+            return false;
+        }
+
+        size_t encoded_length = encode_utf8(scalar.value, bytes + *count);
+        *count += encoded_length;
+        chars += scalar.length;
+        length -= scalar.length;
+    }
+
+    return true;
 }
 
 uint64_t parse_binary_literal(Token token)
@@ -221,14 +216,9 @@ uint64_t parse_binary_literal(Token token)
     return parse_integer_literal_in_base(token, 2, 2);
 }
 
-uint64_t parse_hexadecimal_literal(Token token)
+uint64_t parse_decimal_literal(Token token)
 {
-    return parse_integer_literal_in_base(token, 2, 16);
-}
-
-uint64_t parse_octal_literal(Token token)
-{
-    return parse_integer_literal_in_base(token, 2, 8);
+    return parse_integer_literal_in_base(token, 0, 10);
 }
 
 double parse_float_literal(Token token)
@@ -248,4 +238,14 @@ double parse_float_literal(Token token)
     free_memory(tmp);
 
     return value;
+}
+
+uint64_t parse_hexadecimal_literal(Token token)
+{
+    return parse_integer_literal_in_base(token, 2, 16);
+}
+
+uint64_t parse_octal_literal(Token token)
+{
+    return parse_integer_literal_in_base(token, 2, 8);
 }

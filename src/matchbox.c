@@ -70,6 +70,15 @@ void matchbox_destroy(Matchbox* mb)
     free(mb);
 }
 
+int matchbox_exit_status(const Matchbox* mb)
+{
+    if (!mb) {
+        return EXIT_SUCCESS;
+    }
+
+    return mb->exit_status;
+}
+
 bool matchbox_run(Matchbox* mb, const char* source)
 {
     if (!mb || !source) {
@@ -99,13 +108,4 @@ bool matchbox_run(Matchbox* mb, const char* source)
     }
 
     return success;
-}
-
-int matchbox_exit_status(const Matchbox* mb)
-{
-    if (!mb) {
-        return EXIT_SUCCESS;
-    }
-
-    return mb->exit_status;
 }

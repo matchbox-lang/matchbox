@@ -25,63 +25,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-_Noreturn void global_index_overflow_error(void)
-{
-    fatal_error("Cannot create more than %u globals", UINT16_MAX + 1u);
-}
-
 static _Noreturn void unresolved_repl_expression_type_error(void)
 {
     fatal_error("Cannot display expression with an unresolved type");
-}
-
-Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
-{
-    Type type = get_node_data_type(ast);
-
-    if (ast->type == ASTIndex && get_reference_type(ast) != RefNone) {
-        return compile_tuple_index(compiler, ast, true);
-    }
-
-    if (is_slice_type(type.kind)) {
-        return compile_expression(compiler, ast, false);
-    }
-
-    if (ast->type == ASTConditional) {
-        return compile_conditional(compiler, ast, true);
-    }
-
-    if (ast->type == ASTMatch) {
-        return compile_match(compiler, ast, true);
-    }
-
-    if (get_reference_type(ast) == RefNone && ast->type != ASTVariable) {
-        Operand value = compile_expression(compiler, ast, false);
-        int value_register = allocate_registers(compiler, value.slots);
-
-        emit_operand_mov(compiler, value_register, value);
-        emit_instruction(compiler, OpRefl, value.reg, value_register, 0);
-
-        return make_operand(value.reg, true);
-    }
-
-    if (ast->type == ASTPrefix) {
-        return reference_variable(compiler, ast->prefix.expr->variable.symbol);
-    }
-
-    if (ast->type == ASTVariable) {
-        return reference_variable(compiler, ast->variable.symbol);
-    }
-
-    if (ast->type == ASTFunctionCall) {
-        uint16_t position = get_function_position(compiler, ast->function_call.symbol);
-        FunctionObject* function = get_vector_at(&compiler->module->functions, position);
-        Vector* params = &ast->function_call.symbol->function_definition.params;
-
-        return compile_call(compiler, function, position, &ast->function_call.args, params, false);
-    }
-
-    return no_operand();
 }
 
 static bool compile_discarded_elements(Compiler* compiler, Vector* elements)
@@ -183,31 +129,6 @@ static Operand compile_value_expression(Compiler* compiler, ASTNode* ast)
     }
 }
 
-Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
-{
-    if (discard && compile_discarded_expression(compiler, ast)) {
-        return no_operand();
-    }
-
-    if (ast->type == ASTBuiltinCall) {
-        return compile_builtin_call(compiler, ast, discard);
-    }
-
-    if (ast->type == ASTFunctionCall) {
-        return compile_function_call(compiler, ast, discard);
-    }
-
-    Operand result = compile_value_expression(compiler, ast);
-
-    if (discard) {
-        release_operand(compiler, result);
-
-        return no_operand();
-    }
-
-    return result;
-}
-
 static void compile_test_block(Compiler* compiler, ASTNode* ast)
 {
     if (!compiler->test_mode) {
@@ -215,55 +136,6 @@ static void compile_test_block(Compiler* compiler, ASTNode* ast)
     }
 
     compile_function_definition(compiler, ast->test_block.function);
-}
-
-Operand compile_statement(Compiler* compiler, ASTNode* ast, bool discard)
-{
-    switch (ast->type) {
-        case ASTIndexAssignment:
-            compile_index_assignment(compiler, ast);
-            return no_operand();
-        case ASTAssignment:
-            compile_assignment(compiler, ast);
-            return no_operand();
-        case ASTBuiltinCall:
-            return compile_builtin_call(compiler, ast, discard);
-        case ASTFunctionCall:
-            return compile_function_call(compiler, ast, discard);
-        case ASTTestBlock:
-            compile_test_block(compiler, ast);
-            return no_operand();
-        case ASTFunctionDefinition:
-            compile_function_definition(compiler, ast);
-            return no_operand();
-        case ASTFor:
-            compile_for(compiler, ast);
-            return no_operand();
-        case ASTBreak:
-        case ASTContinue:
-            compile_loop_control(compiler, ast);
-            return no_operand();
-        case ASTWhile:
-            compile_while(compiler, ast);
-            return no_operand();
-        case ASTReturn:
-            compile_return_statement(compiler, ast);
-            return no_operand();
-        case ASTVariableDefinition:
-            compile_variable_definition(compiler, ast);
-            return no_operand();
-        default:
-            return compile_expression(compiler, ast, discard);
-    }
-}
-
-void compile_block_level_statements(Compiler* compiler, Vector* nodes)
-{
-    size_t count = count_vector(nodes);
-
-    for (size_t i = 0; i < count; i++) {
-        compile_statement(compiler, nodes->data[i], true);
-    }
 }
 
 static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
@@ -282,18 +154,6 @@ static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
 
     compiler->module->global_count = count;
     compiler->local_position_offset = -(int)count;
-}
-
-void compile_top_level_statements(Compiler* compiler, Vector* nodes)
-{
-    size_t count = count_vector(nodes);
-
-    while (compiler->statement_index < count) {
-        ASTNode* ast = nodes->data[compiler->statement_index++];
-
-        compile_statement(compiler, ast, true);
-        finish_top_level_statement(compiler, ast);
-    }
 }
 
 static bool should_display_repl_statement(ASTNode* ast, bool is_last)
@@ -336,6 +196,89 @@ static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_las
     compile_call_with_argument(compiler, function, position, value, true);
 }
 
+void compile_block_level_statements(Compiler* compiler, Vector* nodes)
+{
+    size_t count = count_vector(nodes);
+
+    for (size_t i = 0; i < count; i++) {
+        compile_statement(compiler, nodes->data[i], true);
+    }
+}
+
+Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
+{
+    if (discard && compile_discarded_expression(compiler, ast)) {
+        return no_operand();
+    }
+
+    if (ast->type == ASTBuiltinCall) {
+        return compile_builtin_call(compiler, ast, discard);
+    }
+
+    if (ast->type == ASTFunctionCall) {
+        return compile_function_call(compiler, ast, discard);
+    }
+
+    Operand result = compile_value_expression(compiler, ast);
+
+    if (discard) {
+        release_operand(compiler, result);
+
+        return no_operand();
+    }
+
+    return result;
+}
+
+Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
+{
+    Type type = get_node_data_type(ast);
+
+    if (ast->type == ASTIndex && get_reference_type(ast) != RefNone) {
+        return compile_tuple_index(compiler, ast, true);
+    }
+
+    if (is_slice_type(type.kind)) {
+        return compile_expression(compiler, ast, false);
+    }
+
+    if (ast->type == ASTConditional) {
+        return compile_conditional(compiler, ast, true);
+    }
+
+    if (ast->type == ASTMatch) {
+        return compile_match(compiler, ast, true);
+    }
+
+    if (get_reference_type(ast) == RefNone && ast->type != ASTVariable) {
+        Operand value = compile_expression(compiler, ast, false);
+        int value_register = allocate_registers(compiler, value.slots);
+
+        emit_operand_mov(compiler, value_register, value);
+        emit_instruction(compiler, OpRefl, value.reg, value_register, 0);
+
+        return make_operand(value.reg, true);
+    }
+
+    if (ast->type == ASTPrefix) {
+        return reference_variable(compiler, ast->prefix.expr->variable.symbol);
+    }
+
+    if (ast->type == ASTVariable) {
+        return reference_variable(compiler, ast->variable.symbol);
+    }
+
+    if (ast->type == ASTFunctionCall) {
+        uint16_t position = get_function_position(compiler, ast->function_call.symbol);
+        FunctionObject* function = get_vector_at(&compiler->module->functions, position);
+        Vector* params = &ast->function_call.symbol->function_definition.params;
+
+        return compile_call(compiler, function, position, &ast->function_call.args, params, false);
+    }
+
+    return no_operand();
+}
+
 void compile_repl_statements(Compiler* compiler, Vector* nodes)
 {
     size_t count = count_vector(nodes);
@@ -347,4 +290,61 @@ void compile_repl_statements(Compiler* compiler, Vector* nodes)
         compile_repl_statement(compiler, ast, is_last);
         finish_top_level_statement(compiler, ast);
     }
+}
+
+Operand compile_statement(Compiler* compiler, ASTNode* ast, bool discard)
+{
+    switch (ast->type) {
+        case ASTIndexAssignment:
+            compile_index_assignment(compiler, ast);
+            return no_operand();
+        case ASTAssignment:
+            compile_assignment(compiler, ast);
+            return no_operand();
+        case ASTBuiltinCall:
+            return compile_builtin_call(compiler, ast, discard);
+        case ASTFunctionCall:
+            return compile_function_call(compiler, ast, discard);
+        case ASTTestBlock:
+            compile_test_block(compiler, ast);
+            return no_operand();
+        case ASTFunctionDefinition:
+            compile_function_definition(compiler, ast);
+            return no_operand();
+        case ASTFor:
+            compile_for(compiler, ast);
+            return no_operand();
+        case ASTBreak:
+        case ASTContinue:
+            compile_loop_control(compiler, ast);
+            return no_operand();
+        case ASTWhile:
+            compile_while(compiler, ast);
+            return no_operand();
+        case ASTReturn:
+            compile_return_statement(compiler, ast);
+            return no_operand();
+        case ASTVariableDefinition:
+            compile_variable_definition(compiler, ast);
+            return no_operand();
+        default:
+            return compile_expression(compiler, ast, discard);
+    }
+}
+
+void compile_top_level_statements(Compiler* compiler, Vector* nodes)
+{
+    size_t count = count_vector(nodes);
+
+    while (compiler->statement_index < count) {
+        ASTNode* ast = nodes->data[compiler->statement_index++];
+
+        compile_statement(compiler, ast, true);
+        finish_top_level_statement(compiler, ast);
+    }
+}
+
+_Noreturn void global_index_overflow_error(void)
+{
+    fatal_error("Cannot create more than %u globals", UINT16_MAX + 1u);
 }

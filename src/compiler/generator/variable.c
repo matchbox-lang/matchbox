@@ -19,26 +19,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static void compile_power_assignment(Compiler* compiler, ASTNode* ast);
-
-int get_local_position(Compiler* compiler, ASTNode* ast)
-{
-    int position;
-
-    if (is_parameter(ast)) {
-        position = ast->parameter.position;
-    } else {
-        position = ast->variable_definition.register_position;
-    }
-
-    size_t slots = get_node_slot_count(ast);
-    int extent = position + slots;
-
-    check_register_count(compiler, extent);
-
-    return position;
-}
-
 static Operand load_global_with_store_forwarding(Compiler* compiler, size_t position)
 {
     PreviousInstruction previous;
@@ -138,43 +118,6 @@ static Operand load_variable(Compiler* compiler, ASTNode* ast)
     return load_local_variable(compiler, ast);
 }
 
-Operand reference_variable(Compiler* compiler, ASTNode* ast)
-{
-    if (get_reference_type(ast) != RefNone) {
-        return load_variable(compiler, ast);
-    }
-
-    int reg = allocate_register(compiler);
-
-    if (is_top_level_scope(get_scope(ast))) {
-        size_t position = ast->variable_definition.position;
-        emit_global_instruction(compiler, OpRefg, reg, position);
-
-        return make_operand(reg, true);
-    }
-
-    emit_instruction(compiler, OpRefl, reg, get_local_position(compiler, ast), 0);
-
-    return make_operand(reg, true);
-}
-
-Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
-{
-    Operand value = load_variable(compiler, symbol);
-
-    Type type = get_node_data_type(symbol);
-
-    if (get_reference_type(symbol) == RefNone || is_slice_type(type.kind)) {
-        return value;
-    }
-
-    size_t slots = get_value_slot_count(type);
-
-    value.pair = type.kind == TypeTuple;
-
-    return dereference_operand(compiler, value, slots);
-}
-
 static void store_global_cells(Compiler* compiler, size_t position, Operand value)
 {
     for (size_t i = 0; i < value.slots; i++) {
@@ -217,30 +160,6 @@ static void store_variable(Compiler* compiler, ASTNode* ast, Operand value)
     }
 
     release_operand(compiler, value);
-}
-
-bool is_direct_variable(Compiler* compiler, ASTNode* ast)
-{
-    if (!is_variable(ast)) {
-        return false;
-    }
-
-    ASTNode* symbol = ast->variable.symbol;
-
-    return !is_top_level_scope(symbol->variable_definition.scope) || is_compiling_top_level(compiler);
-}
-
-Operand compile_variable(Compiler* compiler, ASTNode* ast)
-{
-    ASTNode* symbol = ast->variable.symbol;
-
-    if (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant) {
-        Type type = get_node_data_type(symbol);
-
-        return compile_converted_expression(compiler, symbol->variable_definition.expr, type, false);
-    }
-
-    return load_variable_value(compiler, symbol);
 }
 
 static void store_assignment_value(Compiler* compiler, ASTNode* symbol, Operand value)
@@ -298,6 +217,17 @@ static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
     store_assignment_value(compiler, ast->assignment.symbol, value);
 }
 
+static void compile_power_assignment(Compiler* compiler, ASTNode* ast)
+{
+    Type type = get_node_data_type(ast->assignment.symbol);
+    Operand left = load_variable_value(compiler, ast->assignment.symbol);
+    left = materialize_operand(compiler, left);
+    Operand right = compile_expression(compiler, ast->assignment.expr, false);
+    Operand result = emit_binary_builtin(compiler, TokenPower, type, type, left, right);
+
+    store_assignment_value(compiler, ast->assignment.symbol, result);
+}
+
 static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)
 {
     switch (ast->assignment.operator.type) {
@@ -328,30 +258,6 @@ static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)
         default:
             return;
     }
-}
-
-void compile_assignment(Compiler* compiler, ASTNode* ast)
-{
-    Type type = get_node_data_type(ast->assignment.symbol);
-
-    if (is_array_type(type.kind) && ast->assignment.operator.type != TokenEqual) {
-        compile_array_compound_assignment(compiler, ast);
-
-        return;
-    }
-
-    compile_assignment_operator(compiler, ast);
-}
-
-static void compile_power_assignment(Compiler* compiler, ASTNode* ast)
-{
-    Type type = get_node_data_type(ast->assignment.symbol);
-    Operand left = load_variable_value(compiler, ast->assignment.symbol);
-    left = materialize_operand(compiler, left);
-    Operand right = compile_expression(compiler, ast->assignment.expr, false);
-    Operand result = emit_binary_builtin(compiler, TokenPower, type, type, left, right);
-
-    store_assignment_value(compiler, ast->assignment.symbol, result);
 }
 
 static Operand compile_zero_tuple(Compiler* compiler, Type type)
@@ -409,6 +315,32 @@ static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand
     release_operand(compiler, value);
 }
 
+void compile_assignment(Compiler* compiler, ASTNode* ast)
+{
+    Type type = get_node_data_type(ast->assignment.symbol);
+
+    if (is_array_type(type.kind) && ast->assignment.operator.type != TokenEqual) {
+        compile_array_compound_assignment(compiler, ast);
+
+        return;
+    }
+
+    compile_assignment_operator(compiler, ast);
+}
+
+Operand compile_variable(Compiler* compiler, ASTNode* ast)
+{
+    ASTNode* symbol = ast->variable.symbol;
+
+    if (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant) {
+        Type type = get_node_data_type(symbol);
+
+        return compile_converted_expression(compiler, symbol->variable_definition.expr, type, false);
+    }
+
+    return load_variable_value(compiler, symbol);
+}
+
 void compile_variable_definition(Compiler* compiler, ASTNode* ast)
 {
     ast->variable_definition.register_position = compiler->register_count;
@@ -442,4 +374,70 @@ void compile_variable_definition(Compiler* compiler, ASTNode* ast)
     }
 
     initialize_global_variable(compiler, ast, value);
+}
+
+int get_local_position(Compiler* compiler, ASTNode* ast)
+{
+    int position;
+
+    if (is_parameter(ast)) {
+        position = ast->parameter.position;
+    } else {
+        position = ast->variable_definition.register_position;
+    }
+
+    size_t slots = get_node_slot_count(ast);
+    int extent = position + slots;
+
+    check_register_count(compiler, extent);
+
+    return position;
+}
+
+bool is_direct_variable(Compiler* compiler, ASTNode* ast)
+{
+    if (!is_variable(ast)) {
+        return false;
+    }
+
+    ASTNode* symbol = ast->variable.symbol;
+
+    return !is_top_level_scope(symbol->variable_definition.scope) || is_compiling_top_level(compiler);
+}
+
+Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
+{
+    Operand value = load_variable(compiler, symbol);
+
+    Type type = get_node_data_type(symbol);
+
+    if (get_reference_type(symbol) == RefNone || is_slice_type(type.kind)) {
+        return value;
+    }
+
+    size_t slots = get_value_slot_count(type);
+
+    value.pair = type.kind == TypeTuple;
+
+    return dereference_operand(compiler, value, slots);
+}
+
+Operand reference_variable(Compiler* compiler, ASTNode* ast)
+{
+    if (get_reference_type(ast) != RefNone) {
+        return load_variable(compiler, ast);
+    }
+
+    int reg = allocate_register(compiler);
+
+    if (is_top_level_scope(get_scope(ast))) {
+        size_t position = ast->variable_definition.position;
+        emit_global_instruction(compiler, OpRefg, reg, position);
+
+        return make_operand(reg, true);
+    }
+
+    emit_instruction(compiler, OpRefl, reg, get_local_position(compiler, ast), 0);
+
+    return make_operand(reg, true);
 }

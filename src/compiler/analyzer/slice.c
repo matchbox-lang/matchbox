@@ -173,6 +173,12 @@ static bool resolve_slice_type(Analyzer* analyzer, ASTNode* ast)
     return true;
 }
 
+void analyze_slice(Analyzer* analyzer, ASTNode* ast)
+{
+    analyze_node(analyzer, ast->slice.expr);
+    analyze_slice_argument(analyzer, ast);
+}
+
 void analyze_slice_argument(Analyzer* analyzer, ASTNode* ast)
 {
     if (!resolve_slice_type(analyzer, ast)) {
@@ -182,10 +188,4 @@ void analyze_slice_argument(Analyzer* analyzer, ASTNode* ast)
     validate_slice_access(analyzer, ast);
     analyze_slice_bound(analyzer, ast->slice.start, ast->slice.token);
     analyze_slice_bound(analyzer, ast->slice.end, ast->slice.token);
-}
-
-void analyze_slice(Analyzer* analyzer, ASTNode* ast)
-{
-    analyze_node(analyzer, ast->slice.expr);
-    analyze_slice_argument(analyzer, ast);
 }

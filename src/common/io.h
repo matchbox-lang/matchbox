@@ -3,8 +3,8 @@
 
 #include <stdio.h>
 
-char* read_file_contents(const char* filename);
 size_t put_file_contents(const char* filename, const void* data);
+char* read_file_contents(const char* filename);
 int read_stream_line(char **lineptr, size_t *n, FILE *stream);
 
 #endif

@@ -44,16 +44,6 @@ static void format_argument(Writer* writer, const Value* argument, const Argumen
     format_array_data(writer, format->array, data, count);
 }
 
-void format_arguments(Writer* writer, const Value* frame, const ArgumentFormat* formats, size_t count)
-{
-    for (size_t i = 0; i < count; i++) {
-        const ArgumentFormat* format = &formats[i];
-        const Value* argument = frame + format->slot;
-
-        format_argument(writer, argument, format);
-    }
-}
-
 static void write_argument_parts(Writer* writer, const void* context)
 {
     const FormattedArguments* arguments = context;
@@ -105,127 +95,6 @@ static size_t get_arguments_capacity(const Value* frame, const ArgumentFormat* f
     }
 
     return capacity;
-}
-
-StringObject* concatenate_arguments(const Value* frame, const ArgumentFormat* formats, size_t count)
-{
-    FormattedArguments arguments = {frame, formats, count};
-    size_t capacity = get_arguments_capacity(frame, formats, count);
-
-    return concatenate_string_parts(capacity, write_argument_parts, &arguments);
-}
-
-void format_i8_argument(Writer* writer, const Value* argument)
-{
-    int32_t value = AS_I8(argument[0]);
-
-    format_i32(writer, value);
-}
-
-void format_i16_argument(Writer* writer, const Value* argument)
-{
-    int32_t value = AS_I16(argument[0]);
-
-    format_i32(writer, value);
-}
-
-void format_i32_argument(Writer* writer, const Value* argument)
-{
-    int32_t value = AS_I32(argument[0]);
-
-    format_i32(writer, value);
-}
-
-void format_i64_argument(Writer* writer, const Value* argument)
-{
-    int64_t value = read_i64(argument, 0);
-
-    format_i64(writer, value);
-}
-
-void format_u8_argument(Writer* writer, const Value* argument)
-{
-    uint32_t value = AS_U8(argument[0]);
-
-    format_u32(writer, value);
-}
-
-void format_u16_argument(Writer* writer, const Value* argument)
-{
-    uint32_t value = AS_U16(argument[0]);
-
-    format_u32(writer, value);
-}
-
-void format_u32_argument(Writer* writer, const Value* argument)
-{
-    uint32_t value = AS_U32(argument[0]);
-
-    format_u32(writer, value);
-}
-
-void format_u64_argument(Writer* writer, const Value* argument)
-{
-    uint64_t value = read_u64(argument, 0);
-
-    format_u64(writer, value);
-}
-
-void format_isize_argument(Writer* writer, const Value* argument)
-{
-    intptr_t value = AS_SIGNED(argument[0]);
-
-    format_i64(writer, value);
-}
-
-void format_usize_argument(Writer* writer, const Value* argument)
-{
-    uintptr_t value = AS_UNSIGNED(argument[0]);
-
-    format_u64(writer, value);
-}
-
-void format_f32_argument(Writer* writer, const Value* argument)
-{
-    float value = AS_F32(argument[0]);
-
-    format_f32(writer, value);
-}
-
-void format_f64_argument(Writer* writer, const Value* argument)
-{
-    double value = read_f64(argument, 0);
-
-    format_f64(writer, value);
-}
-
-void format_bool_argument(Writer* writer, const Value* argument)
-{
-    bool value = AS_BOOL(argument[0]);
-
-    format_bool(writer, value);
-}
-
-void format_char_argument(Writer* writer, const Value* argument)
-{
-    uint32_t value = AS_U32(argument[0]);
-
-    format_char(writer, value);
-}
-
-void format_string_argument(Writer* writer, const Value* argument)
-{
-    const StringObject* value = AS_POINTER(argument[0]);
-
-    format_string(writer, value);
-}
-
-void format_string_slice_argument(Writer* writer, const Value* argument)
-{
-    const char* data = AS_POINTER(argument[0]);
-    size_t length = AS_UNSIGNED(argument[1]);
-
-    write_bytes(writer, data, length);
 }
 
 static void format_tuple_field(Writer* writer, const TupleFieldFormat* field, const uint8_t* data, size_t index)
@@ -375,28 +244,6 @@ static ArgumentFormat compile_tuple_format(ModuleObject* module, const TupleType
     return (ArgumentFormat){.tuple = format};
 }
 
-ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
-{
-    if (type.kind == TypeTuple) {
-        return compile_tuple_format(module, type.tuple);
-    }
-
-    if (!is_contiguous_type(type.kind) || type.kind == TypeStringSlice) {
-        return get_scalar_argument_format(type.kind);
-    }
-
-    const ArrayType* info = type.array;
-    ArrayFormat* format = ALLOCATE_OBJECT(ArrayFormat, ObjArrayFormat);
-    format->count = info->count;
-    format->stride = get_type_storage_size(info->element_type);
-
-    push_vector_item(&module->objects, format);
-
-    format->element = compile_argument_format(module, info->element_type);
-
-    return (ArgumentFormat){.array = format};
-}
-
 static bool matches_array_format(const ArrayFormat* format, Type type)
 {
     if (!format) {
@@ -437,6 +284,159 @@ static bool matches_tuple_format(const TupleFormat* format, const TupleType* typ
     }
 
     return index == type->count;
+}
+
+ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
+{
+    if (type.kind == TypeTuple) {
+        return compile_tuple_format(module, type.tuple);
+    }
+
+    if (!is_contiguous_type(type.kind) || type.kind == TypeStringSlice) {
+        return get_scalar_argument_format(type.kind);
+    }
+
+    const ArrayType* info = type.array;
+    ArrayFormat* format = ALLOCATE_OBJECT(ArrayFormat, ObjArrayFormat);
+    format->count = info->count;
+    format->stride = get_type_storage_size(info->element_type);
+
+    push_vector_item(&module->objects, format);
+
+    format->element = compile_argument_format(module, info->element_type);
+
+    return (ArgumentFormat){.array = format};
+}
+
+StringObject* concatenate_arguments(const Value* frame, const ArgumentFormat* formats, size_t count)
+{
+    FormattedArguments arguments = {frame, formats, count};
+    size_t capacity = get_arguments_capacity(frame, formats, count);
+
+    return concatenate_string_parts(capacity, write_argument_parts, &arguments);
+}
+
+void format_arguments(Writer* writer, const Value* frame, const ArgumentFormat* formats, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        const ArgumentFormat* format = &formats[i];
+        const Value* argument = frame + format->slot;
+
+        format_argument(writer, argument, format);
+    }
+}
+
+void format_bool_argument(Writer* writer, const Value* argument)
+{
+    bool value = AS_BOOL(argument[0]);
+
+    format_bool(writer, value);
+}
+
+void format_char_argument(Writer* writer, const Value* argument)
+{
+    uint32_t value = AS_U32(argument[0]);
+
+    format_char(writer, value);
+}
+
+void format_f32_argument(Writer* writer, const Value* argument)
+{
+    float value = AS_F32(argument[0]);
+
+    format_f32(writer, value);
+}
+
+void format_f64_argument(Writer* writer, const Value* argument)
+{
+    double value = read_f64(argument, 0);
+
+    format_f64(writer, value);
+}
+
+void format_i8_argument(Writer* writer, const Value* argument)
+{
+    int32_t value = AS_I8(argument[0]);
+
+    format_i32(writer, value);
+}
+
+void format_i16_argument(Writer* writer, const Value* argument)
+{
+    int32_t value = AS_I16(argument[0]);
+
+    format_i32(writer, value);
+}
+
+void format_i32_argument(Writer* writer, const Value* argument)
+{
+    int32_t value = AS_I32(argument[0]);
+
+    format_i32(writer, value);
+}
+
+void format_i64_argument(Writer* writer, const Value* argument)
+{
+    int64_t value = read_i64(argument, 0);
+
+    format_i64(writer, value);
+}
+
+void format_isize_argument(Writer* writer, const Value* argument)
+{
+    intptr_t value = AS_SIGNED(argument[0]);
+
+    format_i64(writer, value);
+}
+
+void format_string_argument(Writer* writer, const Value* argument)
+{
+    const StringObject* value = AS_POINTER(argument[0]);
+
+    format_string(writer, value);
+}
+
+void format_string_slice_argument(Writer* writer, const Value* argument)
+{
+    const char* data = AS_POINTER(argument[0]);
+    size_t length = AS_UNSIGNED(argument[1]);
+
+    write_bytes(writer, data, length);
+}
+
+void format_u8_argument(Writer* writer, const Value* argument)
+{
+    uint32_t value = AS_U8(argument[0]);
+
+    format_u32(writer, value);
+}
+
+void format_u16_argument(Writer* writer, const Value* argument)
+{
+    uint32_t value = AS_U16(argument[0]);
+
+    format_u32(writer, value);
+}
+
+void format_u32_argument(Writer* writer, const Value* argument)
+{
+    uint32_t value = AS_U32(argument[0]);
+
+    format_u32(writer, value);
+}
+
+void format_u64_argument(Writer* writer, const Value* argument)
+{
+    uint64_t value = read_u64(argument, 0);
+
+    format_u64(writer, value);
+}
+
+void format_usize_argument(Writer* writer, const Value* argument)
+{
+    uintptr_t value = AS_UNSIGNED(argument[0]);
+
+    format_u64(writer, value);
 }
 
 bool matches_argument_format(const ArgumentFormat* format, Type type)

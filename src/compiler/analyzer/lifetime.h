@@ -11,10 +11,10 @@ typedef struct ReferenceLifetimes
     Vector* releases;
 } ReferenceLifetimes;
 
-void init_reference_lifetimes(ReferenceLifetimes* lifetimes, Vector* nodes, size_t start);
-void schedule_reference_release(ReferenceLifetimes* lifetimes, ASTNode* ast, size_t position);
-void free_reference_lifetimes(ReferenceLifetimes* lifetimes, size_t count);
 bool branch_uses_reference(ASTNode* branch, StringObject* id, ASTNode* binding);
 bool continuation_uses_reference(Analyzer* analyzer, StringObject* id);
+void free_reference_lifetimes(ReferenceLifetimes* lifetimes, size_t count);
+void init_reference_lifetimes(ReferenceLifetimes* lifetimes, Vector* nodes, size_t start);
+void schedule_reference_release(ReferenceLifetimes* lifetimes, ASTNode* ast, size_t position);
 
 #endif

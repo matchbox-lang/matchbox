@@ -51,100 +51,6 @@ static ASTNode* find_frame_symbol(Scope* scope, StringView id)
     return symbol;
 }
 
-ASTNode* find_symbol(Analyzer* analyzer, StringView id)
-{
-    ASTNode* symbol = find_frame_symbol(analyzer->current_scope, id);
-    if (symbol) {
-        return symbol;
-    }
-
-    return get_local_symbol(analyzer->top_level->compound.scope, id);
-}
-
-void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)
-{
-    if (!analyzer->constant_scope
-        || (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant)) {
-        return;
-    }
-
-    Scope* scope = get_scope(symbol);
-
-    if (scope->level > analyzer->constant_scope->level) {
-        return;
-    }
-
-    fatal_token_error(token, " in constant expression", "Cannot access runtime binding ");
-}
-
-void validate_constant_reference(Analyzer* analyzer, ASTNode* symbol, Token token)
-{
-    if (!analyzer->constant_scope || !symbol) {
-        return;
-    }
-
-    Scope* scope = get_scope(symbol);
-    bool called_function = analyzer->function_path != analyzer->constant_functions;
-
-    if (scope->level > analyzer->constant_scope->level || (called_function && !is_top_level_scope(scope))) {
-        return;
-    }
-
-    Token binding = token;
-
-    if (symbol->type == ASTParameter) {
-        binding = symbol->parameter.token;
-    }
-
-    if (is_variable_definition(symbol)) {
-        binding = symbol->variable_definition.token;
-    }
-
-    binding.line = token.line;
-    binding.column = token.column;
-
-    fatal_token_error(binding, " in constant expression", "Cannot reference runtime binding ");
-}
-
-void validate_constant_mutation(ASTNode* symbol, ReferenceType type, Token token)
-{
-    if (type == RefExclusive && is_variable_definition(symbol)
-        && symbol->variable_definition.binding_type == BindingConstant) {
-        semantic_token_error("Cannot mutate constant ", token);
-    }
-}
-
-void analyze_variable(Analyzer* analyzer, ASTNode* ast)
-{
-    StringView id = get_string_view(ast->variable.id);
-    ASTNode* symbol = find_symbol(analyzer, id);
-
-    if (!symbol || !is_variable_type(symbol)) {
-        symbol_error(" is undefined", ast->variable.token);
-    }
-
-    validate_constant_binding(analyzer, symbol, ast->variable.token);
-
-    if (!is_initialized(symbol)) {
-        symbol_error(" is uninitialized", ast->variable.token);
-    }
-
-    Vector* moves = get_tuple_moves(symbol);
-
-    if (is_moved(symbol) || (moves->count && !analyzer->aggregate_projection)) {
-        symbol_error(" is moved", ast->variable.token);
-    }
-
-    if (get_reference_type(symbol) == RefNone
-        && has_exclusive_access(symbol)) {
-        binding_access_error("Cannot read binding ", ast->variable.token, " while exclusive access is active");
-    }
-
-    ast->variable.scope = analyzer->current_scope;
-    ast->variable.symbol = symbol;
-    track_variable_read(symbol);
-}
-
 static ASTNode* find_assignment_symbol(Analyzer* analyzer, ASTNode* ast)
 {
     Token token = ast->assignment.token;
@@ -304,41 +210,6 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
     }
 }
 
-void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
-{
-    ASTNode* symbol = find_assignment_symbol(analyzer, ast);
-    bool initializes_binding = !is_initialized(symbol);
-
-    validate_constant_binding(analyzer, symbol, ast->assignment.token);
-    validate_assignment_target(ast, symbol);
-    validate_compound_assignment_target(ast, symbol);
-    track_variable_read(symbol);
-
-    Type destination_type = analyze_assignment_expression(analyzer, ast, symbol);
-
-    if (is_array_type(destination_type.kind) && ast->assignment.operator.type != TokenEqual) {
-        analyze_array_compound_assignment(ast, symbol);
-
-        ast->assignment.scope = analyzer->current_scope;
-        ast->assignment.symbol = symbol;
-
-        return;
-    }
-
-    validate_assignment_type(ast, symbol);
-    consume_owned_value(analyzer, ast->assignment.expr);
-    validate_assignment_operator(ast, symbol);
-
-    ast->assignment.scope = analyzer->current_scope;
-    ast->assignment.symbol = symbol;
-
-    Vector* moves = get_tuple_moves(symbol);
-    moves->count = 0;
-
-    update_reference_binding(analyzer, ast, symbol, initializes_binding);
-    initialize_variable(symbol);
-}
-
 static void initialize_variable_definition(Analyzer* analyzer, ASTNode* ast)
 {
     ast->variable_definition.scope = analyzer->current_scope;
@@ -476,6 +347,72 @@ static void track_variable_reference(Analyzer* analyzer, ASTNode* ast)
     establish_reference_access(analyzer, ast, ast->variable_definition.expr);
 }
 
+void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* symbol = find_assignment_symbol(analyzer, ast);
+    bool initializes_binding = !is_initialized(symbol);
+
+    validate_constant_binding(analyzer, symbol, ast->assignment.token);
+    validate_assignment_target(ast, symbol);
+    validate_compound_assignment_target(ast, symbol);
+    track_variable_read(symbol);
+
+    Type destination_type = analyze_assignment_expression(analyzer, ast, symbol);
+
+    if (is_array_type(destination_type.kind) && ast->assignment.operator.type != TokenEqual) {
+        analyze_array_compound_assignment(ast, symbol);
+
+        ast->assignment.scope = analyzer->current_scope;
+        ast->assignment.symbol = symbol;
+
+        return;
+    }
+
+    validate_assignment_type(ast, symbol);
+    consume_owned_value(analyzer, ast->assignment.expr);
+    validate_assignment_operator(ast, symbol);
+
+    ast->assignment.scope = analyzer->current_scope;
+    ast->assignment.symbol = symbol;
+
+    Vector* moves = get_tuple_moves(symbol);
+    moves->count = 0;
+
+    update_reference_binding(analyzer, ast, symbol, initializes_binding);
+    initialize_variable(symbol);
+}
+
+void analyze_variable(Analyzer* analyzer, ASTNode* ast)
+{
+    StringView id = get_string_view(ast->variable.id);
+    ASTNode* symbol = find_symbol(analyzer, id);
+
+    if (!symbol || !is_variable_type(symbol)) {
+        symbol_error(" is undefined", ast->variable.token);
+    }
+
+    validate_constant_binding(analyzer, symbol, ast->variable.token);
+
+    if (!is_initialized(symbol)) {
+        symbol_error(" is uninitialized", ast->variable.token);
+    }
+
+    Vector* moves = get_tuple_moves(symbol);
+
+    if (is_moved(symbol) || (moves->count && !analyzer->aggregate_projection)) {
+        symbol_error(" is moved", ast->variable.token);
+    }
+
+    if (get_reference_type(symbol) == RefNone
+        && has_exclusive_access(symbol)) {
+        binding_access_error("Cannot read binding ", ast->variable.token, " while exclusive access is active");
+    }
+
+    ast->variable.scope = analyzer->current_scope;
+    ast->variable.symbol = symbol;
+    track_variable_read(symbol);
+}
+
 void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast)
 {
     StringView id = get_string_view(ast->variable_definition.id);
@@ -495,4 +432,67 @@ void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast)
     validate_variable_type(ast);
     set_local_variable_symbol(analyzer->current_scope, id, ast);
     track_variable_reference(analyzer, ast);
+}
+
+ASTNode* find_symbol(Analyzer* analyzer, StringView id)
+{
+    ASTNode* symbol = find_frame_symbol(analyzer->current_scope, id);
+    if (symbol) {
+        return symbol;
+    }
+
+    return get_local_symbol(analyzer->top_level->compound.scope, id);
+}
+
+void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)
+{
+    if (!analyzer->constant_scope
+        || (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant)) {
+        return;
+    }
+
+    Scope* scope = get_scope(symbol);
+
+    if (scope->level > analyzer->constant_scope->level) {
+        return;
+    }
+
+    fatal_token_error(token, " in constant expression", "Cannot access runtime binding ");
+}
+
+void validate_constant_mutation(ASTNode* symbol, ReferenceType type, Token token)
+{
+    if (type == RefExclusive && is_variable_definition(symbol)
+        && symbol->variable_definition.binding_type == BindingConstant) {
+        semantic_token_error("Cannot mutate constant ", token);
+    }
+}
+
+void validate_constant_reference(Analyzer* analyzer, ASTNode* symbol, Token token)
+{
+    if (!analyzer->constant_scope || !symbol) {
+        return;
+    }
+
+    Scope* scope = get_scope(symbol);
+    bool called_function = analyzer->function_path != analyzer->constant_functions;
+
+    if (scope->level > analyzer->constant_scope->level || (called_function && !is_top_level_scope(scope))) {
+        return;
+    }
+
+    Token binding = token;
+
+    if (symbol->type == ASTParameter) {
+        binding = symbol->parameter.token;
+    }
+
+    if (is_variable_definition(symbol)) {
+        binding = symbol->variable_definition.token;
+    }
+
+    binding.line = token.line;
+    binding.column = token.column;
+
+    fatal_token_error(binding, " in constant expression", "Cannot reference runtime binding ");
 }

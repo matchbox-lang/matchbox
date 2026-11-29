@@ -5,51 +5,9 @@
 #include <stdio.h>
 #include <string.h>
 
-bool array_shapes_equal(Type left, Type right)
-{
-    bool left_array = is_array_type(left.kind);
-    bool right_array = is_array_type(right.kind);
-
-    if (!left_array || !right_array) {
-        return left_array == right_array;
-    }
-
-    if (left.array->count != right.array->count) {
-        return false;
-    }
-
-    return array_shapes_equal(left.array->element_type, right.array->element_type);
-}
-
-Type get_array_leaf_type(Type type)
-{
-    if (!is_array_type(type.kind)) {
-        return type;
-    }
-
-    const ArrayType* info = type.array;
-
-    return get_array_leaf_type(info->element_type);
-}
-
 static bool matches_array_type(const ArrayType* info, Type element_type, size_t count)
 {
     return info->count == count && types_equal(info->element_type, element_type);
-}
-
-Type find_array_type(const Vector* array_types, Type element_type, size_t count)
-{
-    size_t index = 0;
-
-    while (index < array_types->count && !matches_array_type(array_types->data[index], element_type, count)) {
-        index++;
-    }
-
-    if (index == array_types->count) {
-        return (Type){.kind = TypeUnknown};
-    }
-
-    return (Type){.kind = TypeArray, .array = array_types->data[index]};
 }
 
 static void format_array_type_name(ArrayType* info, const char* element_name, size_t length)
@@ -95,4 +53,46 @@ Type add_array_type(Vector* array_types, Type element_type, size_t count)
     push_vector_item(array_types, info);
 
     return (Type){.kind = TypeArray, .array = info};
+}
+
+bool array_shapes_equal(Type left, Type right)
+{
+    bool left_array = is_array_type(left.kind);
+    bool right_array = is_array_type(right.kind);
+
+    if (!left_array || !right_array) {
+        return left_array == right_array;
+    }
+
+    if (left.array->count != right.array->count) {
+        return false;
+    }
+
+    return array_shapes_equal(left.array->element_type, right.array->element_type);
+}
+
+Type find_array_type(const Vector* array_types, Type element_type, size_t count)
+{
+    size_t index = 0;
+
+    while (index < array_types->count && !matches_array_type(array_types->data[index], element_type, count)) {
+        index++;
+    }
+
+    if (index == array_types->count) {
+        return (Type){.kind = TypeUnknown};
+    }
+
+    return (Type){.kind = TypeArray, .array = array_types->data[index]};
+}
+
+Type get_array_leaf_type(Type type)
+{
+    if (!is_array_type(type.kind)) {
+        return type;
+    }
+
+    const ArrayType* info = type.array;
+
+    return get_array_leaf_type(info->element_type);
 }

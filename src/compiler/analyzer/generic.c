@@ -52,27 +52,6 @@ static void validate_generic_parameter(ASTNode* parameter, Scope* scope, bool* h
     set_local_symbol(scope, id, parameter);
 }
 
-void register_generic_function(Analyzer* analyzer, ASTNode* ast)
-{
-    Scope* parameters = create_scope(NULL);
-    Vector* params = &ast->function_definition.params;
-    bool has_default = false;
-    bool defer_defaults = has_named_generic_parameter(ast);
-
-    for (size_t i = 0; i < params->count; i++) {
-        ASTNode* parameter = params->data[i];
-
-        validate_generic_parameter(parameter, parameters, &has_default);
-        analyze_generic_default(analyzer, parameter, defer_defaults);
-    }
-
-    free_scope(parameters);
-
-    ast->function_definition.generics->declaration_scope = analyzer->current_scope;
-
-    register_function_overload(analyzer->current_scope, ast);
-}
-
 static bool bind_type_argument(Type actual, Type* type)
 {
     if (type->kind == TypeUnknown) {
@@ -293,6 +272,15 @@ static ASTNode* find_specialization(ASTNode* candidate, Vector* types)
     return get_vector_at(specializations, index);
 }
 
+void discard_generic_candidate(ASTNode* ast)
+{
+    if (!ast || !is_function_specialization(ast) || ast->function_definition.generics->cached) {
+        return;
+    }
+
+    free_ast_node(ast);
+}
+
 ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Token** uninferred)
 {
     if (!is_generic_function(candidate)) {
@@ -332,11 +320,23 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
     return specialization;
 }
 
-void discard_generic_candidate(ASTNode* ast)
+void register_generic_function(Analyzer* analyzer, ASTNode* ast)
 {
-    if (!ast || !is_function_specialization(ast) || ast->function_definition.generics->cached) {
-        return;
+    Scope* parameters = create_scope(NULL);
+    Vector* params = &ast->function_definition.params;
+    bool has_default = false;
+    bool defer_defaults = has_named_generic_parameter(ast);
+
+    for (size_t i = 0; i < params->count; i++) {
+        ASTNode* parameter = params->data[i];
+
+        validate_generic_parameter(parameter, parameters, &has_default);
+        analyze_generic_default(analyzer, parameter, defer_defaults);
     }
 
-    free_ast_node(ast);
+    free_scope(parameters);
+
+    ast->function_definition.generics->declaration_scope = analyzer->current_scope;
+
+    register_function_overload(analyzer->current_scope, ast);
 }

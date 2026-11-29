@@ -31,6 +31,27 @@ static char* read_stream(FILE* file)
     return source;
 }
 
+static void grow_stream_buffer(char** lineptr, size_t* capacity)
+{
+    size_t new_capacity = *capacity * 2;
+    char* resized = reallocate_memory(*lineptr, new_capacity);
+    *lineptr = resized;
+    *capacity = new_capacity;
+}
+
+size_t put_file_contents(const char* filename, const void* data)
+{
+    FILE* file = fopen(filename, "wb");
+    if (!file) {
+        return 0;
+    }
+
+    size_t size = fwrite(data, 1, strlen(data), file);
+    fclose(file);
+
+    return size;
+}
+
 char* read_file_contents(const char* filename)
 {
     FILE* file = fopen(filename, "rb");
@@ -61,27 +82,6 @@ char* read_file_contents(const char* filename)
     }
 
     return source;
-}
-
-size_t put_file_contents(const char* filename, const void* data)
-{
-    FILE* file = fopen(filename, "wb");
-    if (!file) {
-        return 0;
-    }
-
-    size_t size = fwrite(data, 1, strlen(data), file);
-    fclose(file);
-
-    return size;
-}
-
-static void grow_stream_buffer(char** lineptr, size_t* capacity)
-{
-    size_t new_capacity = *capacity * 2;
-    char* resized = reallocate_memory(*lineptr, new_capacity);
-    *lineptr = resized;
-    *capacity = new_capacity;
 }
 
 int read_stream_line(char **lineptr, size_t *n, FILE *stream)

@@ -5,8 +5,8 @@
 #include "runtime/writer.h"
 
 typedef struct ArrayFormat ArrayFormat;
-typedef struct TupleFormat TupleFormat;
 typedef struct ModuleObject ModuleObject;
+typedef struct TupleFormat TupleFormat;
 
 typedef void (*ArgumentFormatter)(Writer* writer, const Value* argument);
 
@@ -20,24 +20,24 @@ typedef struct ArgumentFormat
 } ArgumentFormat;
 
 ArgumentFormat compile_argument_format(ModuleObject* module, Type type);
-bool matches_argument_format(const ArgumentFormat* format, Type type);
-void format_arguments(Writer* writer, const Value* frame, const ArgumentFormat* formats, size_t count);
 StringObject* concatenate_arguments(const Value* frame, const ArgumentFormat* formats, size_t count);
+void format_arguments(Writer* writer, const Value* frame, const ArgumentFormat* formats, size_t count);
+void format_bool_argument(Writer* writer, const Value* argument);
+void format_char_argument(Writer* writer, const Value* argument);
+void format_f32_argument(Writer* writer, const Value* argument);
+void format_f64_argument(Writer* writer, const Value* argument);
 void format_i8_argument(Writer* writer, const Value* argument);
 void format_i16_argument(Writer* writer, const Value* argument);
 void format_i32_argument(Writer* writer, const Value* argument);
 void format_i64_argument(Writer* writer, const Value* argument);
+void format_isize_argument(Writer* writer, const Value* argument);
+void format_string_argument(Writer* writer, const Value* argument);
+void format_string_slice_argument(Writer* writer, const Value* argument);
 void format_u8_argument(Writer* writer, const Value* argument);
 void format_u16_argument(Writer* writer, const Value* argument);
 void format_u32_argument(Writer* writer, const Value* argument);
 void format_u64_argument(Writer* writer, const Value* argument);
-void format_isize_argument(Writer* writer, const Value* argument);
 void format_usize_argument(Writer* writer, const Value* argument);
-void format_f32_argument(Writer* writer, const Value* argument);
-void format_f64_argument(Writer* writer, const Value* argument);
-void format_bool_argument(Writer* writer, const Value* argument);
-void format_char_argument(Writer* writer, const Value* argument);
-void format_string_argument(Writer* writer, const Value* argument);
-void format_string_slice_argument(Writer* writer, const Value* argument);
+bool matches_argument_format(const ArgumentFormat* format, Type type);
 
 #endif

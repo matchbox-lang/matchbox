@@ -18,31 +18,23 @@ static _Noreturn void read_file_error(const char* filename)
     fatal_error("Could not read file %s: %s", filename, detail);
 }
 
-bool validate_source_path(const char* path)
+static bool run_with_context(RunnerAction action, const void* data, MemoryGroup* memory)
 {
-    if (!path_exists(path)) {
-        report_error("Could not find path %s", path);
+    ErrorContext context;
+
+    begin_error_context(&context, memory);
+
+    if (setjmp(context.jump) != 0) {
+        end_error_context(&context);
 
         return false;
     }
 
-    if (!path_is_directory(path) && !path_has_extension(path, PROGRAM_FILE_EXTENSION)) {
-        report_error("Expected %s file but found %s", PROGRAM_FILE_EXTENSION, path);
+    bool success = action(data, context.previous_memory);
 
-        return false;
-    }
+    end_error_context(&context);
 
-    return true;
-}
-
-char* read_source(const char* path)
-{
-    char* source = read_file_contents(path);
-    if (!source) {
-        read_file_error(path);
-    }
-
-    return source;
+    return success;
 }
 
 ASTNode* analyze_source(const char* source)
@@ -64,23 +56,14 @@ ASTNode* analyze_source(const char* source)
     return ast;
 }
 
-static bool run_with_context(RunnerAction action, const void* data, MemoryGroup* memory)
+char* read_source(const char* path)
 {
-    ErrorContext context;
-
-    begin_error_context(&context, memory);
-
-    if (setjmp(context.jump) != 0) {
-        end_error_context(&context);
-
-        return false;
+    char* source = read_file_contents(path);
+    if (!source) {
+        read_file_error(path);
     }
 
-    bool success = action(data, context.previous_memory);
-
-    end_error_context(&context);
-
-    return success;
+    return source;
 }
 
 bool run_isolated(RunnerAction action, const void* data)
@@ -91,4 +74,21 @@ bool run_isolated(RunnerAction action, const void* data)
     free_memory_group(&memory);
 
     return success;
+}
+
+bool validate_source_path(const char* path)
+{
+    if (!path_exists(path)) {
+        report_error("Could not find path %s", path);
+
+        return false;
+    }
+
+    if (!path_is_directory(path) && !path_has_extension(path, PROGRAM_FILE_EXTENSION)) {
+        report_error("Expected %s file but found %s", PROGRAM_FILE_EXTENSION, path);
+
+        return false;
+    }
+
+    return true;
 }

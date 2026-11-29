@@ -36,31 +36,97 @@ static Vector* create_tuple_references(Analyzer* analyzer, ASTNode* ast)
     return &state->references;
 }
 
-const Vector* get_tuple_references(Analyzer* analyzer, ASTNode* ast)
+static bool tuple_references_equal(const TupleReference* left, const TupleReference* right)
 {
-    if (ast->type == ASTVariable) {
-        ast = ast->variable.symbol;
+    if (left->origin != right->origin || left->reference != right->reference) {
+        return false;
     }
 
-    TupleReferenceState* state = find_tuple_reference_state(analyzer, ast);
-
-    if (state) {
-        return &state->references;
-    }
-
-    static const Vector empty;
-
-    return &empty;
+    return left->offset == right->offset && left->origin_offset == right->origin_offset;
 }
 
-void free_tuple_reference_vector(Vector* references)
+static void append_tuple_reference(Vector* references, TupleReference access)
 {
-    for (size_t i = 0; i < references->count; i++) {
-        free_memory(references->data[i]);
+    size_t index = 0;
+
+    while (index < references->count && !tuple_references_equal(references->data[index], &access)) {
+        index++;
     }
 
-    free_vector(references);
-    init_vector(references);
+    if (index < references->count) {
+        return;
+    }
+
+    TupleReference* copy = allocate_memory(sizeof(TupleReference));
+    *copy = access;
+
+    push_vector_item(references, copy);
+}
+
+static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access, size_t start, size_t slots)
+{
+    if (access.offset >= start && access.offset - start < slots) {
+        return;
+    }
+
+    add_tuple_reference(analyzer, ast, access);
+}
+
+static void copy_tuple_reference(Analyzer* analyzer, ASTNode* destination, TupleReference access, size_t start,
+    size_t offset, size_t slots)
+{
+    if (access.offset < start || access.offset - start >= slots) {
+        return;
+    }
+
+    access.offset += offset - start;
+
+    add_tuple_reference(analyzer, destination, access);
+}
+
+static void free_tuple_reference_state(TupleReferenceState* state)
+{
+    free_tuple_reference_vector(&state->references);
+    free_memory(state);
+}
+
+static void free_tuple_reference_bucket(TableItem* item)
+{
+    while (item) {
+        free_tuple_reference_state(item->value);
+
+        item = item->next;
+    }
+}
+
+static void discard_transient_tuple_reference_state(Analyzer* analyzer, TableItem* item)
+{
+    TupleReferenceState* state = item->value;
+
+    if (state->persistent) {
+        return;
+    }
+
+    delete_table_at(&analyzer->tuple_references, item->key);
+    free_tuple_reference_state(state);
+}
+
+static void discard_transient_tuple_reference_bucket(Analyzer* analyzer, TableItem* item)
+{
+    while (item) {
+        TableItem* next = item->next;
+
+        discard_transient_tuple_reference_state(analyzer, item);
+
+        item = next;
+    }
+}
+
+void add_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access)
+{
+    Vector* references = create_tuple_references(analyzer, ast);
+
+    append_tuple_reference(references, access);
 }
 
 void clear_tuple_references(Analyzer* analyzer, ASTNode* ast)
@@ -94,38 +160,63 @@ void copy_tuple_reference_vector(Vector* destination, const Vector* source)
     }
 }
 
-static bool tuple_references_equal(const TupleReference* left, const TupleReference* right)
+void copy_tuple_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t start, size_t offset,
+    size_t slots)
 {
-    if (left->origin != right->origin || left->reference != right->reference) {
-        return false;
-    }
+    const Vector* references = get_tuple_references(analyzer, source);
 
-    return left->offset == right->offset && left->origin_offset == right->origin_offset;
+    for (size_t i = 0; i < references->count; i++) {
+        TupleReference access = *(TupleReference*)references->data[i];
+
+        copy_tuple_reference(analyzer, destination, access, start, offset, slots);
+    }
 }
 
-static void append_tuple_reference(Vector* references, TupleReference access)
+void discard_transient_tuple_references(Analyzer* analyzer)
 {
-    size_t index = 0;
+    Table* states = &analyzer->tuple_references;
 
-    while (index < references->count && !tuple_references_equal(references->data[index], &access)) {
-        index++;
+    for (size_t i = 0; i < states->capacity; i++) {
+        discard_transient_tuple_reference_bucket(analyzer, states->data[i]);
     }
-
-    if (index < references->count) {
-        return;
-    }
-
-    TupleReference* copy = allocate_memory(sizeof(TupleReference));
-    *copy = access;
-
-    push_vector_item(references, copy);
 }
 
-void add_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access)
+void free_tuple_reference_states(Analyzer* analyzer)
 {
-    Vector* references = create_tuple_references(analyzer, ast);
+    Table* states = &analyzer->tuple_references;
 
-    append_tuple_reference(references, access);
+    for (size_t i = 0; i < states->capacity; i++) {
+        free_tuple_reference_bucket(states->data[i]);
+    }
+
+    free_table(states);
+}
+
+void free_tuple_reference_vector(Vector* references)
+{
+    for (size_t i = 0; i < references->count; i++) {
+        free_memory(references->data[i]);
+    }
+
+    free_vector(references);
+    init_vector(references);
+}
+
+const Vector* get_tuple_references(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->type == ASTVariable) {
+        ast = ast->variable.symbol;
+    }
+
+    TupleReferenceState* state = find_tuple_reference_state(analyzer, ast);
+
+    if (state) {
+        return &state->references;
+    }
+
+    static const Vector empty;
+
+    return &empty;
 }
 
 void merge_tuple_reference_vectors(Vector* destination, const Vector* source)
@@ -135,15 +226,6 @@ void merge_tuple_reference_vectors(Vector* destination, const Vector* source)
 
         append_tuple_reference(destination, access);
     }
-}
-
-static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access, size_t start, size_t slots)
-{
-    if (access.offset >= start && access.offset - start < slots) {
-        return;
-    }
-
-    add_tuple_reference(analyzer, ast, access);
 }
 
 void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, size_t slots)
@@ -167,30 +249,6 @@ void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, siz
     free_tuple_reference_vector(&previous);
 }
 
-static void copy_tuple_reference(Analyzer* analyzer, ASTNode* destination, TupleReference access, size_t start,
-    size_t offset, size_t slots)
-{
-    if (access.offset < start || access.offset - start >= slots) {
-        return;
-    }
-
-    access.offset += offset - start;
-
-    add_tuple_reference(analyzer, destination, access);
-}
-
-void copy_tuple_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t start, size_t offset,
-    size_t slots)
-{
-    const Vector* references = get_tuple_references(analyzer, source);
-
-    for (size_t i = 0; i < references->count; i++) {
-        TupleReference access = *(TupleReference*)references->data[i];
-
-        copy_tuple_reference(analyzer, destination, access, start, offset, slots);
-    }
-}
-
 void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* source)
 {
     if (!source->count) {
@@ -202,62 +260,4 @@ void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* 
     Vector* destination = create_tuple_references(analyzer, ast);
 
     copy_tuple_reference_vector(destination, source);
-}
-
-static void free_tuple_reference_state(TupleReferenceState* state)
-{
-    free_tuple_reference_vector(&state->references);
-    free_memory(state);
-}
-
-static void free_tuple_reference_bucket(TableItem* item)
-{
-    while (item) {
-        free_tuple_reference_state(item->value);
-
-        item = item->next;
-    }
-}
-
-void free_tuple_reference_states(Analyzer* analyzer)
-{
-    Table* states = &analyzer->tuple_references;
-
-    for (size_t i = 0; i < states->capacity; i++) {
-        free_tuple_reference_bucket(states->data[i]);
-    }
-
-    free_table(states);
-}
-
-static void discard_transient_tuple_reference_state(Analyzer* analyzer, TableItem* item)
-{
-    TupleReferenceState* state = item->value;
-
-    if (state->persistent) {
-        return;
-    }
-
-    delete_table_at(&analyzer->tuple_references, item->key);
-    free_tuple_reference_state(state);
-}
-
-static void discard_transient_tuple_reference_bucket(Analyzer* analyzer, TableItem* item)
-{
-    while (item) {
-        TableItem* next = item->next;
-
-        discard_transient_tuple_reference_state(analyzer, item);
-
-        item = next;
-    }
-}
-
-void discard_transient_tuple_references(Analyzer* analyzer)
-{
-    Table* states = &analyzer->tuple_references;
-
-    for (size_t i = 0; i < states->capacity; i++) {
-        discard_transient_tuple_reference_bucket(analyzer, states->data[i]);
-    }
 }

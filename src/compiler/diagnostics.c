@@ -3,6 +3,11 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+_Noreturn void binding_access_error(char* message, Token token, char* detail)
+{
+    fatal_token_error(token, detail, "%s", message);
+}
+
 _Noreturn void fatal_source_error(int line, int column, const char* format, ...)
 {
     va_list arguments;
@@ -26,16 +31,6 @@ _Noreturn void fatal_token_error(Token token, const char* suffix, const char* fo
     raise_error();
 }
 
-_Noreturn void unexpected_end_of_input_error(Token token)
-{
-    fatal_source_error(token.line, token.column, "Unexpected end of input");
-}
-
-_Noreturn void binding_access_error(char* message, Token token, char* detail)
-{
-    fatal_token_error(token, detail, "%s", message);
-}
-
 _Noreturn void redefinition_error(char* kind, Token token)
 {
     fatal_token_error(token, " is already defined", "%s ", kind);
@@ -54,4 +49,9 @@ _Noreturn void semantic_token_error(char* message, Token token)
 _Noreturn void symbol_error(const char* detail, Token token)
 {
     fatal_token_error(token, detail, "");
+}
+
+_Noreturn void unexpected_end_of_input_error(Token token)
+{
+    fatal_source_error(token.line, token.column, "Unexpected end of input");
 }

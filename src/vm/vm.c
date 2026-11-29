@@ -32,16 +32,6 @@ static void check_frame_capacity(const VM* vm, const Value* frame, int max_stack
     }
 }
 
-void enter_bytecode_function(VM* vm, const FunctionObject* function, Value* frame)
-{
-    check_frame_capacity(vm, frame, function->max_stack_count);
-
-    frame[-2] = POINTER_VALUE(vm->ip);
-    frame[-1] = POINTER_VALUE(vm->fp);
-    vm->fp = frame;
-    vm->ip = (Instruction*)function->code.data;
-}
-
 static void run(VM* vm)
 {
     uint16_t function_position = 0;
@@ -814,6 +804,29 @@ static void run(VM* vm)
     }
 }
 
+void enter_bytecode_function(VM* vm, const FunctionObject* function, Value* frame)
+{
+    check_frame_capacity(vm, frame, function->max_stack_count);
+
+    frame[-2] = POINTER_VALUE(vm->ip);
+    frame[-1] = POINTER_VALUE(vm->fp);
+    vm->fp = frame;
+    vm->ip = (Instruction*)function->code.data;
+}
+
+_Noreturn void exit_vm(VM* vm, int status)
+{
+    vm->exit_status = status;
+    vm->exit_requested = true;
+
+    longjmp(vm->exit_jump, 1);
+}
+
+void free_vm(VM* vm)
+{
+    free_value_array(&vm->globals);
+}
+
 void init_vm(VM* vm, ModuleObject* module)
 {
     vm->module = module;
@@ -824,11 +837,6 @@ void init_vm(VM* vm, ModuleObject* module)
 
     init_value_array(&vm->globals);
     resize_value_array(&vm->globals, module->global_count);
-}
-
-void free_vm(VM* vm)
-{
-    free_value_array(&vm->globals);
 }
 
 int interpret(VM* vm)
@@ -848,12 +856,4 @@ int interpret(VM* vm)
     run(vm);
 
     return vm->exit_status;
-}
-
-_Noreturn void exit_vm(VM* vm, int status)
-{
-    vm->exit_status = status;
-    vm->exit_requested = true;
-
-    longjmp(vm->exit_jump, 1);
 }

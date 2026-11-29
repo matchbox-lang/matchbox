@@ -3,15 +3,47 @@
 #include <stdio.h>
 #include <string.h>
 
-void print_token_value(Token token)
+TokenType get_assignment_binary_token(TokenType type)
 {
-    if (token.type == TokenIncompleteInput || token.type == TokenEof || token.length == 0) {
-        fprintf(stderr, "end of input");
-        
-        return;
+    switch (type) {
+        case TokenPlusEqual:        return TokenPlus;
+        case TokenMinusEqual:       return TokenMinus;
+        case TokenStarEqual:        return TokenStar;
+        case TokenSlashEqual:       return TokenSlash;
+        case TokenPercentEqual:     return TokenPercent;
+        case TokenPowerEqual:       return TokenPower;
+        case TokenAndEqual:         return TokenAmpersand;
+        case TokenOrEqual:          return TokenPipe;
+        case TokenCircumflexEqual:  return TokenCircumflex;
+        case TokenLshiftEqual:      return TokenLshift;
+        case TokenRshiftEqual:      return TokenRshift;
+        default:
+            return TokenUnknown;
     }
+}
 
-    fprintf(stderr, "%.*s", token.length, token.chars);
+TypeKind get_token_data_type(TokenType type)
+{
+    switch (type) {
+        case TokenKeywordI8:        return TypeI8;
+        case TokenKeywordI16:       return TypeI16;
+        case TokenKeywordI32:       return TypeI32;
+        case TokenKeywordI64:       return TypeI64;
+        case TokenKeywordU8:        return TypeU8;
+        case TokenKeywordU16:       return TypeU16;
+        case TokenKeywordU32:       return TypeU32;
+        case TokenKeywordU64:       return TypeU64;
+        case TokenKeywordIsize:     return TypeIsize;
+        case TokenKeywordUsize:     return TypeUsize;
+        case TokenKeywordF32:       return TypeF32;
+        case TokenKeywordF64:       return TypeF64;
+        case TokenKeywordChar:      return TypeChar;
+        case TokenKeywordString:    return TypeString;
+        case TokenKeywordBool:      return TypeBool;
+        case TokenKeywordVoid:      return TypeVoid;
+        default:
+            return TypeUnknown;
+    }
 }
 
 const char* get_token_type_name(TokenType type)
@@ -149,25 +181,6 @@ const char* get_token_type_name(TokenType type)
     return "unknown token";
 }
 
-TokenType get_assignment_binary_token(TokenType type)
-{
-    switch (type) {
-        case TokenPlusEqual:        return TokenPlus;
-        case TokenMinusEqual:       return TokenMinus;
-        case TokenStarEqual:        return TokenStar;
-        case TokenSlashEqual:       return TokenSlash;
-        case TokenPercentEqual:     return TokenPercent;
-        case TokenPowerEqual:       return TokenPower;
-        case TokenAndEqual:         return TokenAmpersand;
-        case TokenOrEqual:          return TokenPipe;
-        case TokenCircumflexEqual:  return TokenCircumflex;
-        case TokenLshiftEqual:      return TokenLshift;
-        case TokenRshiftEqual:      return TokenRshift;
-        default:
-            return TokenUnknown;
-    }
-}
-
 bool is_assignment_token(TokenType type)
 {
     switch (type) {
@@ -189,50 +202,9 @@ bool is_assignment_token(TokenType type)
     }
 }
 
-bool is_float_assignment_token(TokenType type)
+bool is_bool_operator_token(TokenType type)
 {
-    switch (type) {
-        case TokenEqual:
-        case TokenPlusEqual:
-        case TokenMinusEqual:
-        case TokenStarEqual:
-        case TokenSlashEqual:
-        case TokenPercentEqual:
-            return true;
-        default:
-            return false;
-    }
-}
-
-TypeKind get_token_data_type(TokenType type)
-{
-    switch (type) {
-        case TokenKeywordI8:        return TypeI8;
-        case TokenKeywordI16:       return TypeI16;
-        case TokenKeywordI32:       return TypeI32;
-        case TokenKeywordI64:       return TypeI64;
-        case TokenKeywordU8:        return TypeU8;
-        case TokenKeywordU16:       return TypeU16;
-        case TokenKeywordU32:       return TypeU32;
-        case TokenKeywordU64:       return TypeU64;
-        case TokenKeywordIsize:     return TypeIsize;
-        case TokenKeywordUsize:     return TypeUsize;
-        case TokenKeywordF32:       return TypeF32;
-        case TokenKeywordF64:       return TypeF64;
-        case TokenKeywordChar:      return TypeChar;
-        case TokenKeywordString:    return TypeString;
-        case TokenKeywordBool:      return TypeBool;
-        case TokenKeywordVoid:      return TypeVoid;
-        default:
-            return TypeUnknown;
-    }
-}
-
-bool is_type_token(TokenType type)
-{
-    TypeKind data_type = get_token_data_type(type);
-
-    return data_type != TypeUnknown;
+    return (is_comparison_token(type) && type != TokenSpaceship) || is_equality_token(type) || is_logical_token(type);
 }
 
 bool is_character_comparison_token(TokenType type)
@@ -277,14 +249,56 @@ bool is_equality_token(TokenType type)
     }
 }
 
+bool is_factor_token(TokenType type)
+{
+    switch (type) {
+        case TokenStar:
+        case TokenSlash:
+        case TokenPercent:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool is_float_assignment_token(TokenType type)
+{
+    switch (type) {
+        case TokenEqual:
+        case TokenPlusEqual:
+        case TokenMinusEqual:
+        case TokenStarEqual:
+        case TokenSlashEqual:
+        case TokenPercentEqual:
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool is_logical_token(TokenType type)
 {
     return type == TokenKeywordAnd || type == TokenKeywordOr;
 }
 
-bool is_bool_operator_token(TokenType type)
+bool is_match_arm_end_token(TokenType type)
 {
-    return (is_comparison_token(type) && type != TokenSpaceship) || is_equality_token(type) || is_logical_token(type);
+    return type == TokenKeywordCase || type == TokenRbrace;
+}
+
+bool is_prefix_token(TokenType type)
+{
+    switch (type) {
+        case TokenKeywordConst:
+        case TokenAmpersand:
+        case TokenCircumflex:
+        case TokenKeywordNot:
+        case TokenMinus:
+        case TokenTilde:
+            return true;
+        default:
+            return false;
+    }
 }
 
 bool is_shift_token(TokenType type)
@@ -309,41 +323,27 @@ bool is_term_token(TokenType type)
     }
 }
 
-bool is_factor_token(TokenType type)
+bool is_type_token(TokenType type)
 {
-    switch (type) {
-        case TokenStar:
-        case TokenSlash:
-        case TokenPercent:
-            return true;
-        default:
-            return false;
-    }
-}
+    TypeKind data_type = get_token_data_type(type);
 
-bool is_prefix_token(TokenType type)
-{
-    switch (type) {
-        case TokenKeywordConst:
-        case TokenAmpersand:
-        case TokenCircumflex:
-        case TokenKeywordNot:
-        case TokenMinus:
-        case TokenTilde:
-            return true;
-        default:
-            return false;
-    }
-}
-
-bool is_match_arm_end_token(TokenType type)
-{
-    return type == TokenKeywordCase || type == TokenRbrace;
+    return data_type != TypeUnknown;
 }
 
 bool is_wildcard_token(Token token)
 {
     return token.type == TokenIdentifier && token.length == 1 && token.chars[0] == '_';
+}
+
+void print_token_value(Token token)
+{
+    if (token.type == TokenIncompleteInput || token.type == TokenEof || token.length == 0) {
+        fprintf(stderr, "end of input");
+        
+        return;
+    }
+
+    fprintf(stderr, "%.*s", token.length, token.chars);
 }
 
 bool token_texts_equal(const Token* left, const Token* right)

@@ -32,35 +32,6 @@ static void register_type_alias(Analyzer* analyzer, ASTNode* ast)
     set_local_symbol(analyzer->current_scope, id, ast);
 }
 
-void register_type_aliases(Analyzer* analyzer, Vector* nodes, size_t start)
-{
-    for (size_t i = start; i < nodes->count; i++) {
-        register_type_alias(analyzer, nodes->data[i]);
-    }
-}
-
-void resolve_type_alias(Analyzer* analyzer, ASTNode* ast)
-{
-    if (ast->type_alias.resolved) {
-        return;
-    }
-
-    if (ast->type_alias.resolving) {
-        semantic_token_error("Circular type alias ", ast->type_alias.token);
-    }
-
-    Scope* previous = analyzer->current_scope;
-    ast->type_alias.resolving = true;
-    analyzer->current_scope = ast->type_alias.scope;
-
-    resolve_named_type(analyzer, &ast->type_alias.type_id, &ast->type_alias.reference_type);
-    resolve_type(analyzer, &ast->type_alias.type_id);
-
-    analyzer->current_scope = previous;
-    ast->type_alias.resolving = false;
-    ast->type_alias.resolved = true;
-}
-
 static Type substitute_tuple_alias_arguments(Analyzer* analyzer, Type type, Vector* arguments)
 {
     TupleType* tuple = create_tuple_type(type.tuple->count);
@@ -107,30 +78,6 @@ static Type substitute_alias_arguments(Analyzer* analyzer, Type type, Vector* ar
     }
 
     return resolved;
-}
-
-Type resolve_alias_conversion_type(Analyzer* analyzer, ASTNode* ast)
-{
-    StringView id = get_string_view(ast->function_call.id);
-    ASTNode* alias = get_symbol(analyzer->current_scope, id);
-
-    if (!alias || alias->type != ASTTypeAlias) {
-        return (Type){.kind = TypeUnknown};
-    }
-
-    Vector* arguments = &ast->function_call.type_args;
-
-    if (arguments->count != alias->type_alias.bindings.names.count) {
-        semantic_token_error("Incorrect type argument count for alias ", ast->function_call.token);
-    }
-
-    resolve_type_alias(analyzer, alias);
-
-    if (alias->type_alias.reference_type != RefNone) {
-        semantic_token_error("Explicit type conversions require a value type: ", ast->function_call.token);
-    }
-
-    return substitute_alias_arguments(analyzer, alias->type_alias.type_id, arguments);
 }
 
 static void parse_alias_arguments(Parser* parser, const NamedType* named, bool generic, Vector* arguments)
@@ -224,6 +171,37 @@ static void free_alias_arguments(Vector* arguments)
     free_vector(arguments);
 }
 
+void register_type_aliases(Analyzer* analyzer, Vector* nodes, size_t start)
+{
+    for (size_t i = start; i < nodes->count; i++) {
+        register_type_alias(analyzer, nodes->data[i]);
+    }
+}
+
+Type resolve_alias_conversion_type(Analyzer* analyzer, ASTNode* ast)
+{
+    StringView id = get_string_view(ast->function_call.id);
+    ASTNode* alias = get_symbol(analyzer->current_scope, id);
+
+    if (!alias || alias->type != ASTTypeAlias) {
+        return (Type){.kind = TypeUnknown};
+    }
+
+    Vector* arguments = &ast->function_call.type_args;
+
+    if (arguments->count != alias->type_alias.bindings.names.count) {
+        semantic_token_error("Incorrect type argument count for alias ", ast->function_call.token);
+    }
+
+    resolve_type_alias(analyzer, alias);
+
+    if (alias->type_alias.reference_type != RefNone) {
+        semantic_token_error("Explicit type conversions require a value type: ", ast->function_call.token);
+    }
+
+    return substitute_alias_arguments(analyzer, alias->type_alias.type_id, arguments);
+}
+
 void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference)
 {
     if (type->kind != TypeNamed) {
@@ -244,4 +222,26 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
     resolve_alias_dimensions(&parser, named, alias, type);
     free_alias_arguments(&arguments);
     free_named_type(named);
+}
+
+void resolve_type_alias(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->type_alias.resolved) {
+        return;
+    }
+
+    if (ast->type_alias.resolving) {
+        semantic_token_error("Circular type alias ", ast->type_alias.token);
+    }
+
+    Scope* previous = analyzer->current_scope;
+    ast->type_alias.resolving = true;
+    analyzer->current_scope = ast->type_alias.scope;
+
+    resolve_named_type(analyzer, &ast->type_alias.type_id, &ast->type_alias.reference_type);
+    resolve_type(analyzer, &ast->type_alias.type_id);
+
+    analyzer->current_scope = previous;
+    ast->type_alias.resolving = false;
+    ast->type_alias.resolved = true;
 }

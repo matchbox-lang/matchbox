@@ -39,10 +39,10 @@ typedef struct Compiler
     size_t test_index;
 } Compiler;
 
-void init_compiler(Compiler* compiler, ModuleObject* module);
-void free_compiler(Compiler* compiler);
 bool compile(Compiler* compiler, const char* source);
-bool compile_test(Compiler* compiler, const char* source, size_t test_index);
 CompileResult compile_repl(Compiler* compiler, const char* source);
+bool compile_test(Compiler* compiler, const char* source, size_t test_index);
+void free_compiler(Compiler* compiler);
+void init_compiler(Compiler* compiler, ModuleObject* module);
 
 #endif

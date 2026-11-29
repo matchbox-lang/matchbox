@@ -145,24 +145,24 @@ typedef struct Token
     int column;
 } Token;
 
-void print_token_value(Token token);
-const char* get_token_type_name(TokenType type);
 TokenType get_assignment_binary_token(TokenType type);
-bool is_assignment_token(TokenType type);
-bool is_float_assignment_token(TokenType type);
-bool is_type_token(TokenType type);
 TypeKind get_token_data_type(TokenType type);
+const char* get_token_type_name(TokenType type);
+bool is_assignment_token(TokenType type);
+bool is_bool_operator_token(TokenType type);
 bool is_character_comparison_token(TokenType type);
 bool is_comparison_token(TokenType type);
 bool is_equality_token(TokenType type);
+bool is_factor_token(TokenType type);
+bool is_float_assignment_token(TokenType type);
 bool is_logical_token(TokenType type);
-bool is_bool_operator_token(TokenType type);
+bool is_match_arm_end_token(TokenType type);
+bool is_prefix_token(TokenType type);
 bool is_shift_token(TokenType type);
 bool is_term_token(TokenType type);
-bool is_factor_token(TokenType type);
-bool is_prefix_token(TokenType type);
-bool is_match_arm_end_token(TokenType type);
+bool is_type_token(TokenType type);
 bool is_wildcard_token(Token token);
+void print_token_value(Token token);
 bool token_texts_equal(const Token* left, const Token* right);
 
 #endif

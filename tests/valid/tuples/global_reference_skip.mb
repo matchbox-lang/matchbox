@@ -1,0 +1,16 @@
+var number = 10
+let value = (^number, true)
+
+func flag() -> bool {
+    return value[1]
+}
+
+test "preserve moved reference" {
+    let reference = value[0]
+    let enabled = flag()
+
+    reference += 5
+
+    assert(enabled)
+    assert(reference == 15)
+}

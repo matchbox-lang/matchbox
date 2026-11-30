@@ -1,0 +1,19 @@
+let value: (i32, i32)
+
+func initialize_first() {
+    value[0] = 10
+}
+
+func initialize_second() {
+    value[1] = 20
+}
+
+test "initialize global fields" {
+    initialize_first()
+
+    assert(value[0] == 10)
+
+    initialize_second()
+
+    assert(value == (10, 20))
+}

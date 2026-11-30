@@ -283,19 +283,44 @@ static void validate_missing_variable_initializer(ASTNode* ast)
     }
 }
 
+static void initialize_deferred_tuple(ASTNode* ast)
+{
+    Type type = get_node_data_type(ast);
+
+    if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
+        return;
+    }
+
+    size_t slots = get_value_slot_count(type);
+
+    record_tuple_move(ast, 0, slots);
+}
+
+static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* expression = ast->variable_definition.expr;
+    bool previous = analyzer->aggregate_projection;
+    bool projection = expression->type == ASTVariable || expression->type == ASTIndex;
+
+    analyzer->aggregate_projection = ast->variable_definition.destructure_count && projection;
+    apply_declared_type(expression, ast->variable_definition.type_id, ast->variable_definition.reference_type);
+    analyze_node(analyzer, expression);
+    analyzer->aggregate_projection = previous;
+}
+
 static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
     ASTNode* expression = ast->variable_definition.expr;
 
     if (is_none(expression)) {
         validate_missing_variable_initializer(ast);
+        initialize_deferred_tuple(ast);
 
         return;
     }
 
     if (!analyzed) {
-        apply_declared_type(expression, ast->variable_definition.type_id, ast->variable_definition.reference_type);
-        analyze_node(analyzer, expression);
+        analyze_binding_initializer(analyzer, ast);
     }
 
     resolve_variable_type(ast, expression);
@@ -393,7 +418,12 @@ void analyze_variable(Analyzer* analyzer, ASTNode* ast)
 
     validate_constant_binding(analyzer, symbol, ast->variable.token);
 
-    if (!is_initialized(symbol)) {
+    Type type = get_node_data_type(symbol);
+    bool tuple_projection = analyzer->aggregate_projection && type.kind == TypeTuple;
+
+    tuple_projection = tuple_projection && get_reference_type(symbol) == RefNone;
+
+    if (!is_initialized(symbol) && !tuple_projection) {
         symbol_error(" is uninitialized", ast->variable.token);
     }
 

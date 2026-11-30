@@ -1,0 +1,21 @@
+let value = ([1, 2], [3, 4])
+
+func take_first() -> i32[2] {
+    let first, _ = value
+
+    return first
+}
+
+func take_second() -> i32[2] {
+    let _, second = value
+
+    return second
+}
+
+test "skip moved global field" {
+    let first = take_first()
+    let second = take_second()
+
+    assert(first[1] == 2)
+    assert(second[1] == 4)
+}

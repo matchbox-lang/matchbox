@@ -1,0 +1,10 @@
+let value = ([1, 2], [3, 4])
+
+func take_first() -> i32[2] {
+    let first, _ = value
+
+    return first
+}
+
+let first = take_first()
+let again = take_first()

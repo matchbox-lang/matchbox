@@ -1,0 +1,9 @@
+var value = ([1, 2], true)
+
+func show() {
+    print(value)
+}
+
+let items = value[0]
+
+show()

@@ -2,6 +2,7 @@
 #include "common/vector.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
 #include "compiler/scope.h"
 #include <stdint.h>
@@ -77,7 +78,7 @@ static void clear_generic_analysis(ASTNode* ast, Vector* functions)
 static void clear_function_analysis(ASTNode* ast, Vector* functions)
 {
     discard_incomplete_specializations(ast);
-    clear_function_array_effects(ast);
+    clear_function_effects(ast);
 
     ast->function_definition.scope = NULL;
     ast->function_definition.next_overload = NULL;

@@ -40,6 +40,12 @@ static void analyze_index_source(Analyzer* analyzer, ASTNode* ast)
     analyzer->aggregate_projection = ast->type == ASTVariable || ast->type == ASTIndex;
     analyze_node(analyzer, ast);
     analyzer->aggregate_projection = previous;
+
+    Type type = get_node_data_type(ast);
+
+    if (ast->type == ASTIndex && is_array_type(type.kind)) {
+        validate_aggregate_projection(ast);
+    }
 }
 
 static bool is_compatible_index(ASTNode* ast, Type type, ASTNode* constant_expression)
@@ -70,26 +76,6 @@ static void resolve_tuple_field(ASTNode* ast)
     }
 
     ast->index.index->integer_literal.value = index;
-}
-
-static void validate_runtime_index_projection(ASTNode* ast)
-{
-    ASTNode* owner = get_root_binding(ast->index.array);
-    Vector* moves = owner ? get_tuple_moves(owner) : NULL;
-
-    if (!moves || !moves->count) {
-        return;
-    }
-
-    ASTNode* source = ast->index.array;
-    size_t offset = get_ownership_binding_offset(source);
-    Type type = get_node_data_type(source);
-    size_t slots = get_ownership_slot_count(type);
-    bool moved = tuple_moves_overlap(moves, offset, slots);
-
-    if (moved) {
-        semantic_error("Cannot index an array with moved elements at runtime", ast->index.token);
-    }
 }
 
 void analyze_index(Analyzer* analyzer, ASTNode* ast)
@@ -137,8 +123,6 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     }
 
     if (!ast->index.constant) {
-        validate_runtime_index_projection(ast);
-
         return;
     }
 
@@ -147,10 +131,6 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     }
 
     ast->index.position = (size_t)value;
-
-    if (!analyzer->aggregate_projection || !is_owned_type(ast->index.type_id)) {
-        validate_aggregate_projection(ast);
-    }
 }
 
 static void validate_index_mutation(ASTNode* ast)

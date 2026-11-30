@@ -1,0 +1,37 @@
+test "preserve skipped fields" {
+    let value = ([1, 2], [3, 4], true)
+    let first, _, _ = value
+
+    assert(first[0] == 1)
+    assert(value[1][0] == 3)
+    assert(value[2])
+
+    value[0] = [5, 6]
+
+    assert(value[0][1] == 6)
+}
+
+test "skip unavailable fields" {
+    let value: (i32, i32, i32)
+    value[1] = 20
+
+    let _, middle, _ = value
+
+    assert(middle == 20)
+
+    value[0] = 10
+    value[2] = 30
+    
+    let _, _, _ = value
+
+    assert(value == (10, 20, 30))
+}
+
+test "skip moved fields" {
+    let value = ([1, 2], [3, 4])
+    let first, _ = value
+    let _, second = value
+
+    assert(first[1] == 2)
+    assert(second[1] == 4)
+}

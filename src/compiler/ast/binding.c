@@ -131,7 +131,7 @@ void record_tuple_move(ASTNode* binding, size_t start, size_t slots)
     Vector* moves = get_tuple_moves(binding);
 
     for (size_t i = 0; i < slots; i++) {
-        push_vector_item(moves, (void*)(uintptr_t)(start + i + 1));
+        append_tuple_move(moves, (void*)(uintptr_t)(start + i + 1));
     }
 
     mark_address_taken(binding);

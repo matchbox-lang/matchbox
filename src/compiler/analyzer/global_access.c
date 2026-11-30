@@ -9,7 +9,7 @@
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
-#include "compiler/ast/function.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -30,17 +30,24 @@ static bool is_function_in_path(FunctionPath* path, ASTNode* function)
 static void validate_global_access_in_nodes(Analyzer* analyzer, Vector* nodes)
 {
     size_t count = count_vector(nodes);
+    Vector* previous_nodes = analyzer->current_nodes;
+    size_t previous_next = analyzer->next_node;
 
     for (size_t i = 0; i < count; i++) {
         ASTNode* node = get_vector_at(nodes, i);
 
+        analyzer->current_nodes = nodes;
+        analyzer->next_node = i + 1;
         validate_node_global_access(analyzer, node);
     }
+
+    analyzer->current_nodes = previous_nodes;
+    analyzer->next_node = previous_next;
 }
 
-static void validate_function_array_moves(Analyzer* analyzer, ASTNode* function)
+static void validate_function_binding_moves(Analyzer* analyzer, ASTNode* function)
 {
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
+    FunctionEffects* effects = function->function_definition.effects;
     if (!effects) {
         return;
     }
@@ -52,18 +59,18 @@ static void validate_function_array_moves(Analyzer* analyzer, ASTNode* function)
     }
 }
 
-static void validate_function_array_initialization(ASTNode* function, ASTNode* symbol, bool recursive)
+static void validate_function_binding_initialization(ASTNode* function, ASTNode* symbol, bool recursive)
 {
     bool initialized = symbol->variable_definition.binding_state != BindingUninitialized;
 
     if (symbol->variable_definition.binding_type != BindingMutable && (recursive || initialized)) {
-        semantic_error("Function may reinitialize a fixed array binding", function->function_definition.token);
+        semantic_error("Function may reinitialize a fixed binding", function->function_definition.token);
     }
 }
 
-static void validate_function_array_initializations(ASTNode* function, bool recursive)
+static void validate_function_binding_initializations(ASTNode* function, bool recursive)
 {
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
+    FunctionEffects* effects = function->function_definition.effects;
     if (!effects) {
         return;
     }
@@ -71,7 +78,7 @@ static void validate_function_array_initializations(ASTNode* function, bool recu
     Vector* bindings = &effects->possible_initializations;
 
     for (size_t i = 0; i < bindings->count; i++) {
-        validate_function_array_initialization(function, bindings->data[i], recursive);
+        validate_function_binding_initialization(function, bindings->data[i], recursive);
     }
 }
 
@@ -131,7 +138,7 @@ static void validate_prefix_global_access(Analyzer* analyzer, ASTNode* ast)
     validate_node_global_access(analyzer, ast->prefix.expr);
 }
 
-static void validate_global_aggregate_projection(ASTNode* ast)
+static void validate_global_aggregate_projection(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* owner = get_root_binding(ast->index.array);
     Type type = get_node_data_type(ast->index.array);
@@ -141,14 +148,25 @@ static void validate_global_aggregate_projection(ASTNode* ast)
         return;
     }
 
-    validate_aggregate_projection(ast);
+    bool tuple_projection = analyzer->aggregate_projection && ast->index.type_id.kind == TypeTuple;
+
+    if (!tuple_projection) {
+        validate_aggregate_projection(ast);
+    }
 }
 
 static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
 {
-    validate_global_aggregate_projection(ast);
-    validate_node_global_access(analyzer, ast->index.array);
+    validate_global_aggregate_projection(analyzer, ast);
+
+    bool previous = analyzer->aggregate_projection;
+    ASTNode* source = ast->index.array;
+
+    analyzer->aggregate_projection = source->type == ASTVariable || source->type == ASTIndex;
+    validate_node_global_access(analyzer, source);
+    analyzer->aggregate_projection = false;
     validate_node_global_access(analyzer, ast->index.index);
+    analyzer->aggregate_projection = previous;
 
     if (ast->type != ASTIndexAssignment) {
         return;
@@ -184,6 +202,43 @@ static void validate_slice_global_access(Analyzer* analyzer, ASTNode* ast)
     validate_node_global_access(analyzer, expression);
     validate_node_global_access(analyzer, ast->slice.start);
     validate_node_global_access(analyzer, ast->slice.end);
+}
+
+static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* origin, Token token)
+{
+    Scope* scope = get_scope(origin);
+    Type type = get_node_data_type(origin);
+
+    if (!is_top_level_scope(scope) || type.kind != TypeTuple || analyzer->aggregate_projection) {
+        return;
+    }
+
+    Vector* moves = get_tuple_moves(origin);
+    bool available = is_initialized(origin) && !is_moved(origin) && !moves->count;
+
+    if (!available) {
+        semantic_error("Function requires a fully initialized and available tuple", token);
+    }
+}
+
+static void validate_variable_global_access(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* origin = get_reference_origin_or_self(ast->variable.symbol);
+
+    validate_whole_tuple_global_access(analyzer, origin, ast->variable.token);
+    validate_global_binding_access(analyzer, origin, RefShared, ast->variable.token);
+}
+
+static void validate_initializer_global_access(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* expression = ast->variable_definition.expr;
+    bool previous = analyzer->aggregate_projection;
+    bool projection = expression->type == ASTVariable || expression->type == ASTIndex;
+
+    analyzer->aggregate_projection = ast->variable_definition.destructure_count && projection;
+    validate_node_global_access(analyzer, expression);
+    validate_destructuring_source(analyzer, ast);
+    analyzer->aggregate_projection = previous;
 }
 
 static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
@@ -251,13 +306,11 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
         case ASTReturn:
             validate_node_global_access(analyzer, ast->return_statement.expr);
             break;
-        case ASTVariable: {
-            ASTNode* origin = get_reference_origin_or_self(ast->variable.symbol);
-            validate_global_binding_access(analyzer, origin, RefShared, ast->variable.token);
+        case ASTVariable:
+            validate_variable_global_access(analyzer, ast);
             break;
-        }
         case ASTVariableDefinition:
-            validate_node_global_access(analyzer, ast->variable_definition.expr);
+            validate_initializer_global_access(analyzer, ast);
             break;
         default:
             break;
@@ -275,7 +328,7 @@ bool contains_binding(const Vector* bindings, const ASTNode* symbol)
     return position < bindings->count;
 }
 
-void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool moves_arrays)
+void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool apply_effects)
 {
     if (analyzer->constant_scope && is_function_in_path(analyzer->constant_functions, function)) {
         semantic_token_error("Cannot evaluate incomplete function ", function->function_definition.token);
@@ -283,7 +336,7 @@ void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool
 
     bool recursive = is_function_in_path(analyzer->function_path, function);
 
-    validate_function_array_initializations(function, recursive);
+    validate_function_binding_initializations(function, recursive);
 
     if (recursive) {
         return;
@@ -292,10 +345,10 @@ void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool
     FunctionPath path = {function, analyzer->function_path};
     analyzer->function_path = &path;
 
-    validate_function_array_moves(analyzer, function);
+    validate_function_binding_moves(analyzer, function);
     validate_global_access_in_nodes(analyzer, &function->function_definition.body->compound.statements);
 
-    if (moves_arrays) {
+    if (apply_effects) {
         apply_function_ownership_effects(analyzer, function);
     }
 
@@ -316,7 +369,7 @@ void validate_global_binding_access(Analyzer* analyzer, ASTNode* origin, Referen
     bool moved = is_moved(origin);
 
     if (is_owned_type(value_type) && moved) {
-        semantic_error("Function cannot access a moved array", token);
+        semantic_error("Function cannot access a moved binding", token);
     }
 
     if (type == RefShared && has_exclusive_access(origin)) {

@@ -1,0 +1,41 @@
+test "discard elements" {
+    let first, _, _ = ["H", "i", "!"]
+    let _, middle, _ = [[1, 2], [3, 4], [5, 6]]
+    let _, _, _ = [1, 2, 3]
+
+    assert(first == "H")
+    assert(middle[0] == 3)
+    assert(middle[1] == 4)
+}
+
+test "destructure tuple elements" {
+    let values = [(items: [1, 2], flag: true), (items: [3, 4], flag: false)]
+    let first, _ = values
+    
+    first.items[0] = 10
+
+    assert(first.items[0] == 10)
+    assert(first.flag)
+}
+
+test "constant wildcards" {
+    const FIRST, _, _ = [1, 2, 3]
+    const _, SECOND, _ = (1, 2, 3)
+
+    assert(FIRST == 1)
+    assert(SECOND == 2)
+}
+
+var calls = 0
+
+func source() -> i32[2] {
+    calls += 1
+
+    return [1, 2]
+}
+
+test "discard source once" {
+    let _, _ = source()
+
+    assert(calls == 1)
+}

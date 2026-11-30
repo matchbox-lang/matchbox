@@ -12,7 +12,7 @@
 
 typedef struct Builtin Builtin;
 typedef struct GenericFunction GenericFunction;
-typedef struct FunctionArrayEffects FunctionArrayEffects;
+typedef struct FunctionEffects FunctionEffects;
 typedef struct Scope Scope;
 typedef struct StringObject StringObject;
 
@@ -201,7 +201,7 @@ typedef struct ASTNode
             StringObject* id;
             Token token;
             Vector params;
-            FunctionArrayEffects* array_effects;
+            FunctionEffects* effects;
             GenericFunction* generics;
             bool has_explicit_return_type;
             bool signature_resolved;
@@ -314,10 +314,8 @@ typedef struct ASTNode
     };
 } ASTNode;
 
-void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores);
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
-void clear_function_array_effects(ASTNode* function);
 void convert_tuple_initializer(ASTNode* ast, Type type);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
@@ -331,7 +329,6 @@ ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_
 ASTNode* create_conversion_node(Token token, ASTNode* expr, Type type_id);
 ASTNode* create_float_node(Token token, double value, Type type_id);
 ASTNode* create_for_node(Token token);
-FunctionArrayEffects* create_function_array_effects(ASTNode* function);
 ASTNode* create_function_call_node(Token token);
 ASTNode* create_function_definition_node(Token token, StringObject* id);
 ASTNode* create_integer_node(Token token, uint64_t value, Type type_id);

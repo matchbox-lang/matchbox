@@ -1,0 +1,3 @@
+let first, _ = (1, 2)
+
+print(_)

@@ -1,0 +1,40 @@
+test "initialize fields" {
+    let value: (x: i32, y: i64)
+    value.x = 10
+
+    assert(value.x == 10)
+
+    value.y = 20
+
+    assert(value == (x: 10, y: 20))
+}
+
+test "initialize nested fields" {
+    let value: (inner: (i32, i32), items: i32[2])
+    value.inner[1] = 2
+    value.items = [3, 4]
+
+    assert(value.items[0] == 3)
+    assert(value.inner[1] == 2)
+
+    value.inner[0] = 1
+
+    assert(value.inner == (1, 2))
+}
+
+test "initialize branches" {
+    var condition = true
+    let value: (i32, bool)
+
+    if condition {
+        value[0] = 10
+    } else {
+        value[0] = 20
+    }
+
+    assert(value[0] == 10)
+
+    value[1] = true
+
+    assert(value == (10, true))
+}

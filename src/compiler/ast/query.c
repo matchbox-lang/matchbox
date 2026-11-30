@@ -1,6 +1,7 @@
 #include "compiler/ast/query.h"
 #include "builtin/builtin.h"
 #include "common/array_type.h"
+#include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
@@ -117,8 +118,12 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
     }
 
     Type type = get_node_data_type(ast->index.array);
+    if (type.kind != TypeTuple) {
+        return 0;
+    }
+
     size_t offset = get_ownership_binding_offset(ast->index.array);
-    size_t element = get_ownership_element_offset(type, ast->index.position);
+    size_t element = type.tuple->elements[ast->index.position].offset;
 
     return offset + element;
 }

@@ -23,5 +23,6 @@ const Vector* get_tuple_references(Analyzer* analyzer, ASTNode* ast);
 void merge_tuple_reference_vectors(Vector* destination, const Vector* source);
 void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, size_t slots);
 void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* source);
+bool tuple_reference_vectors_equal(const Vector* left, const Vector* right);
 
 #endif

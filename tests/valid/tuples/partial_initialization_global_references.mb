@@ -1,0 +1,17 @@
+var number = 10
+let value: (item: ^i32, flag: bool)
+
+func initialize_reference() {
+    value.item = ^number
+    value.flag = true
+}
+
+test "initialize global reference" {
+    initialize_reference()
+    let reference, _ = value
+
+    reference += 5
+
+    assert(reference == 15)
+    assert(value.flag)
+}

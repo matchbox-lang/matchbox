@@ -1,0 +1,3 @@
+let value: (items: i32[2], flag: bool)
+
+value.items[0] = 10

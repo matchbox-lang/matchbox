@@ -1,11 +1,10 @@
-test "nested restoration" {
+test "restore array field" {
     var container = (matrix: [[1, 2], [3, 4]], flag: true)
     let first, second = container.matrix
 
     assert(container.flag)
 
-    container.matrix[0] = [5, 6]
-    container.matrix[1] = [7, 8]
+    container.matrix = [[5, 6], [7, 8]]
     
     let restored = container
 

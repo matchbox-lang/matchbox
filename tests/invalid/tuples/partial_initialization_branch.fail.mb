@@ -1,0 +1,8 @@
+var condition = true
+let value: (i32, i32)
+
+if condition {
+    value[0] = 10
+}
+
+print(value[0])

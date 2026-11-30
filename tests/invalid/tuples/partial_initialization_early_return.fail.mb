@@ -1,0 +1,14 @@
+let value: (i32, i32)
+
+func initialize(condition: bool) -> i32 {
+    if condition {
+        return 0
+    }
+
+    value[0] = 10
+
+    return 1
+}
+
+initialize(true)
+print(value[0])

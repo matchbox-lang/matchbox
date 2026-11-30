@@ -1,0 +1,14 @@
+test "initialize references" {
+    var number = 10
+    let value: (item: ^i32, flag: bool)
+
+    value.item = ^number
+    value.flag = true
+    
+    let reference, _ = value
+
+    reference += 5
+
+    assert(reference == 15)
+    assert(value.flag)
+}

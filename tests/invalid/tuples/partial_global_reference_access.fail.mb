@@ -1,0 +1,13 @@
+var number = 10
+let value: (item: ^i32, flag: bool)
+
+func initialize() {
+    value.item = ^number
+    value.flag = true
+}
+
+initialize()
+
+let conflicting = ^number
+
+print(value.item)

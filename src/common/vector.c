@@ -14,6 +14,15 @@ void free_vector(Vector* vector)
     free_memory(vector->data);
 }
 
+void free_vector_items(Vector* vector)
+{
+    for (size_t i = 0; i < vector->count; i++) {
+        free_memory(vector->data[i]);
+    }
+
+    free_vector(vector);
+}
+
 void* get_vector_at(const Vector* vector, size_t index)
 {
     if (index >= vector->count) {

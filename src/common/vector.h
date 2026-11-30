@@ -12,6 +12,7 @@ typedef struct Vector
 
 size_t count_vector(const Vector* vector);
 void free_vector(Vector* vector);
+void free_vector_items(Vector* vector);
 void* get_vector_at(const Vector* vector, size_t index);
 void init_vector(Vector* vector);
 void* pop_vector_item(Vector* vector);

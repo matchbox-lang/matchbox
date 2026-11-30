@@ -4,7 +4,7 @@
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
-#include "compiler/ast/function.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -13,15 +13,6 @@
 #include "runtime/string_object.h"
 
 static void free_type_dimensions(Type type);
-
-static void free_tuple_move_effects(Vector* effects)
-{
-    for (size_t i = 0; i < effects->count; i++) {
-        free_memory(effects->data[i]);
-    }
-
-    free_vector(effects);
-}
 
 static void free_ast_node_vector(Vector* nodes)
 {
@@ -32,15 +23,6 @@ static void free_ast_node_vector(Vector* nodes)
     }
 
     free_vector(nodes);
-}
-
-static void free_item_vector(Vector* items)
-{
-    for (size_t i = 0; i < items->count; i++) {
-        free_memory(items->data[i]);
-    }
-
-    free_vector(items);
 }
 
 static void free_match_arms(Vector* arms)
@@ -108,7 +90,7 @@ static void free_function_generics(GenericFunction* generics)
         return;
     }
 
-    free_item_vector(&generics->bindings.names);
+    free_vector_items(&generics->bindings.names);
     free_type_argument_vector(&generics->bindings.arguments);
     free_ast_node(generics->specializations);
     free_memory(generics);
@@ -138,17 +120,6 @@ static bool parameter_signatures_equal(ASTNode* left, ASTNode* right)
     return types_equal(left->parameter.type_id, right->parameter.type_id);
 }
 
-void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores)
-{
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    TupleMoveEffect* move = allocate_memory(sizeof(TupleMoveEffect));
-    move->symbol = symbol;
-    move->offset = offset;
-    move->restores = restores;
-
-    push_vector_item(&effects->tuple_moves, move);
-}
-
 Type add_implicit_generic_parameter(ASTNode* function, Token token)
 {
     GenericBindings* bindings = &function->function_definition.generics->bindings;
@@ -173,23 +144,6 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
 
     push_vector_item(&ast->tuple.field_names, field);
     push_vector_item(&ast->tuple.elements, element);
-}
-
-void clear_function_array_effects(ASTNode* function)
-{
-    FunctionArrayEffects* effects = function->function_definition.array_effects;
-    if (!effects) {
-        return;
-    }
-
-    free_vector(&effects->moves);
-    free_tuple_move_effects(&effects->tuple_moves);
-    free_vector(&effects->initializations);
-    free_vector(&effects->possible_initializations);
-    free_vector(&effects->uninitialized_returns);
-    free_memory(effects);
-
-    function->function_definition.array_effects = NULL;
 }
 
 void convert_tuple_initializer(ASTNode* ast, Type type)
@@ -382,20 +336,6 @@ ASTNode* create_for_node(Token token)
     ast->for_statement.token = token;
 
     return ast;
-}
-
-FunctionArrayEffects* create_function_array_effects(ASTNode* function)
-{
-    FunctionArrayEffects* effects = allocate_zeroed_memory(1, sizeof(FunctionArrayEffects));
-    function->function_definition.array_effects = effects;
-
-    init_vector(&effects->moves);
-    init_vector(&effects->tuple_moves);
-    init_vector(&effects->initializations);
-    init_vector(&effects->possible_initializations);
-    init_vector(&effects->uninitialized_returns);
-
-    return effects;
 }
 
 ASTNode* create_function_call_node(Token token)
@@ -617,7 +557,7 @@ void free_ast_node(ASTNode* ast)
         case ASTTuple:
             free_type_dimensions(ast->tuple.type_id);
             free_ast_node_vector(&ast->tuple.elements);
-            free_item_vector(&ast->tuple.field_names);
+            free_vector_items(&ast->tuple.field_names);
             break;
         case ASTSlice:
             free_ast_node(ast->slice.expr);
@@ -666,12 +606,12 @@ void free_ast_node(ASTNode* ast)
             free_type_dimensions(ast->function_definition.return_type_id);
             free_string_object(ast->function_definition.id);
             free_ast_node_vector(&ast->function_definition.params);
-            clear_function_array_effects(ast);
+            clear_function_effects(ast);
             free_ast_node(ast->function_definition.body);
             break;
         case ASTTypeAlias:
             free_type_dimensions(ast->type_alias.type_id);
-            free_item_vector(&ast->type_alias.bindings.names);
+            free_vector_items(&ast->type_alias.bindings.names);
             free_vector(&ast->type_alias.bindings.arguments);
             free_string_object(ast->type_alias.id);
             break;
@@ -817,32 +757,59 @@ StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
     return *(StringView*)ast->tuple.field_names.data[index];
 }
 
-void initialize_destructuring(ASTNode* group, ASTNode* source)
+static bool initialize_destructured_wildcard(ASTNode* group, ASTNode* binding)
 {
+    Token token = binding->variable_definition.token;
+    bool wildcard = token.length == 1 && token.chars[0] == '_';
+
+    if (!wildcard) {
+        return false;
+    }
+
+    free_ast_node(binding);
+
+    ASTNode* skipped = create_ast_node(ASTNone);
+
+    push_vector_item(&group->compound.statements, skipped);
+
+    return true;
+}
+
+static void initialize_destructured_binding(ASTNode* group, ASTNode* source, ASTNode* binding, size_t position)
+{
+    if (initialize_destructured_wildcard(group, binding)) {
+        return;
+    }
+
+    Token binding_token = binding->variable_definition.token;
     Token token = source->variable_definition.token;
     Type index_type = {.kind = TypeUsize};
-    
-    source->variable_definition.destructure_count = group->compound.statements.count;
+    ASTNode* index = create_ast_node(ASTIndex);
+
+    index->index.token = binding_token;
+    index->index.array = create_variable_node(token);
+    index->index.index = create_integer_node(token, position, index_type);
+    binding->variable_definition.expr = index;
+    wrap_destructured_constant(binding, token);
+    push_vector_item(&group->compound.statements, binding);
+}
+
+void initialize_destructuring(ASTNode* group, ASTNode* source)
+{
+    Vector bindings = group->compound.statements;
+    size_t count = bindings.count;
+
+    source->variable_definition.destructure_count = count;
+    group->compound.statements = (Vector){0};
     group->compound.destructuring = true;
-
-    for (size_t i = 0; i < group->compound.statements.count; i++) {
-        ASTNode* binding = group->compound.statements.data[i];
-        ASTNode* index = create_ast_node(ASTIndex);
-        index->index.token = token;
-        index->index.array = create_variable_node(token);
-        index->index.index = create_integer_node(token, i, index_type);
-        binding->variable_definition.expr = index;
-
-        wrap_destructured_constant(binding, token);
-    }
-
+    
     push_vector_item(&group->compound.statements, source);
 
-    for (size_t i = group->compound.statements.count - 1; i > 0; i--) {
-        group->compound.statements.data[i] = group->compound.statements.data[i - 1];
+    for (size_t i = 0; i < count; i++) {
+        initialize_destructured_binding(group, source, bindings.data[i], i);
     }
 
-    group->compound.statements.data[0] = source;
+    free_vector(&bindings);
 }
 
 void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source)

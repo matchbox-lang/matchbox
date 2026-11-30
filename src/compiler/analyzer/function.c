@@ -790,12 +790,12 @@ void analyze_function(Analyzer* analyzer, ASTNode* ast)
     }
 
     ASTNode* previous = validate_function_declaration(analyzer, ast);
-    Vector array_states;
+    Vector ownership_states;
 
-    capture_ownership_states(analyzer, &array_states, analyzer->current_scope);
+    capture_ownership_states(analyzer, &ownership_states, analyzer->current_scope);
     analyze_scoped_function(analyzer, ast, previous);
     resolve_function_return_value_type(ast);
-    record_function_array_moves(analyzer, ast, &array_states);
+    record_function_binding_moves(analyzer, ast, &ownership_states);
 }
 
 void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
@@ -861,7 +861,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
     consume_owned_value(analyzer, ast->return_statement.expr);
-    record_array_return_initializations(analyzer);
+    record_return_initializations(analyzer);
 
     track_tuple_return(analyzer, ast);
 

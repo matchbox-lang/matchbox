@@ -194,11 +194,7 @@ void free_tuple_reference_states(Analyzer* analyzer)
 
 void free_tuple_reference_vector(Vector* references)
 {
-    for (size_t i = 0; i < references->count; i++) {
-        free_memory(references->data[i]);
-    }
-
-    free_vector(references);
+    free_vector_items(references);
     init_vector(references);
 }
 
@@ -260,4 +256,19 @@ void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* 
     Vector* destination = create_tuple_references(analyzer, ast);
 
     copy_tuple_reference_vector(destination, source);
+}
+
+bool tuple_reference_vectors_equal(const Vector* left, const Vector* right)
+{
+    if (left->count != right->count) {
+        return false;
+    }
+
+    size_t index = 0;
+
+    while (index < left->count && tuple_references_equal(left->data[index], right->data[index])) {
+        index++;
+    }
+
+    return index == left->count;
 }

@@ -9,8 +9,6 @@ test "copy elements" {
     assert(SECOND == 2)
     assert(first == 5)
     assert(second == 6)
-    assert(values[0] == 3)
-    assert(values[1] == 4)
 }
 
 test "reference source" {

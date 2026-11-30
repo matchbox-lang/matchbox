@@ -1,0 +1,7 @@
+let values = [[1, 2], [3, 4]]
+var index: usize = 0
+
+while index < 2 {
+    let item = values[index]
+    index += 1
+}

@@ -22,19 +22,20 @@ void analyze_ownership_branch(Analyzer* analyzer, Vector* states, ASTNode* branc
 void apply_function_ownership_effects(Analyzer* analyzer, ASTNode* function);
 void apply_ownership_states(Analyzer* analyzer, Vector* states);
 void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope);
-bool consume_aggregate_element(Analyzer* analyzer, ASTNode* ast);
+void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast);
 bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression);
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast);
 void copy_ownership_states(Vector* destination, Vector* source);
 void free_ownership_states(Vector* states);
 void merge_ownership_outcome(Analyzer* analyzer, Vector* merged_states, Vector* states, bool* initialized);
 void merge_ownership_states(Analyzer* analyzer, Vector* then_states, Vector* else_states);
-void record_array_return_initializations(Analyzer* analyzer);
-void record_function_array_moves(Analyzer* analyzer, ASTNode* function, Vector* states);
+void record_function_binding_moves(Analyzer* analyzer, ASTNode* function, Vector* states);
+void record_return_initializations(Analyzer* analyzer);
 void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNode* branch, ASTNode* binding);
 void restore_aggregate_element(ASTNode* ast);
 void update_ownership_states(Analyzer* analyzer, Vector* states);
 void validate_aggregate_projection(ASTNode* ast);
+void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding);
 void validate_loop_ownership(Vector* entry_states, Token token);
 
 #endif

@@ -1,0 +1,4 @@
+let value: (i32, i32)
+value[0] = 10
+
+let reference = &value

@@ -1,4 +1,4 @@
-type Values = i32[2]
+alias Values = i32[2]
 
 test "deferred array alias initialization" {
     let values: Values

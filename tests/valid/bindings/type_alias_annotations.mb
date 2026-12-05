@@ -1,7 +1,7 @@
-type Integer = i32
-type Text = string
-type View[T] = &T[]
-type TextView = &Text
+alias Integer = i32
+alias Text = string
+alias TextView = &Text
+alias View[T] = &T[]
 
 func sum(values: View[Integer]) -> Integer {
     return values[0] + values[1]

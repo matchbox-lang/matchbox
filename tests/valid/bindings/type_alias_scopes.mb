@@ -1,7 +1,7 @@
-type Number = i32
+alias Number = i32
 
 func value[T](input: T) -> T {
-    type Local = T
+    alias Local = T
     
     let result: Local = input
 
@@ -9,7 +9,7 @@ func value[T](input: T) -> T {
 }
 
 test "type alias scopes" {
-    type Number = f64
+    alias Number = f64
 
     let local: Number = 2.5
     let result = value(7)

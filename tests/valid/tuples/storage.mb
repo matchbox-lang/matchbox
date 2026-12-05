@@ -1,5 +1,5 @@
-type Pair = (i64, string)
-type Result[T] = (bool, T)
+alias Pair = (i64, string)
+alias Result[T] = (bool, T)
 
 func update(value: ^Pair) {
     value[0] += 2

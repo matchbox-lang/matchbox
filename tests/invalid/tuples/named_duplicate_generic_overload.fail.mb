@@ -1,5 +1,5 @@
-type Range[T] = (start: T, end: T)
-type Interval[T] = (start: T, end: T)
+alias Interval[T] = (start: T, end: T)
+alias Range[T] = (start: T, end: T)
 
 func display(value: Range[i32]) {}
 func display(value: Interval[i32]) {}

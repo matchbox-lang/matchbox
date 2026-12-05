@@ -1,6 +1,6 @@
 #include "compiler/parser/type.h"
 #include "common/array_type.h"
-#include "compiler/ast/type_alias.h"
+#include "compiler/ast/named_type.h"
 #include "compiler/parser/array.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
@@ -14,33 +14,29 @@ static _Noreturn void expected_type_error(Token token)
     fatal_token_error(token, "", "Expected type but found ");
 }
 
-static bool parse_type_alias_target(Parser* parser, ASTNode* ast)
+static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
 {
     if (is_end_of_file(parser)) {
         return false;
     }
 
-    ast->type_alias.nominal = parser->current_token.type == TokenColon;
+    consume(parser, TokenEqual);
 
-    TokenType separator = ast->type_alias.nominal ? TokenColon : TokenEqual;
-
-    consume(parser, separator);
-
-    return parse_declared_type(parser, &ast->type_alias.type_id, &ast->type_alias.reference_type);
+    return parse_declared_type(parser, &ast->type_declaration.type_id, &ast->type_declaration.reference_type);
 }
 
-static bool parse_type_alias_definition(Parser* parser, ASTNode* ast)
+static bool parse_type_declaration_definition(Parser* parser, ASTNode* ast)
 {
     consume(parser, TokenIdentifier);
 
-    if (!parse_generic_type_names(parser, &ast->type_alias.bindings.names)) {
+    if (!parse_generic_type_names(parser, &ast->type_declaration.bindings.names)) {
         return false;
     }
 
     GenericBindings* parent = parser->generic_bindings;
-    ast->type_alias.bindings.parent = parent;
-    parser->generic_bindings = &ast->type_alias.bindings;
-    bool complete = parse_type_alias_target(parser, ast);
+    ast->type_declaration.bindings.parent = parent;
+    parser->generic_bindings = &ast->type_declaration.bindings;
+    bool complete = parse_type_declaration_target(parser, ast);
     parser->generic_bindings = parent;
 
     return complete;
@@ -135,9 +131,11 @@ ReferenceType parse_reference_type(Parser* parser)
     return RefNone;
 }
 
-ASTNode* parse_type_alias(Parser* parser)
+ASTNode* parse_type_declaration(Parser* parser)
 {
-    consume(parser, TokenKeywordType);
+    bool nominal = parser->current_token.type == TokenKeywordType;
+
+    consume(parser, parser->current_token.type);
 
     if (is_end_of_file(parser)) {
         return NULL;
@@ -145,9 +143,9 @@ ASTNode* parse_type_alias(Parser* parser)
 
     Token token = parser->current_token;
     StringObject* id = copy_string_object(token.chars, token.length);
-    ASTNode* ast = create_type_alias_node(token, id);
+    ASTNode* ast = create_type_declaration_node(token, id, nominal);
 
-    if (!parse_type_alias_definition(parser, ast)) {
+    if (!parse_type_declaration_definition(parser, ast)) {
         free_ast_node(ast);
 
         return NULL;

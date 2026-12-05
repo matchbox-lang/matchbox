@@ -1,6 +1,6 @@
-type Position = (x: i32, y: i32)
-type Point = (x: i32, y: i32)
-type Size = (width: i32, height: i32)
+alias Point = (x: i32, y: i32)
+alias Position = (x: i32, y: i32)
+alias Size = (width: i32, height: i32)
 
 func translate(value: Point) -> Position {
     return (value.x + 1, value.y + 2)

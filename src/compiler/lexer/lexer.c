@@ -16,6 +16,7 @@ static bool skip_whitespace(Lexer* lexer);
 static void skip_discovery_interpolation(Lexer* lexer);
 
 static const Keyword keywords[] = {
+    {"alias",       5, TokenKeywordAlias},
     {"alignof",     7, TokenKeywordAlignof},
     {"and",         3, TokenKeywordAnd},
     {"as",          2, TokenKeywordAs},

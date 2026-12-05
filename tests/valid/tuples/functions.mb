@@ -1,4 +1,4 @@
-type Product = (string, f32)
+alias Product = (string, f32)
 
 func get_product() -> Product {
     return ("LT-1000", 1099.99)

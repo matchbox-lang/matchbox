@@ -1,2 +1,2 @@
-type Number = i32
-type Number = f64
+alias Number = i32
+alias Number = f64

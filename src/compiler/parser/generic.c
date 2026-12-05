@@ -1,7 +1,7 @@
 #include "compiler/parser/generic.h"
 #include "common/memory.h"
 #include "compiler/ast/generic.h"
-#include "compiler/ast/type_alias.h"
+#include "compiler/ast/named_type.h"
 #include "compiler/lexer/token.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
@@ -55,7 +55,7 @@ static GenericBindings* find_named_type_bindings(GenericBindings* bindings)
     return bindings;
 }
 
-static Type parse_alias_type(Parser* parser, Token token, ReferenceType reference_type, bool* complete)
+static Type parse_named_type_reference(Parser* parser, Token token, ReferenceType reference_type, bool* complete)
 {
     NamedType* named = allocate_zeroed_memory(1, sizeof(NamedType));
     named->token = token;
@@ -184,7 +184,7 @@ Type parse_named_type(Parser* parser, Token token, ReferenceType reference_type,
         return type;
     }
 
-    return parse_alias_type(parser, token, reference_type, complete);
+    return parse_named_type_reference(parser, token, reference_type, complete);
 }
 
 bool parse_type_arguments(Parser* parser, Vector* types)

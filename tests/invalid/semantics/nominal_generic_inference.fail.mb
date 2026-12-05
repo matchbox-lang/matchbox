@@ -1,4 +1,4 @@
-type Id[T]: T
+type Id[T] = T
 
 func same[T](left: Id[T], right: Id[T]) -> bool {
     return left == right

@@ -1,4 +1,4 @@
-type Range[T] = (start: T, end: T)
+alias Range[T] = (start: T, end: T)
 
 func range_end(value: Range[i32]) -> i32 {
     return value.end

@@ -142,8 +142,9 @@ bool parse_braced_block(Parser* parser, ASTNode** block)
 ASTNode* parse_statement(Parser* parser)
 {
     switch (parser->current_token.type) {
+        case TokenKeywordAlias:
         case TokenKeywordType:
-            return parse_type_alias(parser);
+            return parse_type_declaration(parser);
         case TokenKeywordFunc:
             return parse_function_definition(parser);
         case TokenKeywordTest:

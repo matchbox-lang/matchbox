@@ -2,9 +2,9 @@ test "constant string slice aliases and bounds" {
     const START: usize = 2
     
     let text = "\u{e9}hello"
-    let alias = text
-    let length = len(alias)
-    let from_h = alias[START..length]
+    let aliased_value = text
+    let length = len(aliased_value)
+    let from_h = aliased_value[START..length]
     let from_e = text[START + 1..length]
     let nested = text[0..length][2..5]
     let output = string(from_h, " ", from_e, " ", nested)

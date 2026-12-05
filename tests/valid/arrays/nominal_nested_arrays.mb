@@ -1,5 +1,5 @@
-type Row: i32[2]
-type Id: u64
+type Id = u64
+type Row = i32[2]
 
 test "nominal array operands" {
     let left: Row[1] = [Row([1, 2])]

@@ -6,7 +6,7 @@
 void consume_type(Parser* parser);
 bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_type);
 ReferenceType parse_reference_type(Parser* parser);
-ASTNode* parse_type_alias(Parser* parser);
+ASTNode* parse_type_declaration(Parser* parser);
 ASTNode* parse_type_expression(Parser* parser);
 
 #endif

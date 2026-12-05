@@ -1,5 +1,5 @@
-type Point = (x: i32, y: i32)
-type Line = (start: Point, end: Point)
+alias Line = (start: Point, end: Point)
+alias Point = (x: i32, y: i32)
 
 test "nested named tuples and destructuring" {
     let line: Line = ((1, 2), (x: 3, y: 4))

@@ -1,8 +1,8 @@
-type Integer = i32
-type Vector = f64[3]
-type Matrix = Vector[3]
-type Forward = Later
-type Later = Integer
+alias Forward = Later
+alias Integer = i32
+alias Later = Integer
+alias Matrix = Vector[3]
+alias Vector = f64[3]
 
 func process(value: Integer) -> Forward {
     return value

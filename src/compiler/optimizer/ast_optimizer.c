@@ -10,6 +10,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/lexer/token.h"
 #include "compiler/constant.h"
 #include "compiler/scope.h"

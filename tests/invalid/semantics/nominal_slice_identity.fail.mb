@@ -1,5 +1,5 @@
-type View[T]: &T[]
-type Other[T]: &T[]
+type Other[T] = &T[]
+type View[T] = &T[]
 
 let values = [1, 2]
 let view: View[i32] = &values

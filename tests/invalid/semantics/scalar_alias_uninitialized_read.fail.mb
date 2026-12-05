@@ -1,4 +1,4 @@
-type Number = i32
+alias Number = i32
 
 let value: Number
 

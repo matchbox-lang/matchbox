@@ -1,1 +1,1 @@
-type Point = (x: i32, i32)
+alias Point = (x: i32, i32)

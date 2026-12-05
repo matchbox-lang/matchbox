@@ -1,9 +1,9 @@
-type Id: u64
+type Id = u64
 
 func take(value: Id) {}
 
 func caller() {
-    type Id: u64
+    type Id = u64
 
     let id: Id = 1
 

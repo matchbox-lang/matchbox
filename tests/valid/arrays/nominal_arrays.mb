@@ -1,5 +1,5 @@
-type Matrix: f32[2][2]
-type Row: i32[2]
+type Matrix = f32[2][2]
+type Row = i32[2]
 
 test "nominal arrays" {
     let matrix: Matrix = [[1, 2], [3, 4]]

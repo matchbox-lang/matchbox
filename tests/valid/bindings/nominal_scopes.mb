@@ -1,8 +1,8 @@
-type Id: u64
-type Other: Id
+type Id = u64
+type Other = Id
 
 func scoped_id() -> u64 {
-    type Id: u64
+    type Id = u64
 
     let id: Id = 7
 

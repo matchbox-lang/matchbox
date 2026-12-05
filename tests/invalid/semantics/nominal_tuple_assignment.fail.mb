@@ -1,4 +1,4 @@
-type Point: (x: f32, y: f32)
+type Point = (x: f32, y: f32)
 
 let point = Point(1, 2)
 let raw: (x: f32, y: f32) = point

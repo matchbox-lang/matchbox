@@ -1,12 +1,12 @@
-type Pair = (i32, i32)
-type Product[T] = (T, T)
-type Mixed = (u8, f64, i32[2])
+alias Mixed = (u8, f64, i32[2])
+alias Pair = (i32, i32)
+alias Product[T] = (T, T)
 
 test "tuple initializers" {
     const PAIR = Pair(10, 20)
 
     let value = (i32, i32)(15, 25)
-    let alias = Pair(10, 20)
+    let aliased_value = Pair(10, 20)
     let generic = Product[i64](30, 40)
     let mixed = Mixed(255, 1.5, [2, 3])
     let nested = (Pair, (string, bool))(Pair(1, 2), ("value", true))
@@ -15,7 +15,7 @@ test "tuple initializers" {
 
     assert(PAIR == (10, 20))
     assert(value == (15, 25))
-    assert(alias == (10, 20))
+    assert(aliased_value == (10, 20))
     assert(generic == (30, 40))
     assert(mixed == (255, 1.5, [2, 3]))
     assert(nested == ((1, 2), ("value", true)))

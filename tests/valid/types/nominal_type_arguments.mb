@@ -1,6 +1,7 @@
-type Tag[T]: u64
-type Inner: u64
-type Alias = Inner
+type Inner = u64
+type Tag[T] = u64
+
+alias Alias = Inner
 
 func tag_kind(value: Tag[Inner]) -> i32 {
     return 1

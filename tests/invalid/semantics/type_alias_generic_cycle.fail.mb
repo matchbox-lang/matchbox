@@ -1,1 +1,1 @@
-type Loop[T] = Loop[T][3]
+alias Loop[T] = Loop[T][3]

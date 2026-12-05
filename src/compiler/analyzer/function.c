@@ -15,7 +15,7 @@
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
-#include "compiler/analyzer/type_alias.h"
+#include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/control_flow.h"
 #include "compiler/ast/generic.h"
@@ -625,7 +625,7 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
         return destination;
     }
 
-    return resolve_alias_conversion_type(analyzer, ast);
+    return resolve_named_conversion_type(analyzer, ast);
 }
 
 static void apply_aggregate_conversion_type(ASTNode* argument, Type destination, Type destination_base,

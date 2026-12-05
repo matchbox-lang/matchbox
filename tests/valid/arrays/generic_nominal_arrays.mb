@@ -1,5 +1,5 @@
-type Row[T]: T[2]
-type Matrix[T]: Row[T][2]
+type Matrix[T] = Row[T][2]
+type Row[T] = T[2]
 
 func first[T](row: &Row[T]) -> T {
     return row[0]

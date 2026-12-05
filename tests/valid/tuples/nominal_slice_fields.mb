@@ -1,5 +1,5 @@
-type Box[T]: (value: T)
-type View[T]: &T[]
+type Box[T] = (value: T)
+type View[T] = &T[]
 
 test "nominal slice fields" {
     let values = [1, 2]

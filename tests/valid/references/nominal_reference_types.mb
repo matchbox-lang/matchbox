@@ -1,7 +1,7 @@
-type Ref[T]: &T
-type Unique[T]: ^T
-type Wrapped[T]: T
-type WrappedRef[T] = Wrapped[Ref[T]]
+type Ref[T] = &T
+type Unique[T] = ^T
+type Wrapped[T] = T
+alias WrappedRef[T] = Wrapped[Ref[T]]
 
 func is_seven[T](reference: Ref[T]) -> bool {
     return reference == 7

@@ -13,7 +13,7 @@
 #include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
-#include "compiler/analyzer/type_alias.h"
+#include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
 
@@ -38,7 +38,7 @@ static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start)
         return;
     }
 
-    register_type_aliases(analyzer, nodes, start);
+    register_type_declarations(analyzer, nodes, start);
 
     ReferenceLifetimes lifetimes;
     ReferenceLifetimes* previous_lifetimes = analyzer->reference_lifetimes;
@@ -79,8 +79,8 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
     clear_tuple_references(analyzer, ast);
 
     switch (ast->type) {
-        case ASTTypeAlias:
-            resolve_type_alias(analyzer, ast);
+        case ASTTypeDeclaration:
+            resolve_type_declaration(analyzer, ast);
             break;
         case ASTArray:
             analyze_array(analyzer, ast);

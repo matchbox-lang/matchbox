@@ -1,5 +1,6 @@
-type Point: (x: f32, y: f32)
-type Raw = (x: f32, y: f32)
+type Point = (x: f32, y: f32)
+
+alias Raw = (x: f32, y: f32)
 
 func translate(point: Point) -> Point {
     let offset = Point(1, 2)

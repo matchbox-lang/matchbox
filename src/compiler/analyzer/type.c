@@ -2,7 +2,7 @@
 #include "common/slice.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/type_alias.h"
+#include "compiler/analyzer/type_declaration.h"
 
 void resolve_type(Analyzer* analyzer, Type* type)
 {

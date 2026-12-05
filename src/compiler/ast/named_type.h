@@ -1,5 +1,5 @@
-#ifndef AST_TYPE_ALIAS_H
-#define AST_TYPE_ALIAS_H
+#ifndef AST_NAMED_TYPE_H
+#define AST_NAMED_TYPE_H
 
 #include "compiler/ast/ast.h"
 

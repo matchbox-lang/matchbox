@@ -1,4 +1,4 @@
-type Row: i32[2]
+type Row = i32[2]
 
 let left: Row[1] = [Row([1, 2])]
 let right: i32[1][2] = [[1, 2]]

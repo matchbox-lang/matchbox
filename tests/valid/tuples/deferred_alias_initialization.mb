@@ -1,6 +1,6 @@
-type Point = (f32, f32)
-type Position = Point
-type Pair[T] = (T, T)
+alias Pair[T] = (T, T)
+alias Point = (f32, f32)
+alias Position = Point
 
 let point: Point
 point = (15, 25)

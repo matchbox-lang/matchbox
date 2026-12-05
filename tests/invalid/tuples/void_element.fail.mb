@@ -1,1 +1,1 @@
-type Invalid = (void, bool)
+alias Invalid = (void, bool)

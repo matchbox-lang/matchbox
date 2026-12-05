@@ -1,1 +1,1 @@
-type Number = Missing
+alias Number = Missing

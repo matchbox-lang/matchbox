@@ -77,6 +77,7 @@ const char* get_token_type_name(TokenType type)
         case TokenKeywordSet:           return "set";
         case TokenKeywordFunc:          return "func";
         case TokenKeywordTest:          return "test";
+        case TokenKeywordAlias:         return "alias";
         case TokenKeywordType:          return "type";
         case TokenKeywordInternal:      return "internal";
         case TokenKeywordExternal:      return "external";

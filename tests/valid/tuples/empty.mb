@@ -1,6 +1,6 @@
 ()
 
-type Empty = ()
+alias Empty = ()
 
 test "empty tuples" {
     const EMPTY: Empty = ()

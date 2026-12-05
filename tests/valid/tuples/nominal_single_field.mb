@@ -1,5 +1,5 @@
-type Id: (value: u64,)
-type Raw = (value: u64,)
+type Id = (value: u64,)
+alias Raw = (value: u64,)
 
 func extract(values: i32[1]) -> u64 {
     return u64(values[0])

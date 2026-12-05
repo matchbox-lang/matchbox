@@ -1,6 +1,6 @@
-type String = string
-type Text = String
-type Identity[T] = T
+alias Identity[T] = T
+alias String = string
+alias Text = String
 
 test "string alias constructors" {
     const TEXT = String(100)

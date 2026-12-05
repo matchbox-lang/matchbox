@@ -1,4 +1,4 @@
-type Point = (f32, f32)
+alias Point = (f32, f32)
 
 let point: Point
 

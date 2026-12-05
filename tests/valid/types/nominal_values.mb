@@ -1,7 +1,7 @@
-type Flag: bool
-type Character: char
-type Name: string
-type Unit: ()
+type Character = char
+type Flag = bool
+type Name = string
+type Unit = ()
 
 test "nominal value forms" {
     const FLAG = Flag(true)

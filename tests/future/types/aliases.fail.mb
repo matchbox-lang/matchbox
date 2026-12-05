@@ -1,15 +1,21 @@
-type Integer = i32
+alias Integer = i32
+alias Operation = (i32) -> i32
+alias Transform[T, R] = (T) -> R
+alias Pair = (i32, i32)
+alias Coordinates = (x: i32, y: i32)
+alias Numbers = Set[i32]
 
-type Operation = (i32) -> i32
+type UserId = u64
+type Float: Printable = f32
+type Matrix = f32[4][4]
+type Point = (x: f32, y: f32)
+type Callback = (i32) -> void
+type Buffer = memory[u8[..]]
 
-type Operation[T, R] = (T) -> R
+type Vector[T]: Printable = (
+    data: memory[T]
+)
 
-type Pair = (i32, i32)
-
-type Point = (x: i32, y: i32)
-
-type Number = i32|f32
-
-type Numbers = Set[Number]
-
-type Matrix = f32[3][3]
+init Vector[T](self) {
+    self.data = alloc(T)
+}

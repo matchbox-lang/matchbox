@@ -11,6 +11,7 @@ typedef enum TokenType
     TokenKeywordElse,
     TokenKeywordIn,
     TokenKeywordIs,
+    TokenKeywordAlias,
     TokenKeywordType,
     TokenKeywordTypeof,
     TokenKeywordSizeof,

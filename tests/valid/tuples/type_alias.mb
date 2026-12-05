@@ -1,1 +1,1 @@
-type Pair = (i32, i32)
+alias Pair = (i32, i32)

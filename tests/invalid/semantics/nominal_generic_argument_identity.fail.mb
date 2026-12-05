@@ -1,5 +1,5 @@
-type Inner: u64
-type Id[T]: T
+type Id[T] = T
+type Inner = u64
 
 let value = Id[Inner](1)
 let wrong: Id[u64] = value

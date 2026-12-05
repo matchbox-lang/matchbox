@@ -1,4 +1,4 @@
-type Integer = i32
+alias Integer = i32
 
 func process(value: Integer) {}
 func process(value: i32) {}

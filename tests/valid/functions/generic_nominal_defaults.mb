@@ -1,4 +1,4 @@
-type Id[T]: T
+type Id[T] = T
 
 func value[T](id: Id[T] = Id[u64](7)) -> u64 {
     return u64(id)

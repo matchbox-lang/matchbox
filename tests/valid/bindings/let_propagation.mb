@@ -2,8 +2,8 @@ var observed_steps = 0
 
 func local_constants() {
     let x = 3
-    let alias = x
-    let result = alias + 4
+    let aliased_value = x
+    let result = aliased_value + 4
 
     assert(result == 7)
 

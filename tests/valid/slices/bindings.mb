@@ -9,15 +9,15 @@ test "slice bindings and branches" {
 
     view = second
 
-    let alias: &i32[] = view
+    let aliased_value: &i32[] = view
     var choose = false
     let selected: &i32[] = if choose { first } else { second }
 
-    let alias_length = len(alias)
+    let alias_length = len(aliased_value)
     let selected_length = len(selected)
 
     assert(alias_length == 3)
-    assert(alias[2] == 5)
+    assert(aliased_value[2] == 5)
     assert(selected_length == 3)
     assert(selected[0] == 3)
 }

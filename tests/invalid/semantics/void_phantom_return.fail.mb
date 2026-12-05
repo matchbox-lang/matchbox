@@ -1,3 +1,3 @@
-type Tag[T]: u64
+type Tag[T] = u64
 
 func invalid() -> Tag[void] {}

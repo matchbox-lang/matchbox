@@ -1,4 +1,4 @@
-type Text: &string
+type Text = &string
 
 test "nominal string view comparisons" {
     let first_text = "abc"

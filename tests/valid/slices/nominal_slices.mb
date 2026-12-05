@@ -1,7 +1,7 @@
-type View[T]: &T[]
-type Text: &string
-type Ref[T]: &T
-type Name: string
+type Name = string
+type Ref[T] = &T
+type Text = &string
+type View[T] = &T[]
 
 test "nominal slices" {
     let values = [1, 2]

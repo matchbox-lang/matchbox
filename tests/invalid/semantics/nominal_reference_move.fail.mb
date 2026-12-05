@@ -1,5 +1,5 @@
-type Ref[T]: ^T
-type Other[T]: ^T
+type Other[T] = ^T
+type Ref[T] = ^T
 
 var value: u64 = 1
 let first = Ref[u64](^value)

@@ -53,7 +53,7 @@ typedef enum ASTNodeType
     ASTReturn,
     ASTString,
     ASTTestBlock,
-    ASTTypeAlias,
+    ASTTypeDeclaration,
     ASTVariable,
     ASTVariableDefinition,
     ASTWhile,
@@ -226,7 +226,7 @@ typedef struct ASTNode
             bool resolving;
             bool resolved;
             bool nominal;
-        } type_alias;
+        } type_declaration;
 
         struct {
             Token token;
@@ -345,7 +345,7 @@ ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start);
 ASTNode* create_string_node(Token token, StringObject* value);
 ASTNode* create_test_block_node(Token token, StringObject* id);
 ASTNode* create_tuple_node(Token token, bool initializer);
-ASTNode* create_type_alias_node(Token token, StringObject* id);
+ASTNode* create_type_declaration_node(Token token, StringObject* id, bool nominal);
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type);
 ASTNode* create_typed_boolean_node(Token token, bool value, Type type);
 ASTNode* create_typed_character_node(Token token, uint32_t value, Type type);

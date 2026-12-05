@@ -1,5 +1,5 @@
-type UserId: u64
-type OrderId: u64
+type OrderId = u64
+type UserId = u64
 
 let user: UserId = 1
 let order: OrderId = user

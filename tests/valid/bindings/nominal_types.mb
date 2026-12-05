@@ -1,7 +1,8 @@
-type UserId: u64
-type Integer: i32
-type Float: f32
-type Id = UserId
+type Float = f32
+type Integer = i32
+type UserId = u64
+
+alias Id = UserId
 
 func identity[T](value: T) -> T {
     return value

@@ -1,4 +1,4 @@
-type Id: u64
+type Id = u64
 
 let id: Id = 1
 let values: u64[1] = [id]

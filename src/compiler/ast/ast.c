@@ -6,9 +6,9 @@
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
+#include "compiler/ast/named_type.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
-#include "compiler/ast/type_alias.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
@@ -493,15 +493,16 @@ ASTNode* create_tuple_node(Token token, bool initializer)
     return ast;
 }
 
-ASTNode* create_type_alias_node(Token token, StringObject* id)
+ASTNode* create_type_declaration_node(Token token, StringObject* id, bool nominal)
 {
-    ASTNode* ast = create_ast_node(ASTTypeAlias);
-    ast->type_alias.token = token;
-    ast->type_alias.id = id;
-    ast->type_alias.reference_type = RefNone;
+    ASTNode* ast = create_ast_node(ASTTypeDeclaration);
+    ast->type_declaration.token = token;
+    ast->type_declaration.id = id;
+    ast->type_declaration.nominal = nominal;
+    ast->type_declaration.reference_type = RefNone;
 
-    init_vector(&ast->type_alias.bindings.names);
-    init_vector(&ast->type_alias.bindings.arguments);
+    init_vector(&ast->type_declaration.bindings.names);
+    init_vector(&ast->type_declaration.bindings.arguments);
 
     return ast;
 }
@@ -645,11 +646,11 @@ void free_ast_node(ASTNode* ast)
             clear_function_effects(ast);
             free_ast_node(ast->function_definition.body);
             break;
-        case ASTTypeAlias:
-            free_type_dimensions(ast->type_alias.type_id);
-            free_vector_items(&ast->type_alias.bindings.names);
-            free_vector(&ast->type_alias.bindings.arguments);
-            free_string_object(ast->type_alias.id);
+        case ASTTypeDeclaration:
+            free_type_dimensions(ast->type_declaration.type_id);
+            free_vector_items(&ast->type_declaration.bindings.names);
+            free_vector(&ast->type_declaration.bindings.arguments);
+            free_string_object(ast->type_declaration.id);
             break;
         case ASTTestBlock:
             free_ast_node(ast->test_block.function);

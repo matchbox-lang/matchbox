@@ -1,4 +1,4 @@
-type View[T]: &T[]
+type View[T] = &T[]
 
 func bad() -> View[i32] {
     let values = [1, 2]

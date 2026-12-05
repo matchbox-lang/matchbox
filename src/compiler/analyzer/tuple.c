@@ -6,7 +6,7 @@
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
-#include "compiler/analyzer/type_alias.h"
+#include "compiler/analyzer/type_declaration.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"

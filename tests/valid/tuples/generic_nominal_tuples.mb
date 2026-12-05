@@ -1,6 +1,6 @@
-type Box[T]: (value: T)
-type Nested[T]: (value: Box[T])
-type Ref: &u64
+type Box[T] = (value: T)
+type Nested[T] = (value: Box[T])
+type Ref = &u64
 
 func unbox[T](box: Box[T]) -> T {
     return box.value

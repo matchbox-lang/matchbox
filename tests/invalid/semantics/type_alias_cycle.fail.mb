@@ -1,2 +1,2 @@
-type First = Second
-type Second = First
+alias First = Second
+alias Second = First

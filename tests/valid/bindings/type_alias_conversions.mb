@@ -1,10 +1,10 @@
-type Integer = i32
-type Wide = Later
-type Later = u64
-type Identity[T] = T
+alias Identity[T] = T
+alias Integer = i32
+alias Later = u64
+alias Wide = Later
 
 func convert[T](value: T) -> i64 {
-    type Local = i64
+    alias Local = i64
 
     return Local(value)
 }
@@ -25,7 +25,7 @@ test "type alias conversions" {
 }
 
 test "local alias conversion target" {
-    type Integer = f64
+    alias Integer = f64
 
     let value = Integer(2.5)
 

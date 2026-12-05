@@ -1,6 +1,6 @@
-type Vector[T] = T[3]
-type Matrix[T] = Vector[T][3]
-type Number = i32
+alias Matrix[T] = Vector[T][3]
+alias Number = i32
+alias Vector[T] = T[3]
 
 func first[T](values: &Vector[T]) -> T {
     return values[0]

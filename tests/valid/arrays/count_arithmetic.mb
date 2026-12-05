@@ -1,0 +1,21 @@
+test "signed count arithmetic" {
+    let numerator: i64 = -9
+    let denominator: i64 = -2
+    let count = numerator / denominator + numerator % denominator
+    let values: i32[count] = [1, 2, 3]
+    let shifted: i32[(numerator >> 1) + 6] = [9]
+
+    assert(len(values) == 3)
+    assert(shifted[0] == 9)
+}
+
+test "unsigned count arithmetic" {
+    let maximum: u64 = 18446744073709551615
+    let small: u8 = 128
+    let overflow: u8 = 255
+    let values: i32[maximum / maximum + maximum % 2] = [1, 2]
+    let shifted: i32[(small >> 15) + (overflow + 2)] = [3, 4]
+
+    assert(len(values) == 2)
+    assert(shifted[1] == 4)
+}

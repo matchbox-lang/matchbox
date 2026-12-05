@@ -142,34 +142,6 @@ static int64_t signed_i32_value(uint32_t value)
     return (int64_t)value - (UINT64_C(1) << 32);
 }
 
-static bool fold_division(uint32_t left, uint32_t right, uint64_t* value)
-{
-    if (!right) {
-        return false;
-    }
-
-    int64_t signed_left = signed_i32_value(left);
-    int64_t signed_right = signed_i32_value(right);
-
-    *value = (uint32_t)(signed_left / signed_right);
-
-    return true;
-}
-
-static bool fold_remainder(uint32_t left, uint32_t right, uint64_t* value)
-{
-    if (!right) {
-        return false;
-    }
-
-    int64_t signed_left = signed_i32_value(left);
-    int64_t signed_right = signed_i32_value(right);
-
-    *value = (uint32_t)(signed_left % signed_right);
-
-    return true;
-}
-
 static bool fold_power(uint32_t left, uint32_t right, uint64_t* value)
 {
     int64_t base = signed_i32_value(left);
@@ -185,36 +157,82 @@ static bool fold_power(uint32_t left, uint32_t right, uint64_t* value)
     return true;
 }
 
-static bool fold_binary_value(TokenType operator, uint32_t left, uint32_t right, uint64_t* value)
+static bool fold_integer_division(uint64_t left, uint64_t right, TypeKind kind, bool remainder, uint64_t* value)
 {
-    switch (operator) {
+    if (!right) {
+        return false;
+    }
+
+    if (!is_signed_integer_type(kind)) {
+        *value = remainder ? left % right : left / right;
+
+        return true;
+    }
+
+    int64_t signed_left = (int64_t)left;
+    int64_t signed_right = (int64_t)right;
+
+    if (signed_left == INT64_MIN && signed_right == -1) {
+        *value = remainder ? 0 : left;
+
+        return true;
+    }
+
+    *value = remainder ? signed_left % signed_right : signed_left / signed_right;
+
+    return true;
+}
+
+static uint64_t shift_integer_right(uint64_t value, uint64_t shift, TypeKind kind)
+{
+    if (is_signed_integer_type(kind)) {
+        return (uint64_t)((int64_t)value >> shift);
+    }
+
+    return value >> shift;
+}
+
+static bool fold_integer_binary_value(TokenType operator_type, TypeKind kind,
+    uint64_t left, uint64_t right, uint64_t* value)
+{
+    size_t bits = get_integer_type_size(kind) * CHAR_BIT;
+
+    switch (operator_type) {
         case TokenPlus:
             *value = left + right;
-            return true;
+            break;
         case TokenMinus:
             *value = left - right;
-            return true;
+            break;
         case TokenStar:
             *value = left * right;
-            return true;
+            break;
         case TokenSlash:
-            return fold_division(left, right, value);
+            return fold_integer_division(left, right, kind, false, value);
         case TokenPercent:
-            return fold_remainder(left, right, value);
+            return fold_integer_division(left, right, kind, true, value);
         case TokenPower:
             return fold_power(left, right, value);
         case TokenAmpersand:
             *value = left & right;
-            return true;
+            break;
         case TokenPipe:
             *value = left | right;
-            return true;
+            break;
         case TokenCircumflex:
             *value = left ^ right;
-            return true;
+            break;
+        case TokenLshift:
+            *value = left << (right % bits);
+            break;
+        case TokenRshift:
+            *value = shift_integer_right(left, right % bits, kind);
+            break;
         default:
             return false;
     }
+
+    return true;
 }
 
 static bool get_constant_comparison_operand(Type type, uint64_t integer, int64_t* value)
@@ -403,7 +421,14 @@ static bool evaluate_binary(const ASTNode* ast, ConstantValue* value)
         return false;
     }
 
-    bool folded = fold_binary_value(ast->binary.operator.type, left.integer, right.integer, &value->integer);
+    TokenType operator_type = ast->binary.operator.type;
+
+    if (is_shift_token(operator_type)) {
+        return false;
+    }
+
+    bool folded = fold_integer_binary_value(
+        operator_type, left_type.kind, left.integer, right.integer, &value->integer);
 
     value->integer = normalize_integer_constant(value->integer, (Type){.kind = TypeI32});
     value->floating = integer_constant_to_float(value->integer, (Type){.kind = TypeI32}, (Type){.kind = TypeF64});
@@ -741,87 +766,6 @@ static bool evaluate_count_variable(const ASTNode* ast, uint64_t* value)
     return evaluate_integer_constant(symbol->variable_definition.expr, value);
 }
 
-static bool divide_count_values(uint64_t left, uint64_t right, Type type, bool remainder, uint64_t* value)
-{
-    type = get_type_representation(type);
-
-    if (!right) {
-        return false;
-    }
-
-    if (!is_signed_integer_type(type.kind)) {
-        *value = remainder ? left % right : left / right;
-
-        return true;
-    }
-
-    int64_t signed_left = (int64_t)left;
-    int64_t signed_right = (int64_t)right;
-
-    if (signed_left == INT64_MIN && signed_right == -1) {
-        *value = remainder ? 0 : left;
-
-        return true;
-    }
-
-    *value = remainder ? signed_left % signed_right : signed_left / signed_right;
-
-    return true;
-}
-
-static uint64_t shift_count_right(uint64_t value, uint64_t shift, Type type)
-{
-    type = get_type_representation(type);
-
-    if (is_signed_integer_type(type.kind)) {
-        return (uint64_t)((int64_t)value >> shift);
-    }
-
-    return value >> shift;
-}
-
-static bool fold_count_binary_value(TokenType operator_type, Type type, uint64_t left, uint64_t right, uint64_t* value)
-{
-    Type type_base = get_type_representation(type);
-
-    size_t bits = get_integer_type_size(type_base.kind) * CHAR_BIT;
-
-    switch (operator_type) {
-        case TokenPlus:
-            *value = left + right;
-            break;
-        case TokenMinus:
-            *value = left - right;
-            break;
-        case TokenStar:
-            *value = left * right;
-            break;
-        case TokenSlash:
-            return divide_count_values(left, right, type, false, value);
-        case TokenPercent:
-            return divide_count_values(left, right, type, true, value);
-        case TokenAmpersand:
-            *value = left & right;
-            break;
-        case TokenPipe:
-            *value = left | right;
-            break;
-        case TokenCircumflex:
-            *value = left ^ right;
-            break;
-        case TokenLshift:
-            *value = left << (right % bits);
-            break;
-        case TokenRshift:
-            *value = shift_count_right(left, right % bits, type);
-            break;
-        default:
-            return false;
-    }
-
-    return true;
-}
-
 static bool evaluate_count_binary(const ASTNode* ast, uint64_t* value)
 {
     uint64_t left = 0;
@@ -833,9 +777,13 @@ static bool evaluate_count_binary(const ASTNode* ast, uint64_t* value)
         return false;
     }
 
-    Type type = ast->binary.operand_type;
+    if (ast->binary.operator.type == TokenPower) {
+        return false;
+    }
 
-    return fold_count_binary_value(ast->binary.operator.type, type, left, right, value);
+    Type type = get_type_representation(ast->binary.operand_type);
+
+    return fold_integer_binary_value(ast->binary.operator.type, type.kind, left, right, value);
 }
 
 static bool fold_count_prefix_value(TokenType operator_type, uint64_t* value)

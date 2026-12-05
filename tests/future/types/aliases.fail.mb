@@ -1,6 +1,6 @@
-alias Integer = i32
-alias Operation = (i32) -> i32
-alias Transform[T, R] = (T) -> R
-alias Pair = (i32, i32)
 alias Coordinates = (x: i32, y: i32)
+alias Integer = i32
 alias Numbers = Set[i32]
+alias Operation = (i32) -> i32
+alias Pair = (i32, i32)
+alias Transform[T, R] = (T) -> R

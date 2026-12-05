@@ -19,6 +19,7 @@
 #include "compiler/generator/match.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/slice.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
@@ -146,7 +147,7 @@ static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
     }
 
     size_t slots = get_node_slot_count(ast);
-    size_t position = ast->variable_definition.position;
+    size_t position = get_global_position(&compiler->layout, ast);
     size_t count = position + slots;
 
     if (count > (size_t)UINT16_MAX + 1) {
@@ -154,7 +155,6 @@ static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
     }
 
     compiler->module->global_count = count;
-    compiler->local_position_offset = -(int)count;
 }
 
 static bool should_display_repl_statement(ASTNode* ast, bool is_last)
@@ -362,9 +362,4 @@ void compile_top_level_statements(Compiler* compiler, Vector* nodes)
         compile_statement(compiler, ast, true);
         finish_top_level_statement(compiler, ast);
     }
-}
-
-_Noreturn void global_index_overflow_error(void)
-{
-    fatal_error("Cannot create more than %u globals", UINT16_MAX + 1u);
 }

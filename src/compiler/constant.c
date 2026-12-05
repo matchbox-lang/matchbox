@@ -451,7 +451,7 @@ static const ASTNode* get_constant_variable_initializer(const ASTNode* ast)
 
     const Scope* definition_scope = symbol->variable_definition.scope;
 
-    if (definition_scope->frame_scope != ast->variable.scope->frame_scope) {
+    if (definition_scope->function_scope != ast->variable.scope->function_scope) {
         return NULL;
     }
 

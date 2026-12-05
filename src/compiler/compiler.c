@@ -8,6 +8,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/optimizer/ast_optimizer.h"
 #include "compiler/optimizer/bytecode_optimizer.h"
 #include "compiler/parser/parser.h"
@@ -74,14 +75,16 @@ static void recover_compiler(Compiler* compiler)
     discard_abandoned_functions(compiler, &functions);
     free_vector(&functions);
 
-    compiler->module->global_count = compiler->ast->compound.scope->local_count;
+    free_storage_layout(&compiler->layout);
+    init_storage_layout(&compiler->layout);
+
+    compiler->module->global_count = assign_global_positions(&compiler->layout, &compiler->ast->compound.statements);
     compiler->statement_index = compiler->ast->compound.statements.count;
     compiler->function = compiler->module->functions.data[0];
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
-    compiler->local_position_offset = -(int)compiler->module->global_count;
     compiler->function->max_stack_count = 0;
 }
 
@@ -119,7 +122,6 @@ static void discard_compiled_functions(Compiler* compiler)
     compiler->statement_index = 0;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
-    compiler->local_position_offset = 0;
 }
 
 static void eliminate_compile_time_functions(Compiler* compiler)
@@ -220,6 +222,7 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
         mark_reachable_functions(&compiler->ast->compound.statements);
     }
 
+    assign_global_positions(&compiler->layout, &compiler->ast->compound.statements);
     compile_statement_bytecode(compiler, compile_statements);
     eliminate_compile_time_functions(compiler);
 
@@ -275,6 +278,7 @@ bool compile_test(Compiler* compiler, const char* source, size_t test_index)
 
 void free_compiler(Compiler* compiler)
 {
+    free_storage_layout(&compiler->layout);
     free_vector(&compiler->function_references);
     free_vector(&compiler->repl_submission_boundaries);
 
@@ -294,6 +298,7 @@ void free_compiler(Compiler* compiler)
 
 void init_compiler(Compiler* compiler, ModuleObject* module)
 {
+    init_storage_layout(&compiler->layout);
     init_vector(&compiler->function_references);
     init_vector(&compiler->omitted_statements);
     init_vector(&compiler->repl_submission_boundaries);
@@ -316,7 +321,6 @@ void init_compiler(Compiler* compiler, ModuleObject* module)
     compiler->loop_jumps = NULL;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
-    compiler->local_position_offset = 0;
     compiler->repl_mode = false;
     compiler->test_mode = false;
     compiler->test_index = 0;

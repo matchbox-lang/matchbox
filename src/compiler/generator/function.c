@@ -18,12 +18,14 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/slice.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/optimizer/bytecode_optimizer.h"
 #include "compiler/scope.h"
 #include "runtime/argument_format.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -299,17 +301,6 @@ static void compile_variadic_element(Compiler* compiler, ASTNode* argument, Type
     release_operand(compiler, value);
 }
 
-static size_t get_argument_slot_count(Vector* layout)
-{
-    size_t count = 0;
-
-    for (size_t i = 0; i < layout->count; i++) {
-        count += get_node_slot_count(layout->data[i]);
-    }
-
-    return count;
-}
-
 static void compile_argument_list(Compiler* compiler, Vector* args, Vector* params, size_t count,
     int first_register, bool reserved)
 {
@@ -369,7 +360,8 @@ static void compile_variadic_arguments(Compiler* compiler, Vector* args, Vector*
     Type type = parameter->parameter.type_id.array->element_type;
     type = get_type_representation(type);
     size_t count = get_variadic_argument_count(args, fixed_count);
-    size_t offset = parameter->parameter.position;
+    size_t offset = count_node_slots(params);
+    offset -= get_node_slot_count(parameter);
     int first_register = compiler->register_count;
     int slice_register = first_register + offset;
 
@@ -395,7 +387,7 @@ static bool has_variadic_parameter(Vector* params)
 static bool compile_fixed_arguments(Compiler* compiler, Vector* args, Vector* params)
 {
     Vector* layout = params ? params : args;
-    size_t slot_count = get_argument_slot_count(layout);
+    size_t slot_count = count_node_slots(layout);
     bool reserved = requires_reserved_arguments(args, params);
     int first_register = compiler->register_count;
 
@@ -440,15 +432,13 @@ static void initialize_function_return_layout(FunctionObject* function, ASTNode*
     }
 }
 
-static FunctionObject* create_defined_function_object(ASTNode* ast)
+static FunctionObject* create_defined_function_object(Compiler* compiler, ASTNode* ast)
 {
-    ASTNode* body = ast->function_definition.body;
     FunctionObject* function = create_function_object();
-    function->param_count = get_parameter_slot_count(&ast->function_definition.params);
+    function->param_count = assign_parameter_positions(&compiler->layout, &ast->function_definition.params);
 
     initialize_function_return_layout(function, ast);
 
-    function->local_count = get_max_local_count(body->compound.scope);
     int base = get_call_area_count(function);
 
     if (base > (int)UINT16_MAX + 1) {
@@ -731,16 +721,14 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     }
 
     int previous_frame_base_count = compiler->frame_base_count;
-    int previous_local_position_offset = compiler->local_position_offset;
     int previous_register_count = compiler->register_count;
     size_t previous_peephole_barrier = compiler->peephole_barrier;
     FunctionObject* previous_function = compiler->function;
     LoopJumps* previous_loop_jumps = compiler->loop_jumps;
-    FunctionObject* function = create_defined_function_object(ast);
+    FunctionObject* function = create_defined_function_object(compiler, ast);
     ASTNode* body = ast->function_definition.body;
 
     compiler->frame_base_count = get_call_area_count(function);
-    compiler->local_position_offset = 0;
     compiler->register_count = compiler->frame_base_count;
     compiler->function = function;
     compiler->loop_jumps = NULL;
@@ -767,7 +755,6 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     compiler->function = previous_function;
     compiler->loop_jumps = previous_loop_jumps;
     compiler->frame_base_count = previous_frame_base_count;
-    compiler->local_position_offset = previous_local_position_offset;
     compiler->register_count = previous_register_count;
     compiler->peephole_barrier = previous_peephole_barrier;
 }

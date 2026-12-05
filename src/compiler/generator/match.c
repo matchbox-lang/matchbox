@@ -9,9 +9,11 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
 #include "runtime/code_object.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -244,16 +246,11 @@ static void store_match_binding(Compiler* compiler, ASTNode* binding, Operand su
         return;
     }
 
-    binding->variable_definition.register_position = compiler->frame_base_count + compiler->local_position_offset
-        + binding->variable_definition.position;
-    int position = get_local_position(compiler, binding);
+    size_t slots = get_node_slot_count(binding);
+    int position = allocate_registers(compiler, slots);
 
+    set_register_position(&compiler->layout, binding, position);
     emit_operand_mov(compiler, position, subject);
-
-    Type binding_type = get_node_representation(binding);
-    int binding_register_count = position + get_value_slot_count(binding_type);
-
-    compiler->register_count = MAX(compiler->register_count, binding_register_count);
 }
 
 static size_t compile_match_guard(Compiler* compiler, MatchArm* arm)
@@ -462,10 +459,8 @@ static bool compile_literal_match(Compiler* compiler, ASTNode* ast, Type type, i
     return true;
 }
 
-static void restore_match_compiler_state(Compiler* compiler, Type type, int previous_local_position_offset,
-    int previous_register_count)
+static void restore_match_compiler_state(Compiler* compiler, Type type, int previous_register_count)
 {
-    compiler->local_position_offset = previous_local_position_offset;
     compiler->register_count = previous_register_count;
 
     if (type.kind != TypeVoid) {
@@ -475,14 +470,13 @@ static void restore_match_compiler_state(Compiler* compiler, Type type, int prev
 
 Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
 {
-    int previous_local_position_offset = compiler->local_position_offset;
     int previous_register_count = compiler->register_count;
     Type type = get_node_representation(ast);
     Operand result = allocate_branch_result(compiler, type);
     int destination = result.reg;
 
     if (compile_literal_match(compiler, ast, type, destination, reference)) {
-        restore_match_compiler_state(compiler, type, previous_local_position_offset, previous_register_count);
+        restore_match_compiler_state(compiler, type, previous_register_count);
 
         return match_result_operand(type, destination);
     }
@@ -501,7 +495,7 @@ Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
     mark_match_join(compiler, &end_jumps);
     free_vector(&end_jumps);
 
-    restore_match_compiler_state(compiler, type, previous_local_position_offset, previous_register_count);
+    restore_match_compiler_state(compiler, type, previous_register_count);
 
     return match_result_operand(type, destination);
 }

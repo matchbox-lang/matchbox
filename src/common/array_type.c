@@ -27,19 +27,12 @@ static void format_array_type_name(ArrayType* info, const char* element_name, si
 
 static ArrayType* create_array_type(Type element_type, size_t count)
 {
-    size_t element_size = get_type_storage_size(element_type);
-
-    if (element_size && count > (SIZE_MAX - 128) / element_size) {
-        fatal_error("Array size exceeds supported storage");
-    }
-
     const char* element_name = get_data_type_name(element_type);
     size_t length = strlen(element_name) + 32;
     ArrayType* info = allocate_memory(sizeof(ArrayType) + length);
     info->element_type = element_type;
     info->dimensions = NULL;
     info->count = count;
-    info->size = count * element_size;
 
     format_array_type_name(info, element_name, length);
 
@@ -72,6 +65,23 @@ bool array_shapes_equal(Type left, Type right)
     }
 
     return array_shapes_equal(left.array->element_type, right.array->element_type);
+}
+
+size_t count_array_leaves(Type type)
+{
+    type = get_type_representation(type);
+
+    if (!is_array_type(type.kind)) {
+        return 1;
+    }
+
+    size_t leaves = count_array_leaves(type.array->element_type);
+
+    if (leaves && type.array->count > SIZE_MAX / leaves) {
+        fatal_error("Array element count exceeds supported range");
+    }
+
+    return type.array->count * leaves;
 }
 
 Type find_array_type(const Vector* array_types, Type element_type, size_t count)

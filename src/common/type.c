@@ -18,23 +18,6 @@ static bool accepts_both_numeric_types(TypeKind left, TypeKind right, TypeKind d
     return accepts_left && accepts_right;
 }
 
-static size_t get_scalar_storage_size(TypeKind kind)
-{
-    switch (kind) {
-        case TypeBool:
-            return sizeof(uint8_t);
-        case TypeChar:
-        case TypeF32:
-            return sizeof(uint32_t);
-        case TypeF64:
-            return sizeof(uint64_t);
-        case TypeString:
-            return sizeof(void*);
-        default:
-            return get_integer_type_size(kind);
-    }
-}
-
 static const char* get_type_kind_name(TypeKind kind)
 {
     switch (kind) {
@@ -169,6 +152,13 @@ bool can_implicitly_widen_type(Type source, Type destination)
     return can_implicitly_widen_kind(source.kind, destination.kind);
 }
 
+size_t count_type_leaves(Type type)
+{
+    type = get_type_representation(type);
+
+    return type.kind == TypeTuple ? type.tuple->leaf_count : 1;
+}
+
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
 {
     bool left_numeric = is_integer_type(left) || is_float_type(left);
@@ -275,39 +265,6 @@ Type get_reference_target_type(Type type)
 Type get_type_representation(Type type)
 {
     return type.kind == TypeNominal ? type.nominal->representation : type;
-}
-
-size_t get_type_slot_count(TypeKind kind)
-{
-    return kind == TypeI64 || kind == TypeU64 || kind == TypeF64 || is_slice_type(kind) ? 2 : 1;
-}
-
-size_t get_type_storage_size(Type type)
-{
-    type = get_type_representation(type);
-
-    if (type.kind == TypeTuple) {
-        return type.tuple->slots * sizeof(void*);
-    }
-
-    if (!is_contiguous_type(type.kind)) {
-        return get_scalar_storage_size(type.kind);
-    }
-
-    const ArrayType* info = type.array;
-
-    return info->size;
-}
-
-size_t get_value_slot_count(Type type)
-{
-    type = get_type_representation(type);
-
-    if (type.kind == TypeTuple) {
-        return type.tuple->slots;
-    }
-
-    return get_type_slot_count(type.kind);
 }
 
 bool integer_literal_fits_float(uint64_t value, Type type)

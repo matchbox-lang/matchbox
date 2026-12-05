@@ -170,18 +170,7 @@ static bool parse_parameter_list(Parser* parser, ASTNode* function)
 {
     Vector* params = &function->function_definition.params;
 
-    if (!parse_parenthesized_list(parser, params, parse_parameter_list_item, function)) {
-        return false;
-    }
-
-    size_t count = count_vector(params);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* param = get_vector_at(params, i);
-        param->parameter.position = count - i - 1;
-    }
-
-    return true;
+    return parse_parenthesized_list(parser, params, parse_parameter_list_item, function);
 }
 
 static bool parse_function_expression_body(Parser* parser, ASTNode* ast)

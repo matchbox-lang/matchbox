@@ -26,6 +26,17 @@ static bool is_exclusive_tuple_element(TupleElement element)
     return element.reference == RefExclusive || has_exclusive_tuple_reference(element.type);
 }
 
+size_t count_tuple_element_leaves(TupleElement element)
+{
+    Type type = get_type_representation(element.type);
+
+    if (type.kind == TypeVoid) {
+        fatal_error("Invalid tuple element type");
+    }
+
+    return element.reference == RefNone ? count_type_leaves(type) : 1;
+}
+
 TupleType* create_tuple_type(size_t count)
 {
     TupleType* tuple = allocate_zeroed_memory(1, sizeof(TupleType) + count * sizeof(TupleElement));
@@ -43,21 +54,6 @@ size_t find_tuple_field(const TupleType* tuple, StringView name)
     }
 
     return index;
-}
-
-size_t get_tuple_element_slot_count(TupleElement element)
-{
-    Type type = get_type_representation(element.type);
-
-    if (type.kind == TypeVoid) {
-        fatal_error("Invalid tuple element type");
-    }
-
-    if (element.reference != RefNone && !is_slice_type(type.kind)) {
-        return 1;
-    }
-
-    return get_value_slot_count(element.type);
 }
 
 TupleElement get_tuple_operand_element(Type type, size_t index)
@@ -88,18 +84,18 @@ bool has_exclusive_tuple_reference(Type type)
     return index < type.tuple->count;
 }
 
-void layout_tuple_type(TupleType* tuple)
+void resolve_tuple_fields(TupleType* tuple)
 {
-    size_t slots = 0;
+    size_t leaves = 0;
 
     for (size_t i = 0; i < tuple->count; i++) {
         TupleElement* element = &tuple->elements[i];
-        element->offset = slots;
-        size_t count = get_tuple_element_slot_count(*element);
-        slots += count;
+        element->leaf_offset = leaves;
+        size_t count = count_tuple_element_leaves(*element);
+        leaves += count;
     }
 
-    tuple->slots = slots;
+    tuple->leaf_count = leaves;
     tuple->resolved = true;
 }
 

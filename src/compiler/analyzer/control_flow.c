@@ -128,10 +128,9 @@ static void resolve_for_binding_type(ASTNode* binding, Type type)
 static void define_for_binding(Analyzer* analyzer, ASTNode* binding, StringView id)
 {
     binding->variable_definition.scope = analyzer->current_scope;
-    binding->variable_definition.position = get_next_local_position(analyzer->current_scope);
 
     initialize_variable(binding);
-    set_local_variable_symbol(analyzer->current_scope, id, binding);
+    set_local_symbol(analyzer->current_scope, id, binding);
 }
 
 static void analyze_for_binding(Analyzer* analyzer, ASTNode* binding, Type type)
@@ -391,12 +390,11 @@ Scope* enter_branch_scope(Analyzer* analyzer, ASTNode* branch, ASTNode* binding)
 
     if (binding) {
         binding->variable_definition.scope = analyzer->current_scope;
-        binding->variable_definition.position = get_next_local_position(analyzer->current_scope);
         
         StringView id = get_string_view(binding->variable_definition.id);
 
         initialize_variable(binding);
-        set_local_variable_symbol(analyzer->current_scope, id, binding);
+        set_local_symbol(analyzer->current_scope, id, binding);
     }
 
     return previous_scope;
@@ -419,9 +417,9 @@ void merge_branch_reference(Analyzer* analyzer, ASTNode* ast, ASTNode* result, b
     merge_reference_origins(expression_origins, origins);
 
     Type value_type = get_node_data_type(result);
-    size_t slots = get_value_slot_count(value_type);
+    size_t leaves = count_type_leaves(value_type);
 
-    copy_tuple_references(analyzer, ast, result, 0, 0, slots);
+    copy_tuple_references(analyzer, ast, result, 0, 0, leaves);
 }
 
 void validate_expression_branch(ASTNode* branch, Token token)

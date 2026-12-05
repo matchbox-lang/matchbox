@@ -6,6 +6,7 @@
 #include "runtime/concatenation.h"
 #include "runtime/module_object.h"
 #include "runtime/tuple_format.h"
+#include "runtime/type_layout.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -214,11 +215,12 @@ static ArgumentFormat get_scalar_argument_format(TypeKind kind)
     }
 }
 
-static TupleFieldFormat compile_tuple_field_format(ModuleObject* module, TupleElement element)
+static TupleFieldFormat compile_tuple_field_format(ModuleObject* module, const TupleType* tuple, size_t index)
 {
+    TupleElement element = tuple->elements[index];
     ArgumentFormat format = compile_argument_format(module, element.type);
-    format.slot = element.offset;
-    size_t slots = get_tuple_element_slot_count(element);
+    format.slot = get_tuple_element_offset(tuple, index);
+    size_t slots = get_reference_slot_count(element.type, element.reference);
     Type type = get_type_representation(element.type);
     bool reference = element.reference != RefNone && !is_slice_type(type.kind);
     TupleFieldFormat field = {format, slots * sizeof(Value), reference};
@@ -239,7 +241,7 @@ static ArgumentFormat compile_tuple_format(ModuleObject* module, const TupleType
     push_vector_item(&module->objects, format);
 
     for (size_t i = 0; i < type->count; i++) {
-        format->fields[i] = compile_tuple_field_format(module, type->elements[i]);
+        format->fields[i] = compile_tuple_field_format(module, type, i);
     }
 
     return (ArgumentFormat){.tuple = format};
@@ -263,12 +265,14 @@ static bool matches_array_format(const ArrayFormat* format, Type type)
     return matches_argument_format(&format->element, info->element_type);
 }
 
-static bool matches_tuple_field(const TupleFieldFormat* field, TupleElement element)
+static bool matches_tuple_field(const TupleFieldFormat* field, const TupleType* tuple, size_t index)
 {
+    TupleElement element = tuple->elements[index];
     Type type = get_type_representation(element.type);
     bool reference = element.reference != RefNone && !is_slice_type(type.kind);
+    size_t offset = get_tuple_element_offset(tuple, index);
 
-    if (field->reference != reference || field->format.slot != element.offset) {
+    if (field->reference != reference || field->format.slot != offset) {
         return false;
     }
 
@@ -283,7 +287,7 @@ static bool matches_tuple_format(const TupleFormat* format, const TupleType* typ
 
     size_t index = 0;
 
-    while (index < type->count && matches_tuple_field(&format->fields[index], type->elements[index])) {
+    while (index < type->count && matches_tuple_field(&format->fields[index], type, index)) {
         index++;
     }
 

@@ -20,6 +20,7 @@
 #include "compiler/generator/tuple.h"
 #include "compiler/diagnostics.h"
 #include "runtime/function_object.h"
+#include "runtime/type_layout.h"
 #include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -161,7 +162,9 @@ static size_t get_index_byte_offset(ASTNode* ast)
     Type type = get_node_representation(ast->index.array);
 
     if (type.kind == TypeTuple) {
-        return type.tuple->elements[ast->index.position].offset * sizeof(Value);
+        size_t offset = get_tuple_element_offset(type.tuple, ast->index.position);
+
+        return offset * sizeof(Value);
     }
 
     size_t stride = get_type_storage_size(type.array->element_type);

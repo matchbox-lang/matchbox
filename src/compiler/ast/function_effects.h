@@ -16,7 +16,7 @@ struct FunctionEffects
 typedef struct TupleMoveEffect
 {
     ASTNode* symbol;
-    size_t offset;
+    size_t leaf_offset;
     bool restores;
 } TupleMoveEffect;
 

@@ -1,0 +1,4 @@
+let tuple = (i64(5000000000), [1, 2], 1.25)
+let moved = tuple[1]
+
+print(tuple[1][0])

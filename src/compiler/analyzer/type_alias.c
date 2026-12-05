@@ -54,7 +54,7 @@ static Type substitute_tuple_alias_arguments(Analyzer* analyzer, Type type, Vect
         resolve_named_type(analyzer, &tuple->elements[i].type, &tuple->elements[i].reference);
     }
 
-    layout_tuple_type(tuple);
+    resolve_tuple_fields(tuple);
     push_vector_item(&analyzer->tuple_types, tuple);
 
     return (Type){.kind = TypeTuple, .tuple = tuple};

@@ -44,7 +44,6 @@ Type get_slice_type(Vector* array_types, Type element_type)
     ArrayType* info = allocate_zeroed_memory(1, sizeof(ArrayType) + length);
     info->element_type = element_type;
     info->count = SIZE_MAX;
-    info->size = sizeof(Slice);
 
     snprintf(info->name, length, "%s[]", name);
     push_vector_item(array_types, info);

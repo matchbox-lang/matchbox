@@ -11,12 +11,13 @@
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/variable.h"
+#include "runtime/type_layout.h"
 #include "runtime/value.h"
 
 static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
 {
     Type type = get_node_representation(ast);
-    TupleElement element = type.tuple->elements[position];
+    TupleStorageElement element = get_tuple_storage_element(type, position);
     ASTNode* expression = ast->tuple.elements.data[position];
     bool reference = element.reference != RefNone;
     Operand value = compile_converted_expression(compiler, expression, element.type, reference);
@@ -43,8 +44,8 @@ static void emit_tuple_binary_element_result(Compiler* compiler, const BinaryOpe
 static void emit_tuple_binary_element(Compiler* compiler, const BinaryOperation* operation,
     Operand result, Operand left, Operand right, size_t index)
 {
-    TupleElement left_element = get_tuple_operand_element(operation->left_type, index);
-    TupleElement right_element = get_tuple_operand_element(operation->right_type, index);
+    TupleStorageElement left_element = get_tuple_storage_element(operation->left_type, index);
+    TupleStorageElement right_element = get_tuple_storage_element(operation->right_type, index);
     BinaryOperation element = *operation;
     element.operand_type = operation->operand_type.tuple->elements[index].type;
     element.left_type = left_element.type;
@@ -55,7 +56,7 @@ static void emit_tuple_binary_element(Compiler* compiler, const BinaryOperation*
     bool equality = is_equality_token(operation->operator_type);
 
     if (!equality) {
-        TupleElement result_element = operation->result_type.tuple->elements[index];
+        TupleStorageElement result_element = get_tuple_storage_element(operation->result_type, index);
         element.result_type = result_element.type;
         destination = make_typed_operand(result.reg + result_element.offset, false, result_element.type);
     }
@@ -71,7 +72,7 @@ static void emit_tuple_binary(Compiler* compiler, const BinaryOperation* operati
     }
 }
 
-static void emit_tuple_prefix_element(Compiler* compiler, TokenType operator_type, TupleElement element,
+static void emit_tuple_prefix_element(Compiler* compiler, TokenType operator_type, TupleStorageElement element,
     Operand result, Operand source)
 {
     Operand value = make_typed_operand(source.reg + element.offset, false, element.type);
@@ -99,10 +100,11 @@ static Operand compile_tuple_assignment_value(Compiler* compiler, ASTNode* ast)
     return emit_binary_operator(compiler, operator, type, left, right);
 }
 
-static Operand copy_tuple_element(Compiler* compiler, const Builtin* builtin, TupleElement element, Operand source)
+static Operand copy_tuple_element(Compiler* compiler, const Builtin* builtin, TupleStorageElement element,
+    Operand source)
 {
     if (element.reference != RefNone) {
-        source.slots = get_tuple_element_slot_count(element);
+        source.slots = get_reference_slot_count(element.type, element.reference);
 
         return source;
     }
@@ -182,10 +184,10 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 {
     Type source_type = get_node_representation(ast->index.array);
-    TupleElement element = source_type.tuple->elements[ast->index.position];
+    TupleStorageElement element = get_tuple_storage_element(source_type, ast->index.position);
     Type type = element.type;
     type = get_type_representation(type);
-    size_t slots = get_tuple_element_slot_count(element);
+    size_t slots = get_reference_slot_count(element.type, element.reference);
     int reg = allocate_registers(compiler, slots);
 
     Operand tuple = compile_expression(compiler, ast->index.array, false);
@@ -210,7 +212,7 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast->index.array);
-    size_t offset = type.tuple->elements[ast->index.position].offset * sizeof(Value);
+    size_t offset = get_tuple_element_offset(type.tuple, ast->index.position) * sizeof(Value);
     Operand buffer;
     bool mutation = get_reference_type(ast) == RefExclusive && ast->index.operator.type != TokenEqual;
 
@@ -308,7 +310,7 @@ Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, O
     Operand result = make_typed_operand(reg, true, type);
 
     for (size_t i = 0; i < type.tuple->count; i++) {
-        TupleElement element = type.tuple->elements[i];
+        TupleStorageElement element = get_tuple_storage_element(type, i);
         Operand value = make_typed_operand(source.reg + element.offset, false, element.type);
         value = copy_tuple_element(compiler, builtin, element, value);
 
@@ -328,7 +330,9 @@ Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type
     Operand result = make_typed_operand(reg, true, type);
 
     for (size_t i = 0; i < type.tuple->count; i++) {
-        emit_tuple_prefix_element(compiler, operator_type, type.tuple->elements[i], result, source);
+        TupleStorageElement element = get_tuple_storage_element(type, i);
+
+        emit_tuple_prefix_element(compiler, operator_type, element, result, source);
     }
 
     return result;

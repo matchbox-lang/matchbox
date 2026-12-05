@@ -17,6 +17,7 @@
 #include "compiler/generator/variable.h"
 #include "compiler/lexer/token.h"
 #include "runtime/code_object.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

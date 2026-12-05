@@ -6,6 +6,7 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -70,8 +71,6 @@ Operand allocate_branch_result(Compiler* compiler, Type type)
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple};
-    
-    compiler->local_position_offset += slots;
 
     return result;
 }
@@ -87,7 +86,6 @@ void begin_loop(Compiler* compiler, LoopJumps* loop)
 
 Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
 {
-    int previous_local_position_offset = compiler->local_position_offset;
     ASTNode* condition_node = ast->conditional.condition;
     size_t else_jump = 0;
 
@@ -102,8 +100,6 @@ Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
     Operand result = allocate_branch_result(compiler, type);
 
     compile_conditional_branches(compiler, ast, result.reg, reference, else_jump);
-
-    compiler->local_position_offset = previous_local_position_offset;
 
     return result;
 }

@@ -242,10 +242,10 @@ void analyze_conversion(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, expression);
 
     Type type = get_node_data_type(expression);
-    size_t slots = get_value_slot_count(type);
+    size_t leaves = count_type_leaves(type);
 
     consume_owned_value(analyzer, expression);
-    copy_tuple_references(analyzer, ast, expression, 0, 0, slots);
+    copy_tuple_references(analyzer, ast, expression, 0, 0, leaves);
     consume_conversion_reference(expression);
 }
 

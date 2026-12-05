@@ -23,7 +23,6 @@ typedef struct FunctionObject
     FunctionType type;
     FunctionEntry entry;
     CodeObject code;
-    int local_count;
     int max_stack_count;
     int param_count;
     int return_count;

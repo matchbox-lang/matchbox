@@ -8,6 +8,7 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/memory.h"
 #include "runtime/string_object.h"
+#include "runtime/type_layout.h"
 #include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>

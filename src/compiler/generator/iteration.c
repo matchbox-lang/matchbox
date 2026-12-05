@@ -14,7 +14,9 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -63,7 +65,7 @@ static void compile_for_index(Compiler* compiler, ASTNode* index, ForOperands* l
         reg = allocate_registers(compiler, slots);
     }
 
-    index->variable_definition.register_position = reg;
+    set_register_position(&compiler->layout, index, reg);
 }
 
 static ForOperands compile_for_operands(Compiler* compiler, ASTNode* ast, Type type)
@@ -171,7 +173,7 @@ static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOpe
     Type destination = binding->variable_definition.type_id;
     Operand value = compile_for_element(compiler, loop, type);
     value = convert_operand(compiler, value, type, destination);
-    int reg = binding->variable_definition.register_position;
+    int reg = get_register_position(&compiler->layout, binding);
 
     emit_operand_to_register(compiler, reg, value);
     release_operand(compiler, value);
@@ -183,7 +185,7 @@ static void compile_for_index_value(Compiler* compiler, ASTNode* index, const Fo
         return;
     }
 
-    int reg = index->variable_definition.register_position;
+    int reg = get_register_position(&compiler->layout, index);
 
     emit_operand_to_register(compiler, reg, loop->index);
 }
@@ -218,7 +220,9 @@ static void compile_for_backedge(Compiler* compiler, const ForOperands* loop, si
 static void allocate_for_binding(Compiler* compiler, ASTNode* binding)
 {
     size_t slots = get_node_slot_count(binding);
-    binding->variable_definition.register_position = allocate_registers(compiler, slots);
+    int reg = allocate_registers(compiler, slots);
+
+    set_register_position(&compiler->layout, binding, reg);
 }
 
 static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)

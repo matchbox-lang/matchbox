@@ -204,7 +204,7 @@ static void release_tuple_element_access(TupleReference* access)
 static void initialize_tuple_parameter_element(Analyzer* analyzer, ASTNode* parameter, TupleElement element,
     size_t offset)
 {
-    size_t position = offset + element.offset;
+    size_t position = offset + element.leaf_offset;
 
     if (element.reference != RefNone) {
         TupleReference access = {parameter, element.reference, position, position};
@@ -225,7 +225,7 @@ static bool is_tuple_return_reference(TupleReference access)
 
     Type type = get_node_representation(access.origin);
 
-    return type.kind == TypeTuple && access.origin_offset != SIZE_MAX;
+    return type.kind == TypeTuple && access.origin_leaf_offset != SIZE_MAX;
 }
 
 static void validate_tuple_return_reference(TupleReference access, Token token)
@@ -269,7 +269,7 @@ static void resolve_tuple_call_reference(Analyzer* analyzer, ASTNode* caller, AS
     Type type = get_node_representation(argument);
 
     if (type.kind == TypeTuple && get_reference_type(argument) == RefNone) {
-        copy_tuple_references(analyzer, caller, argument, access.origin_offset, access.offset, 1);
+        copy_tuple_references(analyzer, caller, argument, access.origin_leaf_offset, access.leaf_offset, 1);
 
         return;
     }
@@ -313,7 +313,7 @@ static size_t get_tuple_binding_offset(ASTNode* ast)
 
     size_t offset = get_tuple_binding_offset(ast->index.array);
 
-    return offset + type_base.tuple->elements[ast->index.position].offset;
+    return offset + type_base.tuple->elements[ast->index.position].leaf_offset;
 }
 
 static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
@@ -340,14 +340,14 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     Type type = get_node_data_type(ast->index.array);
     Type type_base = get_type_representation(type);
     TupleElement element = type_base.tuple->elements[ast->index.position];
-    size_t slots = get_tuple_element_slot_count(element);
-    element.offset = offset;
+    size_t leaves = count_tuple_element_leaves(element);
+    element.leaf_offset = offset;
 
     if (owner->variable_definition.reference_access_active) {
         release_reference_access(analyzer, owner);
     }
 
-    remove_tuple_references(analyzer, owner, offset, slots);
+    remove_tuple_references(analyzer, owner, offset, leaves);
     collect_tuple_element_references(analyzer, owner, ast->index.value, element);
     activate_tuple_access(analyzer, owner);
 }
@@ -370,7 +370,7 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
         analyze_named_tuple_element(analyzer, ast, tuple, declared, i, analyzed);
     }
 
-    layout_tuple_type(tuple);
+    resolve_tuple_fields(tuple);
     push_vector_item(&analyzer->tuple_types, tuple);
 
     if (!tuple_field_names_valid(tuple)) {
@@ -455,8 +455,8 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
         operands->elements[i].reference = RefNone;
     }
 
-    layout_tuple_type(tuple);
-    layout_tuple_type(operands);
+    resolve_tuple_fields(tuple);
+    resolve_tuple_fields(operands);
 
     *operand_type = (Type){.kind = TypeTuple, .tuple = operands};
 
@@ -470,13 +470,13 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
 void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token)
 {
     Type type = get_node_data_type(argument);
-    size_t slots = get_value_slot_count(type);
+    size_t leaves = count_type_leaves(type);
 
     if (has_exclusive_tuple_reference(type)) {
         semantic_error("Cannot copy a tuple containing an exclusive reference", token);
     }
 
-    copy_tuple_references(analyzer, ast, argument, 0, 0, slots);
+    copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
 }
 
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value)
@@ -509,9 +509,9 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
         validate_aggregate_projection(ast);
     }
 
-    size_t slots = get_value_slot_count(element.type);
+    size_t leaves = count_type_leaves(element.type);
 
-    copy_tuple_references(analyzer, ast, ast->index.array, element.offset, 0, slots);
+    copy_tuple_references(analyzer, ast, ast->index.array, element.leaf_offset, 0, leaves);
 
     const Vector* ast_tuple_references = get_tuple_references(analyzer, ast);
 
@@ -554,9 +554,9 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
 void collect_tuple_element_references(Analyzer* analyzer, ASTNode* tuple, ASTNode* expression, TupleElement element)
 {
     if (element.reference == RefNone) {
-        size_t slots = get_value_slot_count(element.type);
+        size_t leaves = count_type_leaves(element.type);
 
-        copy_tuple_references(analyzer, tuple, expression, 0, element.offset, slots);
+        copy_tuple_references(analyzer, tuple, expression, 0, element.leaf_offset, leaves);
 
         return;
     }
@@ -566,9 +566,9 @@ void collect_tuple_element_references(Analyzer* analyzer, ASTNode* tuple, ASTNod
     const Vector* carried = get_tuple_references(analyzer, expression);
 
     if (carried->count) {
-        size_t slots = get_tuple_element_slot_count(element);
+        size_t leaves = count_tuple_element_leaves(element);
 
-        copy_tuple_references(analyzer, tuple, expression, 0, element.offset, slots);
+        copy_tuple_references(analyzer, tuple, expression, 0, element.leaf_offset, leaves);
 
         return;
     }
@@ -576,7 +576,7 @@ void collect_tuple_element_references(Analyzer* analyzer, ASTNode* tuple, ASTNod
     Vector* origins = get_reference_origins_from_expression(expression);
 
     for (size_t i = 0; i < origins->count; i++) {
-        TupleReference access = {origins->data[i], element.reference, element.offset, SIZE_MAX};
+        TupleReference access = {origins->data[i], element.reference, element.leaf_offset, SIZE_MAX};
 
         validate_tuple_reference(analyzer, tuple, access);
         add_tuple_reference(analyzer, tuple, access);
@@ -623,7 +623,7 @@ void resolve_tuple_type(Analyzer* analyzer, Type* type)
         resolve_type(analyzer, &element->type);
     }
 
-    layout_tuple_type(tuple);
+    resolve_tuple_fields(tuple);
     push_vector_item(&analyzer->tuple_types, tuple);
 }
 
@@ -638,10 +638,10 @@ void set_tuple_binding_references(Analyzer* analyzer, ASTNode* binding, ASTNode*
         return;
     }
 
-    size_t slots = get_value_slot_count(type);
+    size_t leaves = count_type_leaves(type);
 
     clear_tuple_references(analyzer, binding);
-    copy_tuple_references(analyzer, binding, expression, 0, 0, slots);
+    copy_tuple_references(analyzer, binding, expression, 0, 0, leaves);
 }
 
 void set_tuple_call_references(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)

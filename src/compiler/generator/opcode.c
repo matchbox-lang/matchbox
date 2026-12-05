@@ -1,4 +1,5 @@
 #include "compiler/generator/opcode.h"
+#include "runtime/type_layout.h"
 
 Opcode get_comparison_opcode(TypeKind kind, bool or_equal)
 {

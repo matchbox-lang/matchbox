@@ -6,6 +6,7 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/tuple.h"
+#include "runtime/type_layout.h"
 #include "vm/opcode.h"
 #include <stdint.h>
 

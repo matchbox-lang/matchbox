@@ -540,7 +540,6 @@ ASTNode* create_variable_definition_node(Token token, StringObject* id, BindingT
     ast->variable_definition.binding_type = binding_type;
     ast->variable_definition.type_id = (Type){.kind = TypeUnknown};
     ast->variable_definition.reference_type = RefNone;
-    ast->variable_definition.position = 0;
     ast->variable_definition.expr = NULL;
 
     return ast;
@@ -784,18 +783,6 @@ Type get_parameter_argument_type(ASTNode* parameter)
     }
 
     return parameter->parameter.type_id;
-}
-
-size_t get_parameter_slot_count(const Vector* params)
-{
-    size_t slots = 0;
-
-    for (size_t i = 0; i < params->count; i++) {
-        ASTNode* parameter = params->data[i];
-        slots += get_node_slot_count(parameter);
-    }
-
-    return slots;
 }
 
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)

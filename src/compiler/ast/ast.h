@@ -262,7 +262,6 @@ typedef struct ASTNode
             bool exclusive_access_active;
             bool moved;
             Vector tuple_moves;
-            int position;
             ASTNode* default_value;
             bool variadic;
         } parameter;
@@ -313,8 +312,6 @@ typedef struct ASTNode
             size_t discarded_read_count;
             bool discarded_reads_analyzed;
             bool address_taken;
-            int register_position;
-            int position;
             ASTNode* expr;
         } variable_definition;
     };
@@ -363,7 +360,6 @@ bool function_signatures_equal(ASTNode* left, ASTNode* right);
 ASTNode* get_function_analysis_body(const ASTNode* function);
 ReferenceType get_parameter_argument_reference(ASTNode* parameter);
 Type get_parameter_argument_type(ASTNode* parameter);
-size_t get_parameter_slot_count(const Vector* params);
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
 void initialize_destructuring(ASTNode* group, ASTNode* source);
 void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source);

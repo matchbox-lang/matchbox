@@ -14,9 +14,11 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/lexer/token.h"
 #include "compiler/scope.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -64,7 +66,7 @@ static Operand load_global_tuple(Compiler* compiler, size_t position, Type type)
 
 static Operand load_global_variable(Compiler* compiler, ASTNode* ast)
 {
-    size_t position = ast->variable_definition.position;
+    size_t position = get_global_position(&compiler->layout, ast);
     Type type = get_node_representation(ast);
 
     if (type.kind == TypeTuple && get_reference_type(ast) == RefNone) {
@@ -127,7 +129,7 @@ static void store_global_cells(Compiler* compiler, size_t position, Operand valu
 
 static void store_global_variable(Compiler* compiler, ASTNode* ast, Operand value)
 {
-    size_t position = ast->variable_definition.position;
+    size_t position = get_global_position(&compiler->layout, ast);
 
     if (value.pair) {
         store_global_cells(compiler, position, value);
@@ -345,7 +347,8 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, si
 
 void compile_variable_definition(Compiler* compiler, ASTNode* ast)
 {
-    ast->variable_definition.register_position = compiler->register_count;
+    set_register_position(&compiler->layout, ast, compiler->register_count);
+
     size_t slots = get_node_slot_count(ast);
     bool unused = ast->variable_definition.read_count == ast->variable_definition.discarded_read_count;
     bool constant_binding = ast->variable_definition.binding_type == BindingConstant;
@@ -372,14 +375,7 @@ void compile_variable_definition(Compiler* compiler, ASTNode* ast)
 
 int get_local_position(Compiler* compiler, ASTNode* ast)
 {
-    int position;
-
-    if (is_parameter(ast)) {
-        position = ast->parameter.position;
-    } else {
-        position = ast->variable_definition.register_position;
-    }
-
+    int position = get_register_position(&compiler->layout, ast);
     size_t slots = get_node_slot_count(ast);
     int extent = position + slots;
 
@@ -424,7 +420,7 @@ Operand reference_variable(Compiler* compiler, ASTNode* ast)
     int reg = allocate_register(compiler);
 
     if (is_top_level_scope(get_scope(ast))) {
-        size_t position = ast->variable_definition.position;
+        size_t position = get_global_position(&compiler->layout, ast);
         emit_global_instruction(compiler, OpRefg, reg, position);
 
         return make_operand(reg, true);

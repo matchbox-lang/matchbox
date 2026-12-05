@@ -22,7 +22,7 @@ void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, 
     TupleMoveEffect* move = allocate_memory(sizeof(TupleMoveEffect));
 
     move->symbol = symbol;
-    move->offset = offset;
+    move->leaf_offset = offset;
     move->restores = restores;
     push_vector_item(&effects->tuple_field_changes, move);
 }

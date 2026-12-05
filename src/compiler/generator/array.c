@@ -16,6 +16,7 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

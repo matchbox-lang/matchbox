@@ -3,8 +3,9 @@
 
 #include "common/vector.h"
 #include "compiler/analyzer/analyzer.h"
-#include "compiler/parser/parser.h"
 #include "compiler/ast/ast.h"
+#include "compiler/generator/storage_layout.h"
+#include "compiler/parser/parser.h"
 #include "runtime/function_object.h"
 #include "runtime/module_object.h"
 #include <stddef.h>
@@ -25,6 +26,7 @@ typedef struct Compiler
     Vector function_references;
     Vector omitted_statements;
     Vector repl_submission_boundaries;
+    StorageLayout layout;
     ModuleObject* module;
     FunctionObject* function;
     ASTNode* ast;
@@ -33,7 +35,6 @@ typedef struct Compiler
     size_t peephole_barrier;
     int register_count;
     int frame_base_count;
-    int local_position_offset;
     bool repl_mode;
     bool test_mode;
     size_t test_index;

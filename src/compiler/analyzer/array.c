@@ -259,9 +259,7 @@ static Type resolve_array_initializer_type(Analyzer* analyzer, ASTNode* ast, siz
 
     type = get_array_leaf_type(declared);
     type_base = get_type_representation(type);
-    size_t size = get_type_storage_size(declared);
-    size_t leaf_size = get_type_storage_size(type);
-    *count = size / leaf_size;
+    *count = count_array_leaves(declared);
 
     return type;
 }

@@ -7,9 +7,11 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"
+#include "runtime/type_layout.h"
 #include "runtime/value.h"
 #include "vm/vm.h"
 #include <stddef.h>
@@ -71,9 +73,11 @@ static bool is_narrow_integer_immediate(uint64_t value, Type type)
 static void restore_constant_compiler(Compiler* compiler, const Compiler* previous, FunctionObject* entry)
 {
     Vector references = compiler->function_references;
+    StorageLayout layout = compiler->layout;
 
     *compiler = *previous;
     compiler->function_references = references;
+    compiler->layout = layout;
     compiler->module->functions.data[0] = entry;
 }
 
@@ -90,7 +94,6 @@ static Operand compile_constant_expression(Compiler* compiler, ASTNode* ast, Fun
     compiler->module->functions.data[0] = function;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
-    compiler->local_position_offset = 0;
     compiler->peephole_barrier = 0;
 
     Operand result = compile_expression(compiler, ast->prefix.expr, false);

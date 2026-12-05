@@ -9,23 +9,23 @@ typedef struct TupleElement
     StringView name;
     Type type;
     ReferenceType reference;
-    size_t offset;
+    size_t leaf_offset;
 } TupleElement;
 
 typedef struct TupleType
 {
     size_t count;
-    size_t slots;
+    size_t leaf_count;
     bool resolved;
     TupleElement elements[];
 } TupleType;
 
+size_t count_tuple_element_leaves(TupleElement element);
 TupleType* create_tuple_type(size_t count);
 size_t find_tuple_field(const TupleType* tuple, StringView name);
-size_t get_tuple_element_slot_count(TupleElement element);
 TupleElement get_tuple_operand_element(Type type, size_t index);
 bool has_exclusive_tuple_reference(Type type);
-void layout_tuple_type(TupleType* tuple);
+void resolve_tuple_fields(TupleType* tuple);
 bool tuple_field_names_equal(const TupleType* left, const TupleType* right);
 bool tuple_field_names_valid(const TupleType* tuple);
 bool tuple_shapes_equal(Type left, Type right);

@@ -1,48 +1,23 @@
 #include "compiler/scope.h"
-#include "common/math.h"
 #include "common/memory.h"
 #include "common/table.h"
-#include "compiler/ast/ast.h"
-#include "compiler/ast/predicate.h"
-#include "compiler/ast/query.h"
 #include <stdbool.h>
 #include <stddef.h>
 
-static Scope* get_frame_scope(Scope* scope, Scope* parent)
+static Scope* get_function_scope(Scope* scope, Scope* parent)
 {
     if (parent) {
-        return parent->frame_scope;
+        return parent->function_scope;
     }
 
     return scope;
-}
-
-static size_t get_local_offset(const Scope* parent)
-{
-    if (!parent) {
-        return 0;
-    }
-
-    return parent->local_offset + parent->local_count;
-}
-
-static size_t get_symbol_slot_count(const ASTNode* symbol)
-{
-    if (!is_variable_type(symbol)) {
-        return 0;
-    }
-
-    return get_node_slot_count(symbol);
 }
 
 Scope* create_scope(Scope* parent)
 {
     Scope* scope = allocate_memory(sizeof(Scope));
     scope->parent = parent;
-    scope->frame_scope = get_frame_scope(scope, parent);
-    scope->local_offset = get_local_offset(parent);
-    scope->local_count = 0;
-    scope->max_local_count = scope->local_offset;
+    scope->function_scope = get_function_scope(scope, parent);
     scope->level = get_scope_level(parent) + 1;
 
     init_table(&scope->symbols, 32);
@@ -63,16 +38,6 @@ void free_scope(Scope* scope)
 ASTNode* get_local_symbol(const Scope* scope, StringView id)
 {
     return get_table_at(&scope->symbols, id);
-}
-
-size_t get_max_local_count(const Scope* scope)
-{
-    return scope->frame_scope->max_local_count;
-}
-
-size_t get_next_local_position(const Scope* scope)
-{
-    return scope->local_offset + scope->local_count;
 }
 
 size_t get_scope_level(const Scope* scope)
@@ -106,14 +71,4 @@ ASTNode* set_local_symbol(Scope* scope, StringView id, ASTNode* symbol)
     }
 
     return NULL;
-}
-
-ASTNode* set_local_variable_symbol(Scope* scope, StringView id, ASTNode* symbol)
-{
-    scope->local_count += get_symbol_slot_count(symbol);
-    size_t local_extent = get_next_local_position(scope);
-
-    scope->frame_scope->max_local_count = MAX(scope->frame_scope->max_local_count, local_extent);
-    
-    return set_local_symbol(scope, id, symbol);
 }

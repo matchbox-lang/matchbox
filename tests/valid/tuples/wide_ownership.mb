@@ -1,0 +1,35 @@
+test "nested wide moves" {
+    let number: i64 = 5000000000
+    let tuple = (number, ([1, 2], &number), u64.MAX)
+    let moved = tuple[1][0]
+
+    assert(moved[1] == 2)
+    assert(tuple[0] == number)
+    assert(tuple[1][1] == number)
+    assert(tuple[2] == u64.MAX)
+}
+
+test "wide restoration" {
+    var tuple = (i64(3), [4, 5], 1.25)
+    let original = tuple[1]
+
+    tuple[1] = [6, 7]
+
+    let restored = tuple
+
+    assert(original[0] == 4)
+    assert(restored[0] == 3)
+    assert(restored[1][1] == 7)
+    assert(restored[2] == 1.25)
+}
+
+test "slice field ownership" {
+    let source = [8, 9]
+    let view = source[0..2]
+    let tuple = (view, [1, 2], i64(3))
+    let items = tuple[1]
+
+    assert(tuple[0][1] == 9)
+    assert(items[0] == 1)
+    assert(tuple[2] == 3)
+}

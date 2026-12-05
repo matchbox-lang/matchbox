@@ -42,7 +42,7 @@ static bool tuple_references_equal(const TupleReference* left, const TupleRefere
         return false;
     }
 
-    return left->offset == right->offset && left->origin_offset == right->origin_offset;
+    return left->leaf_offset == right->leaf_offset && left->origin_leaf_offset == right->origin_leaf_offset;
 }
 
 static void append_tuple_reference(Vector* references, TupleReference access)
@@ -63,9 +63,10 @@ static void append_tuple_reference(Vector* references, TupleReference access)
     push_vector_item(references, copy);
 }
 
-static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access, size_t start, size_t slots)
+static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access,
+    size_t start, size_t leaves)
 {
-    if (access.offset >= start && access.offset - start < slots) {
+    if (access.leaf_offset >= start && access.leaf_offset - start < leaves) {
         return;
     }
 
@@ -73,13 +74,13 @@ static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefere
 }
 
 static void copy_tuple_reference(Analyzer* analyzer, ASTNode* destination, TupleReference access, size_t start,
-    size_t offset, size_t slots)
+    size_t offset, size_t leaves)
 {
-    if (access.offset < start || access.offset - start >= slots) {
+    if (access.leaf_offset < start || access.leaf_offset - start >= leaves) {
         return;
     }
 
-    access.offset += offset - start;
+    access.leaf_offset += offset - start;
 
     add_tuple_reference(analyzer, destination, access);
 }
@@ -161,14 +162,14 @@ void copy_tuple_reference_vector(Vector* destination, const Vector* source)
 }
 
 void copy_tuple_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t start, size_t offset,
-    size_t slots)
+    size_t leaves)
 {
     const Vector* references = get_tuple_references(analyzer, source);
 
     for (size_t i = 0; i < references->count; i++) {
         TupleReference access = *(TupleReference*)references->data[i];
 
-        copy_tuple_reference(analyzer, destination, access, start, offset, slots);
+        copy_tuple_reference(analyzer, destination, access, start, offset, leaves);
     }
 }
 
@@ -224,7 +225,7 @@ void merge_tuple_reference_vectors(Vector* destination, const Vector* source)
     }
 }
 
-void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, size_t slots)
+void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, size_t leaves)
 {
     TupleReferenceState* state = find_tuple_reference_state(analyzer, ast);
 
@@ -239,7 +240,7 @@ void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, siz
     for (size_t i = 0; i < previous.count; i++) {
         TupleReference access = *(TupleReference*)previous.data[i];
 
-        retain_tuple_reference(analyzer, ast, access, start, slots);
+        retain_tuple_reference(analyzer, ast, access, start, leaves);
     }
 
     free_tuple_reference_vector(&previous);

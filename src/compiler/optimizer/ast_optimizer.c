@@ -124,7 +124,7 @@ static void propagate_literal_let(ASTNode* ast)
     }
     
     Scope* definition_scope = symbol->variable_definition.scope;
-    if (definition_scope->frame_scope != ast->variable.scope->frame_scope) {
+    if (definition_scope->function_scope != ast->variable.scope->function_scope) {
         return;
     }
 

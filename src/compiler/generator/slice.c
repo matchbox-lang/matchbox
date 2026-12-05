@@ -12,6 +12,7 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/constant.h"
 #include "runtime/string_object.h"
+#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

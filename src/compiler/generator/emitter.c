@@ -3,6 +3,7 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "runtime/code_object.h"
 #include "vm/opcode.h"
 #include <stddef.h>
@@ -119,7 +120,6 @@ void emit_buffer_offset(Compiler* compiler, Operand buffer, Operand offset)
 void emit_call_instruction(Compiler* compiler, int frame_register, uint16_t function_position)
 {
     check_register_count(compiler, frame_register + 1);
-
     emit_instruction(compiler, OpCall, frame_register, function_position >> 8, function_position);
 }
 

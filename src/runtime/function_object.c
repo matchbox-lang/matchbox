@@ -8,7 +8,6 @@ FunctionObject* create_function_object()
     FunctionObject* function = ALLOCATE_OBJECT(FunctionObject, ObjFunction);
     function->type = FuncDefined;
     function->entry = enter_bytecode_function;
-    function->local_count = 0;
     function->max_stack_count = 0;
     function->param_count = 0;
     function->return_count = 0;

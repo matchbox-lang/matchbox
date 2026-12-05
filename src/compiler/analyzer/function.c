@@ -350,20 +350,6 @@ static void validate_function_return_value_type(ASTNode* ast, Type type)
     }
 }
 
-static void set_parameter_positions(ASTNode* ast)
-{
-    size_t count = count_vector(&ast->function_definition.params);
-    size_t position = 0;
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* param = get_vector_at(&ast->function_definition.params, i);
-        param->parameter.position = position;
-        Type type = get_node_representation(param);
-        bool value = get_reference_type(param) == RefNone || is_slice_type(type.kind);
-        position += value ? get_value_slot_count(type) : 1;
-    }
-}
-
 static void merge_function_return_value_type(ASTNode* function, Type type)
 {
     Type type_base = get_type_representation(type);
@@ -492,9 +478,7 @@ static ASTNode* validate_function_declaration(Analyzer* analyzer, ASTNode* ast)
 static void enter_function_scope(Analyzer* analyzer, ASTNode* ast)
 {
     Scope* scope = create_scope(analyzer->current_scope);
-    scope->frame_scope = scope;
-    scope->local_offset = 0;
-    scope->max_local_count = 0;
+    scope->function_scope = scope;
 
     ast->function_definition.scope = scope;
     ast->function_definition.body->compound.scope = scope;
@@ -515,7 +499,6 @@ static void prepare_function_parameters(Analyzer* analyzer, ASTNode* ast, ASTNod
 
     set_local_symbol(analyzer->current_scope, id, symbol);
     analyze_parameters(analyzer, &ast->function_definition.params);
-    set_parameter_positions(ast);
 
     if (is_function_specialization(ast)) {
         return;
@@ -662,10 +645,10 @@ static void apply_aggregate_conversion_type(ASTNode* argument, Type destination,
 static void complete_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
     Type destination)
 {
-    size_t slots = get_value_slot_count(source);
+    size_t leaves = count_type_leaves(source);
 
     consume_owned_value(analyzer, argument);
-    copy_tuple_references(analyzer, ast, argument, 0, 0, slots);
+    copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
     analyze_type_conversion(ast, destination);
 }
 

@@ -2,11 +2,11 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 
-static bool tuple_move_in_range(const void* move, size_t start, size_t slots)
+static bool tuple_move_in_range(const void* move, size_t start, size_t leaves)
 {
     size_t position = (uintptr_t)move - 1;
 
-    return position >= start && position - start < slots;
+    return position >= start && position - start < leaves;
 }
 
 static void append_tuple_move(Vector* destination, const void* move)
@@ -19,9 +19,9 @@ static void append_tuple_move(Vector* destination, const void* move)
     }
 }
 
-static void retain_tuple_move(Vector* moves, size_t index, size_t* count, size_t start, size_t slots)
+static void retain_tuple_move(Vector* moves, size_t index, size_t* count, size_t start, size_t leaves)
 {
-    if (tuple_move_in_range(moves->data[index], start, slots)) {
+    if (tuple_move_in_range(moves->data[index], start, leaves)) {
         return;
     }
 
@@ -48,13 +48,13 @@ void copy_tuple_moves(Vector* destination, const Vector* source)
     }
 }
 
-void forget_tuple_moves(ASTNode* binding, size_t start, size_t slots)
+void forget_tuple_moves(ASTNode* binding, size_t start, size_t leaves)
 {
     Vector* moves = get_tuple_moves(binding);
     size_t count = 0;
 
     for (size_t i = 0; i < moves->count; i++) {
-        retain_tuple_move(moves, i, &count, start, slots);
+        retain_tuple_move(moves, i, &count, start, leaves);
     }
 
     moves->count = count;
@@ -126,11 +126,11 @@ void merge_tuple_moves(Vector* destination, const Vector* source)
     }
 }
 
-void record_tuple_move(ASTNode* binding, size_t start, size_t slots)
+void record_tuple_move(ASTNode* binding, size_t start, size_t leaves)
 {
     Vector* moves = get_tuple_moves(binding);
 
-    for (size_t i = 0; i < slots; i++) {
+    for (size_t i = 0; i < leaves; i++) {
         append_tuple_move(moves, (void*)(uintptr_t)(start + i + 1));
     }
 
@@ -181,11 +181,11 @@ bool tuple_moves_include(const Vector* destination, const Vector* source)
     return index == source->count;
 }
 
-bool tuple_moves_overlap(const Vector* moves, size_t start, size_t slots)
+bool tuple_moves_overlap(const Vector* moves, size_t start, size_t leaves)
 {
     size_t index = 0;
 
-    while (index < moves->count && !tuple_move_in_range(moves->data[index], start, slots)) {
+    while (index < moves->count && !tuple_move_in_range(moves->data[index], start, leaves)) {
         index++;
     }
 

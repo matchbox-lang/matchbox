@@ -67,13 +67,13 @@ static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, con
     }
 
     if (move->restores) {
-        forget_tuple_moves(symbol, move->offset, 1);
+        forget_tuple_moves(symbol, move->leaf_offset, 1);
 
         return true;
     }
 
-    remove_tuple_references(analyzer, symbol, move->offset, 1);
-    record_tuple_move(symbol, move->offset, 1);
+    remove_tuple_references(analyzer, symbol, move->leaf_offset, 1);
+    record_tuple_move(symbol, move->leaf_offset, 1);
 
     return true;
 }
@@ -257,7 +257,7 @@ void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope)
     }
 }
 
-static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t slots, Token token)
+static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t leaves, Token token)
 {
     bool has_reference_access = *get_shared_access_count(owner) || has_exclusive_access(owner);
 
@@ -271,24 +271,24 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
         release_reference_access(analyzer, owner);
     }
 
-    remove_tuple_references(analyzer, owner, offset, slots);
-    record_tuple_move(owner, offset, slots);
+    remove_tuple_references(analyzer, owner, offset, leaves);
+    record_tuple_move(owner, offset, leaves);
 
     if (active) {
         activate_tuple_access(analyzer, owner);
     }
 }
 
-static size_t get_index_ownership_slot_count(ASTNode* ast)
+static size_t count_index_leaves(ASTNode* ast)
 {
     Type type = ast->index.type_id;
     type = get_type_representation(type);
 
-    if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
+    if (get_reference_type(ast) != RefNone) {
         return 1;
     }
 
-    return get_value_slot_count(type);
+    return count_type_leaves(type);
 }
 
 static bool is_owned_projection(ASTNode* ast)
@@ -344,11 +344,11 @@ void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
     validate_aggregate_projection(ast);
 
     size_t offset = get_ownership_binding_offset(ast);
-    size_t slots = get_index_ownership_slot_count(ast);
+    size_t leaves = count_index_leaves(ast);
 
     ast->index.moves_value = true;
 
-    consume_aggregate_region(analyzer, owner, offset, slots, ast->index.token);
+    consume_aggregate_region(analyzer, owner, offset, leaves, ast->index.token);
 }
 
 static bool is_aggregate_value(ASTNode* ast)
@@ -368,9 +368,9 @@ static void validate_destructured_field(ASTNode* expression, size_t index, Token
     Type type = get_node_representation(expression);
     TupleElement element = type.tuple->elements[index];
     size_t offset = get_ownership_binding_offset(expression);
-    size_t slots = get_tuple_element_slot_count(element);
+    size_t leaves = count_tuple_element_leaves(element);
     Vector* moves = get_tuple_moves(owner);
-    bool unavailable = tuple_moves_overlap(moves, offset + element.offset, slots);
+    bool unavailable = tuple_moves_overlap(moves, offset + element.leaf_offset, leaves);
 
     if (unavailable) {
         semantic_error("Tuple field is uninitialized or moved", token);
@@ -390,12 +390,12 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
     Type type_base = get_type_representation(type);
     TupleElement element = type_base.tuple->elements[index];
     size_t offset = get_ownership_binding_offset(expression);
-    size_t position = element.offset;
-    size_t slots = get_value_slot_count(element.type);
+    size_t position = element.leaf_offset;
+    size_t leaves = count_type_leaves(element.type);
     Token token = binding->variable_definition.token;
 
     if (element.reference != RefNone) {
-        slots = get_tuple_element_slot_count(element);
+        leaves = count_tuple_element_leaves(element);
     }
 
     validate_destructured_field(expression, index, token);
@@ -403,7 +403,7 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
     bool owned = element.reference == RefNone && is_owned_type(element.type);
 
     if (owned || element.reference == RefExclusive) {
-        consume_aggregate_region(analyzer, owner, offset + position, slots, token);
+        consume_aggregate_region(analyzer, owner, offset + position, leaves, token);
     }
 }
 
@@ -468,9 +468,9 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
     Type type = get_node_representation(symbol);
 
     if (type.kind == TypeTuple) {
-        size_t slots = get_value_slot_count(type);
+        size_t leaves = count_type_leaves(type);
 
-        record_tuple_move(symbol, 0, slots);
+        record_tuple_move(symbol, 0, leaves);
     } else {
         set_moved_state(symbol, true);
     }
@@ -807,7 +807,7 @@ static void merge_tuple_return_moves(ASTNode* function)
     for (size_t i = 0; i < effects->tuple_field_changes.count; i++) {
         TupleMoveEffect* move = effects->tuple_field_changes.data[i];
 
-        record_tuple_move(move->symbol, move->offset, 1);
+        record_tuple_move(move->symbol, move->leaf_offset, 1);
     }
 
     free_vector_items(&effects->tuple_field_changes);
@@ -879,9 +879,9 @@ void restore_aggregate_element(ASTNode* ast)
     }
 
     size_t offset = get_ownership_binding_offset(ast);
-    size_t slots = get_index_ownership_slot_count(ast);
+    size_t leaves = count_index_leaves(ast);
 
-    forget_tuple_moves(owner, offset, slots);
+    forget_tuple_moves(owner, offset, leaves);
 
     if (!moves->count) {
         initialize_variable(owner);
@@ -913,9 +913,9 @@ void validate_aggregate_projection(ASTNode* ast)
     }
 
     size_t offset = get_ownership_binding_offset(ast);
-    size_t slots = get_index_ownership_slot_count(ast);
+    size_t leaves = count_index_leaves(ast);
 
-    bool moved = tuple_moves_overlap(moves, offset, slots);
+    bool moved = tuple_moves_overlap(moves, offset, leaves);
 
     if (moved) {
         semantic_error("Tuple field is uninitialized or moved", ast->index.token);

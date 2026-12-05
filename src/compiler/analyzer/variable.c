@@ -37,13 +37,13 @@ static _Noreturn void integer_literal_requires_type_error(Token token)
     fatal_source_error(token.line, token.column, "Integer literal requires an explicit type");
 }
 
-static ASTNode* find_frame_symbol(Scope* scope, StringView id)
+static ASTNode* find_function_symbol(Scope* scope, StringView id)
 {
-    Scope* frame = scope->frame_scope;
+    Scope* function_scope = scope->function_scope;
     ASTNode* symbol = NULL;
 
     for (Scope* current = scope;
-        current && current->frame_scope == frame && !symbol;
+        current && current->function_scope == function_scope && !symbol;
         current = current->parent) {
         symbol = get_local_symbol(current, id);
     }
@@ -227,7 +227,6 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
 static void initialize_variable_definition(Analyzer* analyzer, ASTNode* ast)
 {
     ast->variable_definition.scope = analyzer->current_scope;
-    ast->variable_definition.position = get_next_local_position(analyzer->current_scope);
     ast->variable_definition.binding_state = BindingUninitialized;
 }
 
@@ -299,9 +298,9 @@ static void initialize_deferred_tuple(ASTNode* ast)
         return;
     }
 
-    size_t slots = get_value_slot_count(type);
+    size_t leaves = count_type_leaves(type);
 
-    record_tuple_move(ast, 0, slots);
+    record_tuple_move(ast, 0, leaves);
 }
 
 static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
@@ -471,13 +470,13 @@ void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast)
     resolve_type(analyzer, &ast->variable_definition.type_id);
     analyze_variable_initializer(analyzer, ast, analyzed);
     validate_variable_type(ast);
-    set_local_variable_symbol(analyzer->current_scope, id, ast);
+    set_local_symbol(analyzer->current_scope, id, ast);
     track_variable_reference(analyzer, ast);
 }
 
 ASTNode* find_symbol(Analyzer* analyzer, StringView id)
 {
-    ASTNode* symbol = find_frame_symbol(analyzer->current_scope, id);
+    ASTNode* symbol = find_function_symbol(analyzer->current_scope, id);
     if (symbol) {
         return symbol;
     }

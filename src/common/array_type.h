@@ -9,12 +9,12 @@ typedef struct ArrayType
     Type element_type;
     Vector* dimensions;
     size_t count;
-    size_t size;
     char name[];
 } ArrayType;
 
 Type add_array_type(Vector* array_types, Type element_type, size_t count);
 bool array_shapes_equal(Type left, Type right);
+size_t count_array_leaves(Type type);
 Type find_array_type(const Vector* array_types, Type element_type, size_t count);
 Type get_array_leaf_type(Type type);
 Type get_array_operand_type(Type type);

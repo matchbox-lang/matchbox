@@ -292,24 +292,9 @@ void free_compiler(Compiler* compiler)
 
     free_vector(&compiler->omitted_statements);
     free_ast_node(compiler->ast);
-
-    for (size_t i = 0; i < compiler->analyzer.array_types.count; i++) {
-        free_memory(compiler->analyzer.array_types.data[i]);
-    }
-
-    free_vector(&compiler->analyzer.array_types);
-
-    for (size_t i = 0; i < compiler->analyzer.tuple_types.count; i++) {
-        free_memory(compiler->analyzer.tuple_types.data[i]);
-    }
-
-    free_vector(&compiler->analyzer.tuple_types);
-
-    for (size_t i = 0; i < compiler->analyzer.nominal_types.count; i++) {
-        free_memory(compiler->analyzer.nominal_types.data[i]);
-    }
-
-    free_vector(&compiler->analyzer.nominal_types);
+    free_vector_items(&compiler->analyzer.array_types);
+    free_vector_items(&compiler->analyzer.tuple_types);
+    free_vector_items(&compiler->analyzer.nominal_types);
     free_tuple_reference_states(&compiler->analyzer);
 }
 

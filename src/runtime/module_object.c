@@ -19,19 +19,6 @@ static void free_module_functions(ModuleObject* module)
     free_vector(&module->functions);
 }
 
-static void free_module_objects(ModuleObject* module)
-{
-    size_t object_count = count_vector(&module->objects);
-
-    for (size_t i = 0; i < object_count; i++) {
-        Object* object = get_vector_at(&module->objects, i);
-
-        free_memory(object);
-    }
-
-    free_vector(&module->objects);
-}
-
 static size_t find_object_constant(const ModuleObject* module, const Object* object)
 {
     size_t position = 0;
@@ -139,7 +126,7 @@ size_t find_string_constant(const ModuleObject* module, const char* chars, size_
 void free_module_object(ModuleObject* module)
 {
     free_module_functions(module);
-    free_module_objects(module);
+    free_vector_items(&module->objects);
     free_value_array(&module->constants);
     free_memory(module);
 }

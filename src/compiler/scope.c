@@ -5,7 +5,6 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
-#include "compiler/ast/reference.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -33,13 +32,7 @@ static size_t get_symbol_slot_count(const ASTNode* symbol)
         return 0;
     }
 
-    Type type = get_node_representation(symbol);
-
-    if (get_reference_type(symbol) != RefNone && !is_slice_type(type.kind)) {
-        return 1;
-    }
-
-    return get_value_slot_count(type);
+    return get_node_slot_count(symbol);
 }
 
 Scope* create_scope(Scope* parent)

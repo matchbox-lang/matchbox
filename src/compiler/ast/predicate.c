@@ -75,24 +75,12 @@ bool is_prefix_operand(const ASTNode* ast)
 
     switch (ast->type) {
         case ASTAssignment:
-        case ASTArray:
-        case ASTTuple:
-        case ASTIndex:
-        case ASTBinary:
-        case ASTBoolean:
-        case ASTBuiltinCall:
-        case ASTCharacter:
-        case ASTConditional:
-        case ASTConversion:
-        case ASTFloat:
-        case ASTFunctionCall:
-        case ASTInteger:
-        case ASTMatch:
-        case ASTString:
-        case ASTVariable:
             return true;
-        default:
+        case ASTPrefix:
+        case ASTSlice:
             return false;
+        default:
+            return is_expression_statement(ast);
     }
 }
 

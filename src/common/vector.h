@@ -1,6 +1,7 @@
 #ifndef VECTOR_H
 #define VECTOR_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct Vector
@@ -10,6 +11,7 @@ typedef struct Vector
     size_t count;
 } Vector;
 
+bool contains_vector_item(const Vector* vector, const void* item);
 size_t count_vector(const Vector* vector);
 void free_vector(Vector* vector);
 void free_vector_items(Vector* vector);

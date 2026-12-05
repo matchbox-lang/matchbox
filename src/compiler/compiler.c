@@ -40,13 +40,7 @@ static bool contains_function(Vector* functions, ASTNode* ast)
         return true;
     }
 
-    size_t i = 0;
-
-    while (i < functions->count && functions->data[i] != ast) {
-        i++;
-    }
-
-    return i < functions->count;
+    return contains_vector_item(functions, ast);
 }
 
 static void truncate_compiled_functions(Vector* functions, size_t count)

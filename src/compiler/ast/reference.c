@@ -21,7 +21,7 @@ static ReferenceType get_prefix_reference_type(TokenType type)
 
 void add_reference_origin(Vector* origins, ASTNode* origin)
 {
-    if (!origin || contains_reference_origin(origins, origin)) {
+    if (!origin || contains_vector_item(origins, origin)) {
         return;
     }
 
@@ -63,18 +63,6 @@ void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type)
     ast->slice.reference_type = reference_type;
 
     init_vector(&ast->slice.reference_origins);
-}
-
-bool contains_reference_origin(Vector* origins, ASTNode* origin)
-{
-    size_t count = count_vector(origins);
-    size_t index = 0;
-
-    while (index < count && origins->data[index] != origin) {
-        index++;
-    }
-
-    return index < count;
 }
 
 void convert_string_reference_to_slice(ASTNode* ast, Type type)

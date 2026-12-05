@@ -5,7 +5,6 @@
 
 void add_reference_origin(Vector* origins, ASTNode* origin);
 void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type);
-bool contains_reference_origin(Vector* origins, ASTNode* origin);
 void convert_string_reference_to_slice(ASTNode* ast, Type type);
 void copy_reference_origins(Vector* destination, Vector* source);
 ASTNode* get_argument_reference_origin(ASTNode* argument);

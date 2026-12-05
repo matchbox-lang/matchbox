@@ -149,7 +149,7 @@ static bool reference_access_conflicts(Analyzer* analyzer, ASTNode* left_origin,
     }
 
     Vector* right_origins = get_reference_origins_from_expression(right);
-    if (contains_reference_origin(right_origins, left_origin)) {
+    if (contains_vector_item(right_origins, left_origin)) {
         return true;
     }
 

@@ -18,6 +18,28 @@
 #define FILENO fileno
 #endif
 
+static bool redirect_test_stream(FILE* stream, int output_fd, int* saved_descriptor)
+{
+    const char* name = stream == stderr ? "error" : "output";
+    int descriptor = FILENO(stream);
+    *saved_descriptor = DUP(descriptor);
+
+    if (*saved_descriptor < 0) {
+        report_error("Could not save standard %s", name);
+
+        return false;
+    }
+
+    if (DUP2(output_fd, descriptor) >= 0) {
+        return true;
+    }
+
+    CLOSE(*saved_descriptor);
+    report_error("Could not redirect standard %s", name);
+
+    return false;
+}
+
 static bool capture_test_errors(int output_fd, int* saved_stderr)
 {
     if (fflush(stderr) != 0) {
@@ -26,23 +48,7 @@ static bool capture_test_errors(int output_fd, int* saved_stderr)
         return false;
     }
 
-    int stderr_fd = FILENO(stderr);
-    *saved_stderr = DUP(stderr_fd);
-
-    if (*saved_stderr < 0) {
-        report_error("Could not save standard error");
-
-        return false;
-    }
-
-    if (DUP2(output_fd, stderr_fd) < 0) {
-        CLOSE(*saved_stderr);
-        report_error("Could not redirect test errors");
-
-        return false;
-    }
-
-    return true;
+    return redirect_test_stream(stderr, output_fd, saved_stderr);
 }
 
 static void restore_test_stream(int saved_descriptor, FILE* stream)
@@ -104,22 +110,10 @@ FILE* begin_test_output_capture(int* saved_stdout, int* saved_stderr)
         return NULL;
     }
 
-    int stdout_fd = FILENO(stdout);
     int output_fd = FILENO(output);
 
-    *saved_stdout = DUP(stdout_fd);
-
-    if (*saved_stdout < 0) {
+    if (!redirect_test_stream(stdout, output_fd, saved_stdout)) {
         fclose(output);
-        report_error("Could not save standard output");
-
-        return NULL;
-    }
-
-    if (DUP2(output_fd, stdout_fd) < 0) {
-        CLOSE(*saved_stdout);
-        fclose(output);
-        report_error("Could not redirect test output");
 
         return NULL;
     }

@@ -730,7 +730,7 @@ static void record_function_binding_initialization(ASTNode* function, OwnershipS
 
     FunctionEffects* effects = function->function_definition.effects;
     if (effects) {
-        uninitialized_return = contains_binding(&effects->uninitialized_returns, symbol);
+        uninitialized_return = contains_vector_item(&effects->uninitialized_returns, symbol);
     }
 
     bool initializes = state->binding_state != BindingInitialized && initialized && !uninitialized_return;
@@ -979,7 +979,7 @@ static void validate_loop_reference_origins(OwnershipState* entry, Token token)
 
     for (size_t i = 0; i < count; i++) {
         ASTNode* origin = get_vector_at(origins, i);
-        bool existing = contains_reference_origin(&entry->reference_origins, origin);
+        bool existing = contains_vector_item(&entry->reference_origins, origin);
 
         if (!existing) {
             semantic_error("Cannot change origin of an outer reference", token);

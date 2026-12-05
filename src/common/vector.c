@@ -4,6 +4,17 @@
 #include "common/memory.h"
 #include <stdint.h>
 
+bool contains_vector_item(const Vector* vector, const void* item)
+{
+    size_t position = 0;
+
+    while (position < vector->count && vector->data[position] != item) {
+        position++;
+    }
+
+    return position < vector->count;
+}
+
 size_t count_vector(const Vector* vector)
 {
     return vector->count;

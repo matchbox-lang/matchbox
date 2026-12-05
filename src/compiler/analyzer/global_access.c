@@ -317,17 +317,6 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
-bool contains_binding(const Vector* bindings, const ASTNode* symbol)
-{
-    size_t position = 0;
-
-    while (position < bindings->count && bindings->data[position] != symbol) {
-        position++;
-    }
-
-    return position < bindings->count;
-}
-
 void validate_function_global_access(Analyzer* analyzer, ASTNode* function, bool apply_effects)
 {
     if (analyzer->constant_scope && is_function_in_path(analyzer->constant_functions, function)) {

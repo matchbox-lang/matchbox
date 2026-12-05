@@ -1,0 +1,14 @@
+type Row: i32[2]
+type Id: u64
+
+test "nominal array operands" {
+    let left: Row[1] = [Row([1, 2])]
+    let right: Row[1] = [Row([3, 4])]
+    let result: Row[1] = left + right
+    let ids: Id[2] = [1, 2]
+    let offset: Id = 3
+    let shifted: Id[2] = ids + offset
+
+    assert(result[0][1] == 6)
+    assert(shifted[1] == 5)
+}

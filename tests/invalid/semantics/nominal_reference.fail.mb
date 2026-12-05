@@ -1,0 +1,4 @@
+type Id: u64
+
+let id: Id = 1
+let raw: &u64 = &id

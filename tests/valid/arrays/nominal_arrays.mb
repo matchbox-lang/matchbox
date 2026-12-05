@@ -1,0 +1,17 @@
+type Matrix: f32[2][2]
+type Row: i32[2]
+
+test "nominal arrays" {
+    let matrix: Matrix = [[1, 2], [3, 4]]
+    let other = copy(matrix)
+    let sum: Matrix = matrix + other
+    let row = Row([5, 6])
+    let rows: Row[1] = [row]
+    let constructed: Row[1] = [Row([7, 8])]
+
+    assert(sum[0][0] == 2)
+    assert(sum[1][1] == 8)
+    assert(len(sum) == 2)
+    assert(rows[0][1] == 6)
+    assert(constructed[0][0] == 7)
+}

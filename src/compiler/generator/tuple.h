@@ -5,7 +5,7 @@
 
 Operand compile_tuple(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_address(Compiler* compiler, ASTNode* ast);
-Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast);
+Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type);
 Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard);
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference);
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast);

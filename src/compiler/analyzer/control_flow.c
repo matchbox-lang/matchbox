@@ -42,8 +42,9 @@ static void analyze_conditional_condition(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->conditional.condition);
 
     Type type = get_node_data_type(ast->conditional.condition);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind != TypeBool) {
+    if (type_base.kind != TypeBool) {
         semantic_error("Condition must have type bool", ast->conditional.token);
     }
 }
@@ -81,11 +82,14 @@ static void analyze_conditional_branches(Analyzer* analyzer, ASTNode* ast, Type*
 
 static void validate_conditional_result(ASTNode* ast, Type then_type, Type else_type)
 {
+    Type then_type_base = get_type_representation(then_type);
+    Type else_type_base = get_type_representation(else_type);
+
     if (!ast->conditional.else_branch) {
         semantic_token_error("If expression requires an else branch ", ast->conditional.token);
     }
 
-    if (then_type.kind == TypeVoid || else_type.kind == TypeVoid) {
+    if (then_type_base.kind == TypeVoid || else_type_base.kind == TypeVoid) {
         semantic_token_error("Conditional expression branch must produce a value ", ast->conditional.token);
     }
 
@@ -108,10 +112,11 @@ static void merge_conditional_references(Analyzer* analyzer, ASTNode* ast)
 static void resolve_for_binding_type(ASTNode* binding, Type type)
 {
     Type declared = binding->variable_definition.type_id;
+    Type declared_base = get_type_representation(declared);
 
-    if (declared.kind == TypeUnknown) {
+    if (declared_base.kind == TypeUnknown) {
         binding->variable_definition.type_id = type;
-    } else if (!types_equal(type, declared) && !can_implicitly_widen_type(type.kind, declared.kind)) {
+    } else if (!types_equal(type, declared) && !can_implicitly_widen_type(type, declared)) {
         semantic_error("For binding type is incompatible with the element type", binding->variable_definition.token);
     }
 
@@ -180,8 +185,9 @@ static Type analyze_for_array(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, array);
 
     Type type = get_node_data_type(array);
+    Type type_base = get_type_representation(type);
 
-    if (!is_contiguous_type(type.kind)) {
+    if (!is_contiguous_type(type_base.kind)) {
         semantic_error("For iteration requires an array", ast->for_statement.token);
     }
 
@@ -194,7 +200,7 @@ static void analyze_for_index(Analyzer* analyzer, ASTNode* index)
         return;
     }
 
-    Type type = get_node_data_type(index);
+    Type type = get_node_representation(index);
 
     if (type.kind != TypeUnknown && type.kind != TypeUsize) {
         semantic_error("For index binding requires usize", index->variable_definition.token);
@@ -242,7 +248,7 @@ static void analyze_range_bound(Analyzer* analyzer, ASTNode* bound, Token token)
     apply_literal_type(bound, type);
     analyze_node(analyzer, bound);
 
-    Type actual = get_node_data_type(bound);
+    Type actual = get_node_representation(bound);
     bool compatible = can_implicitly_widen_integer(actual.kind, TypeUsize);
 
     if (!compatible || get_reference_type(bound) != RefNone) {
@@ -273,7 +279,7 @@ Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, boo
         consume_owned_value(analyzer, result);
     }
 
-    if (types_equal(result_type, type) || can_implicitly_widen_type(result_type.kind, type.kind)) {
+    if (types_equal(result_type, type) || can_implicitly_widen_type(result_type, type)) {
         return type;
     }
 
@@ -327,6 +333,7 @@ void analyze_for(Analyzer* analyzer, ASTNode* ast)
     }
 
     Type type = analyze_for_array(analyzer, ast);
+    type = get_type_representation(type);
     Vector origins = {0};
 
     collect_for_origins(ast->for_statement.array, &origins);
@@ -359,8 +366,9 @@ void analyze_while(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->while_statement.condition);
 
     Type type = get_node_data_type(ast->while_statement.condition);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind != TypeBool) {
+    if (type_base.kind != TypeBool) {
         semantic_error("While condition must have type bool", ast->while_statement.token);
     }
 

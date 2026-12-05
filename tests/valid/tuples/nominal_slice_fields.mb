@@ -1,0 +1,12 @@
+type Box[T]: (value: T)
+type View[T]: &T[]
+
+test "nominal slice fields" {
+    let values = [1, 2]
+    let view: View[i32] = &values
+    let box = Box[View[i32]](view)
+    let rendered = string(box)
+
+    assert(len(box.value) == 2)
+    assert(rendered == "([1, 2],)")
+}

@@ -282,6 +282,7 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
 static size_t get_index_ownership_slot_count(ASTNode* ast)
 {
     Type type = ast->index.type_id;
+    type = get_type_representation(type);
 
     if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
         return 1;
@@ -301,8 +302,9 @@ static bool is_owned_projection(ASTNode* ast)
     }
 
     Type type = get_node_data_type(ast->index.array);
+    Type type_base = get_type_representation(type);
 
-    if (!ast->index.constant || type.kind != TypeTuple) {
+    if (!ast->index.constant || type_base.kind != TypeTuple) {
         return false;
     }
 
@@ -311,7 +313,7 @@ static bool is_owned_projection(ASTNode* ast)
 
 static bool can_consume_aggregate_element(ASTNode* ast, ASTNode* owner)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind != TypeTuple || !owner || !ast->index.constant) {
         return false;
@@ -323,7 +325,7 @@ static bool can_consume_aggregate_element(ASTNode* ast, ASTNode* owner)
 void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* owner = get_root_binding(ast->index.array);
-    Type owner_type = get_node_data_type(owner);
+    Type owner_type = get_node_representation(owner);
     bool destructured_array = owner && is_variable_definition(owner) && get_reference_type(owner) == RefNone;
 
     destructured_array = destructured_array && owner->variable_definition.destructure_count;
@@ -355,7 +357,7 @@ static bool is_aggregate_value(ASTNode* ast)
         return false;
     }
 
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     return type.kind == TypeTuple || is_array_type(type.kind);
 }
@@ -363,7 +365,7 @@ static bool is_aggregate_value(ASTNode* ast)
 static void validate_destructured_field(ASTNode* expression, size_t index, Token token)
 {
     ASTNode* owner = get_root_binding(expression);
-    Type type = get_node_data_type(expression);
+    Type type = get_node_representation(expression);
     TupleElement element = type.tuple->elements[index];
     size_t offset = get_ownership_binding_offset(expression);
     size_t slots = get_tuple_element_slot_count(element);
@@ -385,7 +387,8 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
 
     ASTNode* owner = get_root_binding(expression);
     Type type = get_node_data_type(expression);
-    TupleElement element = type.tuple->elements[index];
+    Type type_base = get_type_representation(type);
+    TupleElement element = type_base.tuple->elements[index];
     size_t offset = get_ownership_binding_offset(expression);
     size_t position = element.offset;
     size_t slots = get_value_slot_count(element.type);
@@ -410,7 +413,7 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
         return false;
     }
 
-    Type type = get_node_data_type(expression);
+    Type type = get_node_representation(expression);
     size_t count = binding->variable_definition.destructure_count;
     size_t actual_count = type.kind == TypeTuple ? type.tuple->count : type.array->count;
 
@@ -462,7 +465,7 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Cannot move an unavailable binding", ast->variable.token);
     }
 
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     if (type.kind == TypeTuple) {
         size_t slots = get_value_slot_count(type);
@@ -584,7 +587,7 @@ void merge_ownership_states(Analyzer* analyzer, Vector* then_states, Vector* els
 static bool is_global_aggregate_binding(ASTNode* symbol)
 {
     Scope* scope = get_scope(symbol);
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     bool tracked = is_aggregate_type(type.kind);
 
@@ -619,7 +622,7 @@ static void record_uninitialized_binding_return(ASTNode* function, OwnershipStat
 static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
     Vector* moves = &state->tuple_moves;
 
     if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol) || !moves->count) {
@@ -639,7 +642,7 @@ static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
 
 static void record_tuple_reference_effect(ASTNode* function, ASTNode* symbol, const Vector* references)
 {
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol)) {
         return;
@@ -771,7 +774,7 @@ static void record_function_binding_move(ASTNode* function, OwnershipState* stat
 static void record_function_tuple_references(Analyzer* analyzer, ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol)) {
         return;
@@ -857,7 +860,7 @@ void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNo
 
 void restore_aggregate_element(ASTNode* ast)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind != TypeTuple || ast->index.operator.type != TokenEqual) {
         return;
@@ -934,7 +937,7 @@ void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding)
 {
     ASTNode* expression = binding->variable_definition.expr;
     ASTNode* owner = get_root_binding(expression);
-    Type type = get_node_data_type(expression);
+    Type type = get_node_representation(expression);
 
     if (!owner || type.kind != TypeTuple || !is_owned_projection(expression)) {
         return;

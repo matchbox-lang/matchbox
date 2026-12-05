@@ -107,7 +107,7 @@ bool is_tuple_value(const ASTNode* ast)
         return false;
     }
 
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     return type.kind == TypeTuple && get_reference_type(ast) == RefNone;
 }

@@ -47,11 +47,13 @@ size_t find_tuple_field(const TupleType* tuple, StringView name)
 
 size_t get_tuple_element_slot_count(TupleElement element)
 {
-    if (element.type.kind == TypeVoid) {
+    Type type = get_type_representation(element.type);
+
+    if (type.kind == TypeVoid) {
         fatal_error("Invalid tuple element type");
     }
 
-    if (element.reference != RefNone && !is_slice_type(element.type.kind)) {
+    if (element.reference != RefNone && !is_slice_type(type.kind)) {
         return 1;
     }
 
@@ -60,8 +62,10 @@ size_t get_tuple_element_slot_count(TupleElement element)
 
 TupleElement get_tuple_operand_element(Type type, size_t index)
 {
-    if (type.kind == TypeTuple) {
-        return type.tuple->elements[index];
+    Type type_base = get_type_representation(type);
+
+    if (type_base.kind == TypeTuple) {
+        return type_base.tuple->elements[index];
     }
 
     return (TupleElement){.type = type, .reference = RefNone};
@@ -69,6 +73,8 @@ TupleElement get_tuple_operand_element(Type type, size_t index)
 
 bool has_exclusive_tuple_reference(Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind != TypeTuple) {
         return false;
     }
@@ -125,6 +131,9 @@ bool tuple_field_names_valid(const TupleType* tuple)
 
 bool tuple_shapes_equal(Type left, Type right)
 {
+    right = get_type_representation(right);
+    left = get_type_representation(left);
+
     if (left.kind != TypeTuple || right.kind != TypeTuple) {
         return left.kind != TypeTuple && right.kind != TypeTuple;
     }

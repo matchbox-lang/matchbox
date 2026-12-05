@@ -18,7 +18,7 @@
 
 static void validate_slice_lifetime(ASTNode* destination, ASTNode* origin)
 {
-    Type type = get_node_data_type(destination);
+    Type type = get_node_representation(destination);
     Scope* scope = get_scope(destination);
 
     if (!is_slice_type(type.kind) || !scope || !origin) {
@@ -81,12 +81,14 @@ static void validate_reference_access(ASTNode* ast, ASTNode* variable, ASTNode* 
 static void resolve_string_reference_type(Analyzer* analyzer, ASTNode* ast)
 {
     Type type = get_node_data_type(ast);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind != TypeString) {
+    if (type_base.kind != TypeString) {
         return;
     }
 
     type = get_string_slice_type(&analyzer->array_types);
+    type_base = get_type_representation(type);
 
     convert_string_reference_to_slice(ast, type);
 }
@@ -221,8 +223,9 @@ static void validate_argument_access(Analyzer* analyzer, Vector* arguments, Vect
 static void transfer_returned_slice(ASTNode* caller, ASTNode* argument)
 {
     Type type = get_node_data_type(caller);
+    Type type_base = get_type_representation(type);
 
-    if (!is_slice_type(type.kind) || get_reference_type(caller) != RefExclusive) {
+    if (!is_slice_type(type_base.kind) || get_reference_type(caller) != RefExclusive) {
         return;
     }
 
@@ -262,6 +265,9 @@ void activate_reference_access(ASTNode* ast)
 
 void analyze_reference(Analyzer* analyzer, ASTNode* ast)
 {
+    Type expected = ast->prefix.type_id;
+    ast->prefix.type_id = (Type){.kind = TypeUnknown};
+
     ASTNode* variable = get_reference_variable(ast);
     ASTNode* symbol = find_reference_symbol(analyzer, variable);
 
@@ -277,6 +283,20 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     add_reference_origin(origins, symbol);
     track_variable_read(symbol);
     resolve_string_reference_type(analyzer, ast);
+
+    if (expected.kind != TypeNominal) {
+        return;
+    }
+
+    Type actual = get_node_data_type(ast);
+
+    Type target = get_reference_target_type(expected);
+
+    if (!types_equal(actual, target)) {
+        semantic_token_error("Nominal reference target does not match ", variable->variable.token);
+    }
+
+    ast->prefix.type_id = expected;
 }
 
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
@@ -413,9 +433,10 @@ void transfer_exclusive_reference(ASTNode* expression)
 void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol, bool initializes_binding)
 {
     Type type = get_node_data_type(symbol);
+    Type type_base = get_type_representation(type);
 
     if (ast->assignment.operator.type != TokenEqual
-        || (get_reference_type(symbol) == RefNone && type.kind != TypeTuple)) {
+        || (get_reference_type(symbol) == RefNone && type_base.kind != TypeTuple)) {
         return;
     }
 

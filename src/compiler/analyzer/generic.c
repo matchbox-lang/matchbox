@@ -1,6 +1,7 @@
 #include "compiler/analyzer/generic.h"
 #include "common/array_type.h"
 #include "common/memory.h"
+#include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/function.h"
@@ -11,6 +12,7 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
+static bool has_unbound_type_argument(Type pattern, Vector* types);
 static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t explicit_count);
 
 static bool has_named_generic_parameter(ASTNode* ast)
@@ -68,6 +70,8 @@ static bool can_infer_element_type(Type pattern, Type actual)
 
 static bool infer_tuple_type_argument(Type pattern, Type actual, Vector* types, size_t explicit_count)
 {
+    actual = get_type_representation(actual);
+
     if (actual.kind != TypeTuple || pattern.tuple->count != actual.tuple->count) {
         return false;
     }
@@ -82,8 +86,28 @@ static bool infer_tuple_type_argument(Type pattern, Type actual, Vector* types, 
     return valid;
 }
 
+static bool infer_nominal_type_argument(Type pattern, Type actual, Vector* types, size_t explicit_count)
+{
+    if (actual.kind != TypeNominal || pattern.nominal->declaration != actual.nominal->declaration) {
+        return false;
+    }
+
+    bool valid = true;
+
+    for (size_t i = 0; i < pattern.nominal->argument_count && valid; i++) {
+        valid = infer_type_argument(pattern.nominal->arguments[i], actual.nominal->arguments[i], types, explicit_count);
+    }
+
+    return valid;
+}
+
 static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t explicit_count)
 {
+    if (pattern.kind == TypeNominal) {
+        return infer_nominal_type_argument(pattern, actual, types, explicit_count);
+    }
+
+
     if (pattern.kind == TypeGeneric && pattern.generic_index < explicit_count) {
         return true;
     }
@@ -96,11 +120,16 @@ static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t
         return infer_tuple_type_argument(pattern, actual, types, explicit_count);
     }
 
-    if (!can_infer_element_type(pattern, actual)) {
+    Type actual_base = get_type_representation(actual);
+
+    if (!can_infer_element_type(pattern, actual_base)) {
         return true;
     }
 
-    return infer_type_argument(pattern.array->element_type, actual.array->element_type, types, explicit_count);
+    Type pattern_element = pattern.array->element_type;
+    Type actual_element = actual_base.array->element_type;
+
+    return infer_type_argument(pattern_element, actual_element, types, explicit_count);
 }
 
 static void free_type_arguments(Vector* types)
@@ -151,8 +180,23 @@ static bool infer_argument(ASTNode* caller, ASTNode* candidate, size_t index, Ve
     return infer_type_argument(pattern, actual, types, caller->function_call.type_args.count);
 }
 
+static bool has_unbound_nominal_argument(const NominalType* nominal, Vector* types)
+{
+    bool unbound = false;
+
+    for (size_t i = 0; i < nominal->argument_count && !unbound; i++) {
+        unbound = has_unbound_type_argument(nominal->arguments[i], types);
+    }
+
+    return unbound;
+}
+
 static bool has_unbound_type_argument(Type pattern, Vector* types)
 {
+    if (pattern.kind == TypeNominal) {
+        return has_unbound_nominal_argument(pattern.nominal, types);
+    }
+
     if (pattern.kind == TypeGeneric) {
         Type* type = types->data[pattern.generic_index];
 
@@ -200,7 +244,10 @@ static bool infer_default_argument(Analyzer* analyzer, ASTNode* candidate, size_
 
 static bool is_concrete_type_argument(Type* type)
 {
-    return type->kind != TypeUnknown && type->kind != TypeVoid && type->kind != TypeGeneric;
+    Type representation = get_type_representation(*type);
+    bool value = representation.kind != TypeUnknown && representation.kind != TypeVoid;
+
+    return value && representation.kind != TypeGeneric;
 }
 
 static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, size_t index, Token** uninferred)

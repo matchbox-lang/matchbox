@@ -50,8 +50,10 @@ ASTNode* get_integer_literal(ASTNode* expression, bool* negative)
 {
     *negative = false;
 
-    if (expression->type == ASTInteger && is_signed_integer_type(expression->integer_literal.type_id.kind)
-        && expression->integer_literal.value > INT64_MAX) {
+    Type type = get_node_representation(expression);
+    bool negative_integer = expression->type == ASTInteger && is_signed_integer_type(type.kind);
+
+    if (negative_integer && expression->integer_literal.value > INT64_MAX) {
         return NULL;
     }
 

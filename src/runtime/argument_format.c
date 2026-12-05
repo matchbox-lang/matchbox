@@ -219,7 +219,8 @@ static TupleFieldFormat compile_tuple_field_format(ModuleObject* module, TupleEl
     ArgumentFormat format = compile_argument_format(module, element.type);
     format.slot = element.offset;
     size_t slots = get_tuple_element_slot_count(element);
-    bool reference = element.reference != RefNone && !is_slice_type(element.type.kind);
+    Type type = get_type_representation(element.type);
+    bool reference = element.reference != RefNone && !is_slice_type(type.kind);
     TupleFieldFormat field = {format, slots * sizeof(Value), reference};
 
     return field;
@@ -246,6 +247,8 @@ static ArgumentFormat compile_tuple_format(ModuleObject* module, const TupleType
 
 static bool matches_array_format(const ArrayFormat* format, Type type)
 {
+    type = get_type_representation(type);
+
     if (!format) {
         return false;
     }
@@ -262,7 +265,8 @@ static bool matches_array_format(const ArrayFormat* format, Type type)
 
 static bool matches_tuple_field(const TupleFieldFormat* field, TupleElement element)
 {
-    bool reference = element.reference != RefNone && !is_slice_type(element.type.kind);
+    Type type = get_type_representation(element.type);
+    bool reference = element.reference != RefNone && !is_slice_type(type.kind);
 
     if (field->reference != reference || field->format.slot != element.offset) {
         return false;
@@ -288,6 +292,8 @@ static bool matches_tuple_format(const TupleFormat* format, const TupleType* typ
 
 ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         return compile_tuple_format(module, type.tuple);
     }
@@ -441,15 +447,17 @@ void format_usize_argument(Writer* writer, const Value* argument)
 
 bool matches_argument_format(const ArgumentFormat* format, Type type)
 {
-    if (type.kind == TypeTuple) {
-        return matches_tuple_format(format->tuple, type.tuple);
+    Type type_base = get_type_representation(type);
+
+    if (type_base.kind == TypeTuple) {
+        return matches_tuple_format(format->tuple, type_base.tuple);
     }
 
-    if (is_contiguous_type(type.kind) && type.kind != TypeStringSlice) {
+    if (is_contiguous_type(type_base.kind) && type_base.kind != TypeStringSlice) {
         return matches_array_format(format->array, type);
     }
 
-    ArgumentFormat scalar = get_scalar_argument_format(type.kind);
+    ArgumentFormat scalar = get_scalar_argument_format(type_base.kind);
 
     return !format->array && !format->tuple && format->formatter == scalar.formatter;
 }

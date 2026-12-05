@@ -127,7 +127,7 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
         return false;
     }
 
-    if (argument_type == TypeTuple) {
+    if (argument_type == TypeTuple || argument_type == TypeArray) {
         return true;
     }
 
@@ -138,21 +138,24 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
     return is_slice_type(argument_type) || argument_type == TypeString;
 }
 
-static bool builtin_parameter_matches(TypeKind argument_type, TypeKind parameter_type)
+static bool builtin_parameter_matches(Type argument_type, TypeKind parameter_type)
 {
-    return argument_type == parameter_type || can_implicitly_widen_type(argument_type, parameter_type);
+    Type destination = {.kind = parameter_type};
+
+    return types_equal(argument_type, destination) || can_implicitly_widen_type(argument_type, destination);
 }
 
 static bool builtin_argument_matches(const Builtin* builtin, const Type* argument_types, size_t position)
 {
-    TypeKind argument_type = argument_types[position].kind;
+    Type representation = get_type_representation(argument_types[position]);
+    TypeKind argument_type = representation.kind;
     TypeKind parameter_type = builtin->params[position];
 
     if (argument_type == TypeUnknown || builtin_accepts_collection_type(builtin, argument_type, parameter_type)) {
         return true;
     }
 
-    return builtin_parameter_matches(argument_type, parameter_type);
+    return builtin_parameter_matches(argument_types[position], parameter_type);
 }
 
 static bool typed_variadic_matches(const Builtin* builtin, const Type* argument_types, size_t argument_count)
@@ -164,9 +167,8 @@ static bool typed_variadic_matches(const Builtin* builtin, const Type* argument_
     bool matches = true;
 
     for (size_t i = 0; i < argument_count && matches; i++) {
-        TypeKind argument_type = argument_types[i].kind;
         TypeKind parameter_type = builtin->params[0];
-        matches = builtin_parameter_matches(argument_type, parameter_type);
+        matches = builtin_parameter_matches(argument_types[i], parameter_type);
     }
 
     return matches;

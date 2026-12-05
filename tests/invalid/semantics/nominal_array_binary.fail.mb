@@ -1,0 +1,5 @@
+type Row: i32[2]
+
+let row: Row = [1, 2]
+let raw = [1, 2]
+let result = row + raw

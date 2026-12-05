@@ -304,6 +304,12 @@ void free_compiler(Compiler* compiler)
     }
 
     free_vector(&compiler->analyzer.tuple_types);
+
+    for (size_t i = 0; i < compiler->analyzer.nominal_types.count; i++) {
+        free_memory(compiler->analyzer.nominal_types.data[i]);
+    }
+
+    free_vector(&compiler->analyzer.nominal_types);
     free_tuple_reference_states(&compiler->analyzer);
 }
 

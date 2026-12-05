@@ -1,0 +1,12 @@
+type Id[T]: T
+
+func value[T](id: Id[T] = Id[u64](7)) -> u64 {
+    return u64(id)
+}
+
+test "generic nominal defaults" {
+    let explicit = Id[u64](3)
+
+    assert(value() == 7)
+    assert(value(explicit) == 3)
+}

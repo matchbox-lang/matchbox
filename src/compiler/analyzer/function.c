@@ -1,5 +1,6 @@
 #include "compiler/analyzer/function.h"
 #include "common/array_type.h"
+#include "common/nominal_type.h"
 #include "common/slice.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
@@ -61,7 +62,7 @@ static void analyze_parameter_default(Analyzer* analyzer, ASTNode* ast)
 
     Type source = get_node_data_type(value);
     Type destination = ast->parameter.type_id;
-    bool compatible = types_equal(source, destination) || can_implicitly_widen_type(source.kind, destination.kind);
+    bool compatible = types_equal(source, destination) || can_implicitly_widen_type(source, destination);
 
     if (!compatible) {
         semantic_token_error("Default value type does not match parameter ", ast->parameter.token);
@@ -75,10 +76,11 @@ static void resolve_variadic_parameter(Analyzer* analyzer, ASTNode* ast)
     }
 
     Type element = ast->parameter.type_id;
+    Type element_base = get_type_representation(element);
     ReferenceType reference = ast->parameter.reference_type;
 
-    if (ast->parameter.default_value || element.kind == TypeVoid || reference == RefExclusive
-        || (reference != RefNone && !is_slice_type(element.kind))) {
+    if (ast->parameter.default_value || element_base.kind == TypeVoid || reference == RefExclusive
+        || (reference != RefNone && !is_slice_type(element_base.kind))) {
         semantic_token_error("Invalid variadic element type or default: ", ast->parameter.token);
     }
 
@@ -150,8 +152,9 @@ static void analyze_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode
     }
 
     Type parameter_type = get_parameter_argument_type(parameter);
+    Type parameter_type_base = get_type_representation(parameter_type);
     ReferenceType parameter_reference = get_parameter_argument_reference(parameter);
-    ReferenceType reference = is_slice_type(parameter_type.kind) ? parameter_reference : RefNone;
+    ReferenceType reference = is_slice_type(parameter_type_base.kind) ? parameter_reference : RefNone;
 
     apply_declared_type(argument, parameter_type, reference);
     analyze_node(analyzer, argument);
@@ -176,12 +179,13 @@ static size_t get_overload_value_cost(ASTNode* argument, ASTNode* parameter, siz
 {
     Type source = get_node_data_type(argument);
     Type type = get_parameter_argument_type(parameter);
+    Type type_base = get_type_representation(type);
 
     if (types_equal(source, type)) {
         return reference_cost;
     }
 
-    if (is_slice_type(type.kind) && can_slice_type(source, type)) {
+    if (is_slice_type(type_base.kind) && can_slice_type(source, type)) {
         return 1 + reference_cost;
     }
 
@@ -300,10 +304,11 @@ static ASTNode* resolve_function_overload(Analyzer* analyzer, ASTNode* caller, A
 static void apply_overload_argument(Analyzer* analyzer, ASTNode* argument, ASTNode* parameter)
 {
     Type type = get_parameter_argument_type(parameter);
+    Type type_base = get_type_representation(type);
     ReferenceType reference = get_parameter_argument_reference(parameter);
     Type source = get_node_data_type(argument);
 
-    if (is_slice_type(type.kind) && !types_equal(source, type)) {
+    if (is_slice_type(type_base.kind) && !types_equal(source, type)) {
         apply_declared_type(argument, type, reference);
         analyze_slice_argument(analyzer, argument);
     }
@@ -341,7 +346,7 @@ static void validate_function_return_value_type(ASTNode* ast, Type type)
     bool value_return = ast->function_definition.return_reference_type == RefNone;
 
     if (!types_equal(return_type, type)
-        && (!value_return || !can_implicitly_widen_type(type.kind, return_type.kind))) {
+        && (!value_return || !can_implicitly_widen_type(type, return_type))) {
         semantic_token_error("Invalid return type for function ", ast->function_definition.token);
     }
 }
@@ -354,7 +359,7 @@ static void set_parameter_positions(ASTNode* ast)
     for (size_t i = 0; i < count; i++) {
         ASTNode* param = get_vector_at(&ast->function_definition.params, i);
         param->parameter.position = position;
-        Type type = get_node_data_type(param);
+        Type type = get_node_representation(param);
         bool value = get_reference_type(param) == RefNone || is_slice_type(type.kind);
         position += value ? get_value_slot_count(type) : 1;
     }
@@ -362,7 +367,10 @@ static void set_parameter_positions(ASTNode* ast)
 
 static void merge_function_return_value_type(ASTNode* function, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     Type previous = function->function_definition.return_type_id;
+    Type previous_base = get_type_representation(previous);
 
     if (function->function_definition.has_explicit_return_type) {
         validate_function_return_value_type(function, type);
@@ -370,15 +378,19 @@ static void merge_function_return_value_type(ASTNode* function, Type type)
         return;
     }
 
-    if (previous.kind == TypeUnknown) {
+    if (types_equal(previous, type)) {
+        return;
+    }
+
+    if (previous_base.kind == TypeUnknown) {
         function->function_definition.return_type_id = type;
 
         return;
     }
 
-    TypeKind common = get_common_numeric_type(previous.kind, type.kind);
+    TypeKind common = get_common_numeric_type(previous_base.kind, type_base.kind);
 
-    if (common != TypeUnknown) {
+    if (common != TypeUnknown && previous.kind != TypeNominal && type.kind != TypeNominal) {
         function->function_definition.return_type_id = (Type){.kind = common};
 
         return;
@@ -625,23 +637,101 @@ static void resolve_call_type_arguments(Analyzer* analyzer, ASTNode* ast)
 static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
 {
     Type destination = {.kind = get_token_data_type(ast->function_call.token.type)};
+    bool numeric = is_integer_type(destination.kind) || is_float_type(destination.kind);
 
-    if (is_integer_type(destination.kind) || is_float_type(destination.kind) || destination.kind == TypeChar) {
+    if (numeric || destination.kind == TypeChar) {
         return destination;
     }
 
     return resolve_alias_conversion_type(analyzer, ast);
 }
 
-static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
+static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type destination)
 {
-    Type destination = resolve_constructor_type(analyzer, ast);
+    Type destination_base = get_type_representation(destination);
 
-    if (destination.kind == TypeUnknown) {
+    bool single_field = destination_base.kind == TypeTuple && destination_base.tuple->count == 1;
+
+    if (!is_aggregate_type(destination_base.kind) || ast->function_call.args.count != 1) {
         return false;
     }
 
-    if (destination.kind == TypeTuple) {
+    ASTNode* argument = ast->function_call.args.data[0];
+
+    if (destination_base.kind == TypeArray) {
+        apply_declared_type(argument, destination, RefNone);
+    }
+
+    if (single_field) {
+        TupleElement element = destination_base.tuple->elements[0];
+
+        apply_declared_type(argument, element.type, element.reference);
+    }
+
+    analyze_node(analyzer, argument);
+
+    Type source = get_node_data_type(argument);
+    Type source_base = get_type_representation(source);
+    bool nominal_conversion = source.kind == TypeNominal || destination.kind == TypeNominal;
+    bool same_kind = source_base.kind == destination_base.kind;
+
+    bool conversion = nominal_conversion && same_kind;
+    bool same_base = types_equal(source_base, destination_base);
+
+    if (single_field && !same_base) {
+        convert_tuple_initializer(ast, destination);
+        analyze_tuple_arguments(analyzer, ast);
+
+        return true;
+    }
+
+    if (!conversion) {
+        return false;
+    }
+
+    size_t slots = get_value_slot_count(source);
+
+    consume_owned_value(analyzer, argument);
+    copy_tuple_references(analyzer, ast, argument, 0, 0, slots);
+    analyze_type_conversion(ast, destination);
+
+    return true;
+}
+
+static void prepare_nominal_slice_conversion(Analyzer* analyzer, ASTNode* ast, Type destination)
+{
+    Type type = get_type_representation(destination);
+    bool nominal_slice = destination.kind == TypeNominal && is_slice_type(type.kind);
+
+    if (!nominal_slice || ast->function_call.args.count != 1) {
+        return;
+    }
+
+    ASTNode* argument = ast->function_call.args.data[0];
+    Type source = get_node_representation(argument);
+
+    if (!is_array_type(source.kind)) {
+        return;
+    }
+
+    apply_declared_type(argument, destination, destination.nominal->reference);
+    analyze_slice_argument(analyzer, argument);
+}
+
+static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
+{
+    Type destination = resolve_constructor_type(analyzer, ast);
+    Type destination_base = get_type_representation(destination);
+
+    if (destination_base.kind == TypeUnknown) {
+        return false;
+    }
+
+    if (analyze_aggregate_conversion(analyzer, ast, destination)) {
+        return true;
+    }
+
+    if (destination_base.kind == TypeTuple) {
         convert_tuple_initializer(ast, destination);
         analyze_tuple(analyzer, ast);
 
@@ -657,6 +747,9 @@ static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 
     infer_conversion_literal(ast, destination);
     analyze_expression_nodes(analyzer, &ast->function_call.args);
+
+    prepare_nominal_slice_conversion(analyzer, ast, destination);
+
     analyze_type_conversion(ast, destination);
 
     return true;
@@ -743,7 +836,7 @@ static void track_return_reference_origin(Analyzer* analyzer, ASTNode* ast)
     Vector* origins = get_reference_origins_from_expression(ast->return_statement.expr);
     size_t count = count_vector(origins);
 
-    Type type = get_node_data_type(ast->return_statement.expr);
+    Type type = get_node_representation(ast->return_statement.expr);
 
     if (!count && type.kind == TypeStringSlice && get_reference_type(ast->return_statement.expr) == RefShared) {
         return;
@@ -906,6 +999,19 @@ void register_function_overload(Scope* scope, ASTNode* ast)
     set_local_symbol(scope, id, ast);
 }
 
+static void resolve_parameter_type(Analyzer* analyzer, ASTNode* parameter)
+{
+    resolve_named_type(analyzer, &parameter->parameter.type_id, &parameter->parameter.reference_type);
+    resolve_type(analyzer, &parameter->parameter.type_id);
+    resolve_variadic_parameter(analyzer, parameter);
+
+    Type type = get_node_data_type(parameter);
+
+    if (type.kind == TypeVoid) {
+        semantic_token_error("Invalid parameter type for ", parameter->parameter.token);
+    }
+}
+
 void resolve_function_signature(Analyzer* analyzer, ASTNode* ast)
 {
     if (ast->function_definition.signature_resolved) {
@@ -921,9 +1027,7 @@ void resolve_function_signature(Analyzer* analyzer, ASTNode* ast)
     for (size_t i = 0; i < params->count; i++) {
         ASTNode* parameter = params->data[i];
 
-        resolve_named_type(analyzer, &parameter->parameter.type_id, &parameter->parameter.reference_type);
-        resolve_type(analyzer, &parameter->parameter.type_id);
-        resolve_variadic_parameter(analyzer, parameter);
+        resolve_parameter_type(analyzer, parameter);
     }
 
     ast->function_definition.signature_resolved = true;

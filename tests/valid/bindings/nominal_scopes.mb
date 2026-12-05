@@ -1,0 +1,20 @@
+type Id: u64
+type Other: Id
+
+func scoped_id() -> u64 {
+    type Id: u64
+
+    let id: Id = 7
+
+    return u64(id)
+}
+
+test "nominal scopes" {
+    let id: Id = 5
+    let other = Other(id)
+    let selected: Id = if true { id } else { 6 }
+
+    assert(Id(other) == id)
+    assert(selected == 5)
+    assert(scoped_id() == 7)
+}

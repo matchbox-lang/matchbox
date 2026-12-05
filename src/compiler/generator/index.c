@@ -15,6 +15,7 @@
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/diagnostics.h"
@@ -43,7 +44,7 @@ static Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)
 
 static uint64_t read_compiled_integer_constant(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
     size_t position = ast->prefix.constant_position;
     const Value* constants = compiler->module->constants.data;
     size_t size = get_integer_type_size(type.kind);
@@ -61,7 +62,7 @@ static uint64_t read_compiled_integer_constant(Compiler* compiler, ASTNode* ast)
 
 static void resolve_index_constant(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (ast->index.constant || is_slice_type(source.kind)) {
         return;
@@ -78,7 +79,7 @@ static void resolve_index_constant(Compiler* compiler, ASTNode* ast)
     }
 
     uint64_t value = read_compiled_integer_constant(compiler, expression);
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
 
     if (value > SIZE_MAX || value >= type.array->count) {
         Token token = ast->index.token;
@@ -104,7 +105,7 @@ static void compile_index_bounds_check(Compiler* compiler, Operand index, Operan
 
 static Operand compile_runtime_index_offset(Compiler* compiler, ASTNode* ast, Operand buffer)
 {
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
     const ArrayType* info = type.array;
     size_t stride = get_type_storage_size(info->element_type);
     Type index_type = {.kind = TypeUsize};
@@ -157,7 +158,7 @@ static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast)
 
 static size_t get_index_byte_offset(ASTNode* ast)
 {
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
 
     if (type.kind == TypeTuple) {
         return type.tuple->elements[ast->index.position].offset * sizeof(Value);
@@ -174,8 +175,9 @@ static bool is_inline_index(ASTNode* ast)
         return false;
     }
 
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
     Type type = ast->index.type_id;
+    type = get_type_representation(type);
     bool pointer_element = is_array_type(type.kind) || get_reference_type(ast) != RefNone;
 
     return source.kind != TypeTuple || !pointer_element;
@@ -203,7 +205,7 @@ static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* of
         return compile_runtime_index_address(compiler, ast);
     }
 
-    Type type = get_node_data_type(base);
+    Type type = get_node_representation(base);
 
     if (type.kind == TypeTuple) {
         return compile_tuple_address(compiler, base);
@@ -246,6 +248,7 @@ static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination
 static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset)
 {
     Type type = ast->index.type_id;
+    type = get_type_representation(type);
 
     if (ast->index.operator.type == TokenEqual) {
         return compile_converted_expression(compiler, ast->index.value, type, false);
@@ -271,14 +274,15 @@ static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buf
 
 Operand compile_index(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind == TypeTuple) {
         return compile_tuple_index(compiler, ast, false);
     }
 
-    if (ast->index.type_id.kind == TypeTuple) {
-        Type type = ast->index.type_id;
+    Type type = get_node_representation(ast);
+
+    if (type.kind == TypeTuple) {
         size_t slots = get_value_slot_count(type);
         int reg = allocate_registers(compiler, slots);
         Operand buffer = compile_index_address(compiler, ast);
@@ -291,11 +295,11 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
         return make_typed_operand(reg, true, type);
     }
 
-    if (is_array_type(ast->index.type_id.kind)) {
+    if (is_array_type(type.kind)) {
         return compile_array_index(compiler, ast);
     }
 
-    size_t slots = get_type_slot_count(ast->index.type_id.kind);
+    size_t slots = get_type_slot_count(type.kind);
     int destination = allocate_registers(compiler, slots);
 
     compile_index_load(compiler, ast, destination);
@@ -315,7 +319,7 @@ Operand compile_index_address(Compiler* compiler, ASTNode* ast)
 
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind == TypeTuple) {
         compile_tuple_index_assignment(compiler, ast);
@@ -364,10 +368,8 @@ void scale_index(Compiler* compiler, Operand index, size_t stride)
         return;
     }
 
-    Type type = {.kind = TypeUsize};
-
     if (stride <= INT8_MAX) {
-        Opcode opcode = get_width_opcode(type, OpMuliI64, OpMuliI32, OpMuliI16, OpMuliI8);
+        Opcode opcode = get_width_opcode(TypeUsize, OpMuliI64, OpMuliI32, OpMuliI16, OpMuliI8);
 
         emit_instruction(compiler, opcode, index.reg, index.reg, stride);
 
@@ -375,7 +377,7 @@ void scale_index(Compiler* compiler, Operand index, size_t stride)
     }
 
     Operand step = compile_usize_literal(compiler, stride);
-    Opcode opcode = get_integer_opcode(type, IntMul);
+    Opcode opcode = get_integer_opcode(TypeUsize, IntMul);
 
     reserve_pointer_padding(compiler);
     emit_instruction(compiler, opcode, index.reg, index.reg, step.reg);

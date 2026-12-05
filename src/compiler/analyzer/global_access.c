@@ -141,7 +141,7 @@ static void validate_prefix_global_access(Analyzer* analyzer, ASTNode* ast)
 static void validate_global_aggregate_projection(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* owner = get_root_binding(ast->index.array);
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
     Scope* scope = get_scope(owner);
 
     if (!owner || type.kind != TypeTuple || !is_top_level_scope(scope)) {
@@ -207,7 +207,7 @@ static void validate_slice_global_access(Analyzer* analyzer, ASTNode* ast)
 static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* origin, Token token)
 {
     Scope* scope = get_scope(origin);
-    Type type = get_node_data_type(origin);
+    Type type = get_node_representation(origin);
 
     if (!is_top_level_scope(scope) || type.kind != TypeTuple || analyzer->aggregate_projection) {
         return;

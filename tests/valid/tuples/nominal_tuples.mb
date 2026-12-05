@@ -1,0 +1,18 @@
+type Point: (x: f32, y: f32)
+type Raw = (x: f32, y: f32)
+
+func translate(point: Point) -> Point {
+    let offset = Point(1, 2)
+
+    return point + offset
+}
+
+test "nominal tuples" {
+    let point = Point(3, 4)
+    let shifted = translate(point)
+    let raw = Raw(shifted)
+    let restored = Point(raw)
+
+    assert(restored.x == 4)
+    assert(restored.y == 6)
+}

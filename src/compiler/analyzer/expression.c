@@ -22,13 +22,15 @@ static _Noreturn void binary_type_error(Token token, Type left, Type right)
 static void apply_binary_float_literal_types(ASTNode* left, ASTNode* right)
 {
     Type left_type = get_node_data_type(left);
+    Type left_type_base = get_type_representation(left_type);
     Type right_type = get_node_data_type(right);
+    Type right_type_base = get_type_representation(right_type);
 
-    if (!is_float_type(left_type.kind) || !is_float_type(right_type.kind)) {
+    if (!is_float_type(left_type_base.kind) || !is_float_type(right_type_base.kind)) {
         return;
     }
 
-    TypeKind kind = get_common_numeric_type(left_type.kind, right_type.kind);
+    TypeKind kind = get_common_numeric_type(left_type_base.kind, right_type_base.kind);
     Type type = {.kind = kind};
 
     if (!get_float_literal(left)) {
@@ -46,26 +48,30 @@ static void apply_binary_float_literal_types(ASTNode* left, ASTNode* right)
 static void apply_binary_integer_literal_types(ASTNode* left, ASTNode* right)
 {
     Type left_type = get_node_data_type(left);
+    Type left_type_base = get_type_representation(left_type);
     Type right_type = get_node_data_type(right);
+    Type right_type_base = get_type_representation(right_type);
     bool negative;
     ASTNode* left_literal = get_integer_literal(left, &negative);
     ASTNode* right_literal = get_integer_literal(right, &negative);
-    bool same_signedness = is_signed_integer_type(left_type.kind) == is_signed_integer_type(right_type.kind);
-    bool widen_left = same_signedness && can_implicitly_widen_integer(left_type.kind, right_type.kind);
+    bool same_signedness = is_signed_integer_type(left_type_base.kind) == is_signed_integer_type(right_type_base.kind);
+    bool widen_left = same_signedness && can_implicitly_widen_integer(left_type_base.kind, right_type_base.kind);
 
     if (left_literal && right_literal && widen_left) {
         apply_integer_literal_type(left, right_type);
 
         left_type = right_type;
+        left_type_base = right_type_base;
     }
 
-    if (is_integer_type(left_type.kind)) {
+    if (is_integer_type(left_type_base.kind)) {
         apply_integer_literal_type(right, left_type);
 
         right_type = get_node_data_type(right);
+        right_type_base = right_literal ? left_type_base : right_type_base;
     }
 
-    if (is_integer_type(right_type.kind)) {
+    if (is_integer_type(right_type_base.kind)) {
         apply_integer_literal_type(left, right_type);
     }
 }
@@ -93,14 +99,14 @@ static Type analyze_text_binary_types(TokenType operator_type, Type left_type, T
 
 static Type resolve_binary_operand_type(Token operator, Type left_type, Type right_type)
 {
-    Type common_type = {.kind = get_common_numeric_type(left_type.kind, right_type.kind)};
-
-    if (!types_equal(left_type, right_type) && common_type.kind == TypeUnknown) {
-        binary_type_error(operator, left_type, right_type);
+    if (types_equal(left_type, right_type)) {
+        return left_type;
     }
 
+    Type common_type = {.kind = get_common_numeric_type(left_type.kind, right_type.kind)};
+
     if (common_type.kind == TypeUnknown) {
-        common_type = left_type;
+        binary_type_error(operator, left_type, right_type);
     }
 
     return common_type;
@@ -191,7 +197,7 @@ static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast)
     analyzer->constant_scope = previous;
     analyzer->constant_functions = previous_functions;
 
-    if (get_reference_type(ast->prefix.expr) != RefNone || get_node_data_type(ast).kind == TypeVoid) {
+    if (get_reference_type(ast->prefix.expr) != RefNone || get_node_representation(ast).kind == TypeVoid) {
         semantic_error("Constant expression must produce a value", ast->prefix.operator);
     }
 }
@@ -202,15 +208,25 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->binary.right_expr);
 
     Type left_type = get_node_data_type(ast->binary.left_expr);
+    Type left_type_base = get_type_representation(left_type);
     Type right_type = get_node_data_type(ast->binary.right_expr);
+    Type right_type_base = get_type_representation(right_type);
 
-    bool aggregate = is_aggregate_type(left_type.kind) || is_aggregate_type(right_type.kind);
+    bool aggregate = is_aggregate_type(left_type_base.kind) || is_aggregate_type(right_type_base.kind);
 
     if (aggregate) {
         ast->binary.type_id = analyze_value_binary_types(
             analyzer, ast->binary.operator, left_type, right_type, &ast->binary.operand_type);
 
         return;
+    }
+
+    if (left_type.kind == TypeNominal) {
+        apply_literal_type(ast->binary.right_expr, left_type);
+    }
+
+    if (right_type.kind == TypeNominal) {
+        apply_literal_type(ast->binary.left_expr, right_type);
     }
 
     TokenType operator_type = ast->binary.operator.type;
@@ -230,20 +246,30 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
 
 Type analyze_binary_operand_types(Token operator, Type left_type, Type right_type, Type* operand_type)
 {
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
+    Type right_type_base = get_type_representation(right_type);
+    Type left_type_base = get_type_representation(left_type);
+
+    if (left_type_base.kind == TypeTuple || right_type_base.kind == TypeTuple) {
         semantic_error("Invalid operator for tuple operands", operator);
     }
 
-    Type text_type = analyze_text_binary_types(operator.type, left_type, right_type, operand_type);
+    bool nominal = left_type.kind == TypeNominal || right_type.kind == TypeNominal;
+
+    if (nominal && !types_equal(left_type, right_type)) {
+        binary_type_error(operator, left_type, right_type);
+    }
+
+    Type text_type = analyze_text_binary_types(operator.type, left_type_base, right_type_base, operand_type);
 
     if (text_type.kind != TypeUnknown) {
         return text_type;
     }
 
     *operand_type = resolve_binary_operand_type(operator, left_type, right_type);
-    bool float_operands = is_float_type(operand_type->kind);
+    Type operand_base = get_type_representation(*operand_type);
+    bool float_operands = is_float_type(operand_base.kind);
 
-    validate_binary_operator(operator, left_type, right_type, float_operands);
+    validate_binary_operator(operator, left_type_base, right_type_base, float_operands);
 
     return resolve_binary_result_type(operator.type, *operand_type);
 }
@@ -272,46 +298,65 @@ void analyze_prefix(Analyzer* analyzer, ASTNode* ast)
 
 Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
 {
-    if (is_array_type(left.kind) || is_array_type(right.kind)) {
-        return analyze_array_binary_types(analyzer, operator, left, right, operand_type);
+    Type left_base = get_type_representation(left);
+    Type right_base = get_type_representation(right);
+    bool left_nominal = left.kind == TypeNominal && is_aggregate_type(left_base.kind);
+    bool right_nominal = right.kind == TypeNominal && is_aggregate_type(right_base.kind);
+    bool nominal = left_nominal || right_nominal;
+
+    if (nominal && !types_equal(left, right)) {
+        binary_type_error(operator, left, right);
     }
 
-    if (left.kind == TypeTuple || right.kind == TypeTuple) {
-        return analyze_tuple_binary(analyzer, operator, left, right, operand_type);
+    Type result;
+
+    if (is_array_type(left_base.kind) || is_array_type(right_base.kind)) {
+        result = analyze_array_binary_types(analyzer, operator, left, right, operand_type);
+    } else if (left_base.kind == TypeTuple || right_base.kind == TypeTuple) {
+        result = analyze_tuple_binary(analyzer, operator, left, right, operand_type);
+    } else {
+        result = analyze_binary_operand_types(operator, left, right, operand_type);
     }
 
-    return analyze_binary_operand_types(operator, left, right, operand_type);
+    if (types_equal(result, left_base)) {
+        result = left;
+    }
+
+    return result;
 }
 
 void validate_prefix_operand_type(Token operator, Type type)
 {
-    if (is_array_type(type.kind)) {
+    Type type_base = get_type_representation(type);
+
+    if (is_array_type(type_base.kind)) {
         type = get_array_leaf_type(type);
+        type_base = get_type_representation(type);
     }
 
-    if (type.kind == TypeTuple) {
+    if (type_base.kind == TypeTuple) {
         validate_tuple_prefix(operator, type);
 
         return;
     }
 
-    if (operator.type == TokenKeywordNot && type.kind != TypeBool) {
+    if (operator.type == TokenKeywordNot && type_base.kind != TypeBool) {
         semantic_error("Logical not requires a bool operand", operator);
     }
 
-    if (operator.type == TokenTilde && !is_integer_type(type.kind)) {
+    if (operator.type == TokenTilde && !is_integer_type(type_base.kind)) {
         semantic_error("Bitwise complement requires an integer operand", operator);
     }
 
-    if (type.kind == TypeString) {
+    if (type_base.kind == TypeString) {
         semantic_error("Invalid prefix operator for string operands", operator);
     }
 
-    if (type.kind == TypeChar) {
+    if (type_base.kind == TypeChar) {
         semantic_error("Invalid prefix operator for char operands", operator);
     }
 
-    bool numeric = is_signed_integer_type(type.kind) || is_float_type(type.kind);
+    bool numeric = is_signed_integer_type(type_base.kind) || is_float_type(type_base.kind);
 
     if (operator.type == TokenMinus && !numeric) {
         semantic_error("Negation requires a signed numeric operand", operator);

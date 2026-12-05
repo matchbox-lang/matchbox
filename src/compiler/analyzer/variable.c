@@ -100,7 +100,8 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
     }
 
     Type type = get_node_data_type(symbol);
-    bool mutates_array = is_array_type(type.kind) && ast->assignment.operator.type != TokenEqual;
+    Type type_base = get_type_representation(type);
+    bool mutates_array = is_array_type(type_base.kind) && ast->assignment.operator.type != TokenEqual;
 
     if (!mutates_array && get_reference_type(symbol) == RefNone && is_variable_definition(symbol)
         && symbol->variable_definition.binding_type != BindingMutable
@@ -139,17 +140,25 @@ static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
 {
     Type left = get_node_data_type(symbol);
     Type right = get_node_data_type(ast->assignment.expr);
+    Type right_base = get_type_representation(right);
     Token operator = ast->assignment.operator;
     operator.type = get_assignment_binary_token(operator.type);
 
-    if (!is_array_type(right.kind) || !array_shapes_equal(left, right)) {
+    bool nominal = left.kind == TypeNominal || right.kind == TypeNominal;
+
+    if (nominal && !types_equal(left, right)) {
+        semantic_error("Array compound assignment requires matching nominal types", ast->assignment.operator);
+    }
+
+    if (!is_array_type(right_base.kind) || !array_shapes_equal(left, right)) {
         semantic_error("Array compound assignment requires matching array shapes", ast->assignment.operator);
     }
 
     Type left_leaf = get_array_leaf_type(left);
+    Type left_leaf_base = get_type_representation(left_leaf);
     Type right_leaf = get_array_leaf_type(right);
-    bool compatible = types_equal(left_leaf, right_leaf) || can_implicitly_widen_type(right_leaf.kind, left_leaf.kind);
-    bool numeric = is_integer_type(left_leaf.kind) || is_float_type(left_leaf.kind);
+    bool compatible = types_equal(left_leaf, right_leaf) || can_implicitly_widen_type(right_leaf, left_leaf);
+    bool numeric = is_integer_type(left_leaf_base.kind) || is_float_type(left_leaf_base.kind);
 
     if (!compatible || !numeric) {
         semantic_error("Array compound assignment requires compatible numeric elements", ast->assignment.operator);
@@ -184,7 +193,7 @@ static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTN
 
 static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
 {
-    Type binding_type = get_node_data_type(symbol);
+    Type binding_type = get_node_representation(symbol);
     bool string_type = binding_type.kind == TypeString || binding_type.kind == TypeStringSlice;
 
     if (binding_type.kind == TypeTuple && ast->assignment.operator.type != TokenEqual) {
@@ -234,7 +243,7 @@ static bool variable_types_match(ASTNode* ast, Type type, ReferenceType referenc
         return false;
     }
 
-    return can_implicitly_widen_type(type.kind, declared_type.kind);
+    return can_implicitly_widen_type(type, declared_type);
 }
 
 static void validate_variable_type_match(ASTNode* ast, Type type, ReferenceType reference_type)
@@ -256,6 +265,7 @@ static void validate_variable_type_match(ASTNode* ast, Type type, ReferenceType 
 static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
 {
     Type type = get_node_data_type(expression);
+    Type type_base = get_type_representation(type);
     ReferenceType reference_type = get_reference_type(expression);
 
     if (ast->variable_definition.type_id.kind != TypeUnknown) {
@@ -264,11 +274,11 @@ static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
         return;
     }
 
-    if (type.kind == TypeUnknown && expression->type == ASTFloat) {
+    if (type_base.kind == TypeUnknown && expression->type == ASTFloat) {
         float_literal_requires_type_error(expression->float_literal.token);
     }
 
-    if (type.kind == TypeUnknown) {
+    if (type_base.kind == TypeUnknown) {
         integer_literal_requires_type_error(ast->variable_definition.token);
     }
 
@@ -285,7 +295,7 @@ static void validate_missing_variable_initializer(ASTNode* ast)
 
 static void initialize_deferred_tuple(ASTNode* ast)
 {
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
         return;
@@ -335,7 +345,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     initialize_variable(ast);
 
     size_t count = ast->variable_definition.destructure_count;
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (!count) {
         return;
@@ -351,7 +361,9 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
 
 static void validate_variable_type(ASTNode* ast)
 {
-    if (ast->variable_definition.type_id.kind == TypeVoid) {
+    Type type = get_node_representation(ast);
+
+    if (type.kind == TypeVoid) {
         semantic_token_error("Invalid type for variable ", ast->variable_definition.token);
     }
 }
@@ -383,6 +395,7 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     track_variable_read(symbol);
 
     Type destination_type = analyze_assignment_expression(analyzer, ast, symbol);
+    destination_type = get_type_representation(destination_type);
 
     if (is_array_type(destination_type.kind) && ast->assignment.operator.type != TokenEqual) {
         analyze_array_compound_assignment(ast, symbol);
@@ -418,7 +431,7 @@ void analyze_variable(Analyzer* analyzer, ASTNode* ast)
 
     validate_constant_binding(analyzer, symbol, ast->variable.token);
 
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
     bool tuple_projection = analyzer->aggregate_projection && type.kind == TypeTuple;
 
     tuple_projection = tuple_projection && get_reference_type(symbol) == RefNone;

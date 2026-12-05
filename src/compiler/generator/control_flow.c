@@ -36,7 +36,7 @@ static void compile_conditional_branches(
     Compiler* compiler, ASTNode* ast, int destination, bool reference, size_t else_jump)
 {
     ASTNode* condition = ast->conditional.condition;
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (condition->type == ASTBoolean) {
         ASTNode* branch = condition->boolean_literal.value ? ast->conditional.then_branch : ast->conditional.else_branch;
@@ -98,7 +98,7 @@ Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
         release_operand(compiler, condition);
     }
 
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
     Operand result = allocate_branch_result(compiler, type);
 
     compile_conditional_branches(compiler, ast, result.reg, reference, else_jump);

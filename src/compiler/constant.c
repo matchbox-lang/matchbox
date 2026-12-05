@@ -30,6 +30,8 @@ static _Noreturn void invalid_conversion_error(Token token, Type destination)
 
 static uint64_t normalize_integer_constant(uint64_t value, Type type)
 {
+    type = get_type_representation(type);
+
     size_t bits = get_integer_type_size(type.kind) * CHAR_BIT;
 
     if (bits == 64 || !bits) {
@@ -49,6 +51,8 @@ static uint64_t normalize_integer_constant(uint64_t value, Type type)
 
 static double rounded_float_constant(double value, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeF32) {
         return (float)value;
     }
@@ -58,8 +62,10 @@ static double rounded_float_constant(double value, Type type)
 
 static uint64_t float_constant_to_integer(double value, Type destination, Token token)
 {
-    bool signed_type = is_signed_integer_type(destination.kind);
-    size_t bits = get_integer_type_size(destination.kind) * CHAR_BIT;
+    Type destination_base = get_type_representation(destination);
+
+    bool signed_type = is_signed_integer_type(destination_base.kind);
+    size_t bits = get_integer_type_size(destination_base.kind) * CHAR_BIT;
     double upper = ldexp(1.0, bits - signed_type);
     double lower = 0.0;
     double truncated = trunc(value);
@@ -81,6 +87,9 @@ static uint64_t float_constant_to_integer(double value, Type destination, Token 
 
 static double integer_constant_to_float(uint64_t value, Type source, Type destination)
 {
+    source = get_type_representation(source);
+    destination = get_type_representation(destination);
+
     if (is_signed_integer_type(source.kind) && destination.kind == TypeF32) {
         return (float)(int64_t)value;
     }
@@ -98,19 +107,22 @@ static double integer_constant_to_float(uint64_t value, Type source, Type destin
 
 static ConstantValue convert_constant_value(ConstantValue value, Type source, Type destination, Token token)
 {
-    if (is_float_type(source.kind) && is_integer_type(destination.kind)) {
+    Type source_base = get_type_representation(source);
+    Type destination_base = get_type_representation(destination);
+
+    if (is_float_type(source_base.kind) && is_integer_type(destination_base.kind)) {
         value.integer = float_constant_to_integer(value.floating, destination, token);
 
         return value;
     }
 
-    if (is_integer_type(destination.kind)) {
+    if (is_integer_type(destination_base.kind)) {
         value.integer = normalize_integer_constant(value.integer, destination);
 
         return value;
     }
 
-    if (is_integer_type(source.kind)) {
+    if (is_integer_type(source_base.kind)) {
         value.floating = integer_constant_to_float(value.integer, source, destination);
 
         return value;
@@ -207,6 +219,8 @@ static bool fold_binary_value(TokenType operator, uint32_t left, uint32_t right,
 
 static bool get_constant_comparison_operand(Type type, uint64_t integer, int64_t* value)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeBool) {
         *value = integer != 0;
 
@@ -284,14 +298,15 @@ static bool evaluate_conversion(const ASTNode* ast, ConstantValue* value)
 
     Type source = get_node_data_type(expression);
     Type destination = ast->conversion.type_id;
+    Type destination_base = get_type_representation(destination);
     Token token = ast->conversion.token;
     bool scalar = value->integer <= UINT32_MAX && is_unicode_scalar((uint32_t)value->integer);
 
-    if (destination.kind == TypeChar && !scalar) {
+    if (destination_base.kind == TypeChar && !scalar) {
         invalid_conversion_error(token, destination);
     }
 
-    if (destination.kind != TypeChar) {
+    if (destination_base.kind != TypeChar) {
         *value = convert_constant_value(*value, source, destination, token);
     }
 
@@ -377,8 +392,8 @@ static bool evaluate_binary(const ASTNode* ast, ConstantValue* value)
         return false;
     }
 
-    Type left_type = get_node_data_type(ast->binary.left_expr);
-    Type right_type = get_node_data_type(ast->binary.right_expr);
+    Type left_type = get_node_representation(ast->binary.left_expr);
+    Type right_type = get_node_representation(ast->binary.right_expr);
 
     if (ast->binary.type_id.kind == TypeBool) {
         return evaluate_boolean_binary(ast, left, right, value);
@@ -421,7 +436,7 @@ static const ASTNode* get_constant_variable_initializer(const ASTNode* ast)
 static bool evaluate_variable(const ASTNode* ast, ConstantValue* value)
 {
     const ASTNode* initializer = get_constant_variable_initializer(ast);
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (!initializer || type.kind == TypeChar) {
         return false;
@@ -460,8 +475,9 @@ static bool evaluate_branch(const ASTNode* branch, ConstantValue* value)
 
     const ASTNode* result = branch->compound.statements.data[0];
     Type type = get_node_data_type(result);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind == TypeChar || type.kind == TypeString) {
+    if (type_base.kind == TypeChar || type_base.kind == TypeString) {
         return false;
     }
 
@@ -660,7 +676,7 @@ static const ASTNode* get_constant_tuple_initializer(const ASTNode* ast)
 
 static bool evaluate_tuple_index(const ASTNode* ast, ConstantValue* value)
 {
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
 
     if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
         return false;
@@ -678,7 +694,7 @@ static bool evaluate_builtin_call(const ASTNode* ast, ConstantValue* value)
     }
 
     const ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     if (type.kind == TypeString || type.kind == TypeStringSlice) {
         StringView string = {0};
@@ -727,6 +743,8 @@ static bool evaluate_count_variable(const ASTNode* ast, uint64_t* value)
 
 static bool divide_count_values(uint64_t left, uint64_t right, Type type, bool remainder, uint64_t* value)
 {
+    type = get_type_representation(type);
+
     if (!right) {
         return false;
     }
@@ -753,6 +771,8 @@ static bool divide_count_values(uint64_t left, uint64_t right, Type type, bool r
 
 static uint64_t shift_count_right(uint64_t value, uint64_t shift, Type type)
 {
+    type = get_type_representation(type);
+
     if (is_signed_integer_type(type.kind)) {
         return (uint64_t)((int64_t)value >> shift);
     }
@@ -762,7 +782,9 @@ static uint64_t shift_count_right(uint64_t value, uint64_t shift, Type type)
 
 static bool fold_count_binary_value(TokenType operator_type, Type type, uint64_t left, uint64_t right, uint64_t* value)
 {
-    size_t bits = get_integer_type_size(type.kind) * CHAR_BIT;
+    Type type_base = get_type_representation(type);
+
+    size_t bits = get_integer_type_size(type_base.kind) * CHAR_BIT;
 
     switch (operator_type) {
         case TokenPlus:
@@ -884,15 +906,17 @@ static bool evaluate_count_expression(const ASTNode* ast, uint64_t* value)
 
 ASTNode* create_constant_node(ConstantValue value, Type type, Token token)
 {
-    if (type.kind == TypeBool) {
-        return create_boolean_node(token, value.integer != 0);
+    Type type_base = get_type_representation(type);
+
+    if (type_base.kind == TypeBool) {
+        return create_typed_boolean_node(token, value.integer != 0, type);
     }
 
-    if (type.kind == TypeChar) {
-        return create_character_node(token, value.integer);
+    if (type_base.kind == TypeChar) {
+        return create_typed_character_node(token, value.integer, type);
     }
 
-    if (is_float_type(type.kind)) {
+    if (is_float_type(type_base.kind)) {
         return create_float_node(token, value.floating, type);
     }
 
@@ -943,9 +967,10 @@ bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
 bool evaluate_integer_constant(const ASTNode* ast, uint64_t* value)
 {
     Type type = get_node_data_type(ast);
+    Type type_base = get_type_representation(type);
     ReferenceType reference = get_reference_type(ast);
 
-    if (!is_integer_type(type.kind) || reference != RefNone) {
+    if (!is_integer_type(type_base.kind) || reference != RefNone) {
         return false;
     }
 

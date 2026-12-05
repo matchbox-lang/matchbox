@@ -1,0 +1,7 @@
+type Ref[T]: &T
+
+func bad() -> Ref[u64] {
+    let value: u64 = 1
+
+    return Ref[u64](&value)
+}

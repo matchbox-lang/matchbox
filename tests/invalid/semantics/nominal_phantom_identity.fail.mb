@@ -1,0 +1,4 @@
+type Tag[T]: u64
+
+let value = Tag[u32](1)
+let wrong: Tag[f32] = value

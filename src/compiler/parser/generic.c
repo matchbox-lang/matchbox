@@ -176,10 +176,11 @@ bool parse_generic_type_names(Parser* parser, Vector* names)
 Type parse_named_type(Parser* parser, Token token, ReferenceType reference_type, bool* complete)
 {
     Type type = find_named_type(parser->generic_bindings, token);
+    Type type_base = get_type_representation(type);
 
     consume(parser, TokenIdentifier);
 
-    if (type.kind != TypeUnknown) {
+    if (type_base.kind != TypeUnknown) {
         return type;
     }
 

@@ -1,12 +1,13 @@
 #include "common/type.h"
 #include "common/array_type.h"
+#include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include <float.h>
 #include <limits.h>
 
 static bool accepts_numeric_type(TypeKind source, TypeKind destination)
 {
-    return source == destination || can_implicitly_widen_type(source, destination);
+    return source == destination || can_implicitly_widen_kind(source, destination);
 }
 
 static bool accepts_both_numeric_types(TypeKind left, TypeKind right, TypeKind destination)
@@ -80,7 +81,7 @@ bool can_assign_type(Type source, Type destination, ReferenceType source_ref, Re
         return false;
     }
 
-    return can_implicitly_widen_type(source.kind, destination.kind);
+    return can_implicitly_widen_type(source, destination);
 }
 
 bool can_explicitly_convert_type(TypeKind source, TypeKind destination)
@@ -146,7 +147,7 @@ bool can_implicitly_widen_integer(TypeKind source, TypeKind destination)
     return source_size < destination_size || (source_size == destination_size && same_sign);
 }
 
-bool can_implicitly_widen_type(TypeKind source, TypeKind destination)
+bool can_implicitly_widen_kind(TypeKind source, TypeKind destination)
 {
     if (can_implicitly_widen_integer(source, destination)) {
         return true;
@@ -157,6 +158,15 @@ bool can_implicitly_widen_type(TypeKind source, TypeKind destination)
     }
 
     return can_implicitly_widen_float(source, destination);
+}
+
+bool can_implicitly_widen_type(Type source, Type destination)
+{
+    if (source.kind == TypeNominal || destination.kind == TypeNominal) {
+        return types_equal(source, destination);
+    }
+
+    return can_implicitly_widen_kind(source.kind, destination.kind);
 }
 
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
@@ -196,6 +206,10 @@ TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
 
 const char* get_data_type_name(Type type)
 {
+    if (type.kind == TypeNominal) {
+        return type.nominal->name;
+    }
+
     if (is_contiguous_type(type.kind) && type.kind != TypeStringSlice) {
         const ArrayType* info = type.array;
 
@@ -211,7 +225,7 @@ size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination)
         return 0;
     }
 
-    if (!can_implicitly_widen_type(source, destination)) {
+    if (!can_implicitly_widen_kind(source, destination)) {
         return SIZE_MAX;
     }
 
@@ -249,6 +263,20 @@ size_t get_integer_type_size(TypeKind kind)
     }
 }
 
+Type get_reference_target_type(Type type)
+{
+    while (type.kind == TypeNominal && type.nominal->reference != RefNone) {
+        type = type.nominal->underlying;
+    }
+
+    return type;
+}
+
+Type get_type_representation(Type type)
+{
+    return type.kind == TypeNominal ? type.nominal->representation : type;
+}
+
 size_t get_type_slot_count(TypeKind kind)
 {
     return kind == TypeI64 || kind == TypeU64 || kind == TypeF64 || is_slice_type(kind) ? 2 : 1;
@@ -256,6 +284,8 @@ size_t get_type_slot_count(TypeKind kind)
 
 size_t get_type_storage_size(Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         return type.tuple->slots * sizeof(void*);
     }
@@ -271,6 +301,8 @@ size_t get_type_storage_size(Type type)
 
 size_t get_value_slot_count(Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         return type.tuple->slots;
     }
@@ -280,6 +312,8 @@ size_t get_value_slot_count(Type type)
 
 bool integer_literal_fits_float(uint64_t value, Type type)
 {
+    type = get_type_representation(type);
+
     size_t precision;
 
     if (type.kind == TypeF32) {
@@ -310,6 +344,8 @@ bool integer_literal_fits_float(uint64_t value, Type type)
 
 bool integer_literal_fits_type(uint64_t value, bool negative, Type type)
 {
+    type = get_type_representation(type);
+
     size_t bits = get_integer_type_size(type.kind) * CHAR_BIT;
 
     if (!bits || (!is_signed_integer_type(type.kind) && negative)) {
@@ -352,6 +388,8 @@ bool is_integer_type(TypeKind kind)
 
 bool is_owned_type(Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind != TypeTuple) {
         return is_array_type(type.kind);
     }
@@ -372,6 +410,7 @@ bool is_printable_type(TypeKind kind)
         case TypeVoid:
         case TypeGeneric:
         case TypeNamed:
+        case TypeNominal:
             return false;
         default:
             return true;
@@ -401,6 +440,10 @@ bool types_equal(Type left, Type right)
 {
     if (left.kind != right.kind) {
         return false;
+    }
+
+    if (left.kind == TypeNominal) {
+        return left.nominal == right.nominal;
     }
 
     if (left.kind == TypeTuple) {

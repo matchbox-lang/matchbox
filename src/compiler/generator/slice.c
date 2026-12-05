@@ -9,6 +9,7 @@
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/constant.h"
 #include "runtime/string_object.h"
 #include <stddef.h>
@@ -32,7 +33,7 @@ static Operand compile_string_slice_source(Compiler* compiler, ASTNode* expressi
 
 static Operand compile_slice_source(Compiler* compiler, ASTNode* expression)
 {
-    Type source = get_node_data_type(expression);
+    Type source = get_node_representation(expression);
 
     if (source.kind == TypeString) {
         return compile_string_slice_source(compiler, expression);
@@ -129,7 +130,7 @@ Operand compile_slice(Compiler* compiler, ASTNode* ast)
 
     compile_slice_checks(compiler, ast, slice, start, end);
 
-    Opcode subtract = get_integer_opcode(type, IntSub);
+    Opcode subtract = get_integer_opcode(type.kind, IntSub);
     int length = slice.reg + 1;
 
     emit_instruction(compiler, subtract, length, end.reg, start.reg);

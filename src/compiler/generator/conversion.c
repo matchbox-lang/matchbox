@@ -5,6 +5,7 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/expression.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -205,17 +206,15 @@ static uint64_t get_widened_integer_literal_value(ASTNode* ast, Type source)
     }
 }
 
-static Operand compile_widened_integer_literal(Compiler* compiler, ASTNode* ast, Type destination)
+static Operand compile_widened_integer_literal(Compiler* compiler, ASTNode* ast, Type source, Type destination)
 {
-    Type source = get_node_data_type(ast);
     uint64_t value = get_widened_integer_literal_value(ast, source);
 
     return compile_integer_value(compiler, value, destination);
 }
 
-static Operand compile_integer_literal_as_float(Compiler* compiler, ASTNode* ast, Type destination)
+static Operand compile_integer_literal_as_float(Compiler* compiler, ASTNode* ast, Type source, Type destination)
 {
-    Type source = get_node_data_type(ast);
     uint64_t integer = get_widened_integer_literal_value(ast, source);
     double number = integer;
 
@@ -228,61 +227,6 @@ static Operand compile_integer_literal_as_float(Compiler* compiler, ASTNode* ast
     }
 
     return compile_float_value(compiler, number, destination);
-}
-
-static Opcode get_float_to_integer_opcode(Type source, Type destination)
-{
-    static const Opcode opcodes[2][4] = {
-        {OpF32ToI32, OpF32ToU32, OpF32ToI64, OpF32ToU64},
-        {OpF64ToI32, OpF64ToU32, OpF64ToI64, OpF64ToU64}
-    };
-
-    int index = 0;
-
-    if (!is_signed_integer_type(destination.kind)) {
-        index++;
-    }
-
-    if (get_integer_type_size(destination.kind) == 8) {
-        index += 2;
-    }
-
-    return opcodes[source.kind == TypeF64][index];
-}
-
-static Opcode get_integer_to_float_opcode(Type source, Type destination)
-{
-    static const Opcode signed_opcodes[2][2] = {
-        {OpI32ToF32, OpI32ToF64},
-        {OpI64ToF32, OpI64ToF64}
-    };
-
-    static const Opcode unsigned_opcodes[2][2] = {
-        {OpU32ToF32, OpU32ToF64},
-        {OpU64ToF32, OpU64ToF64}
-    };
-
-    bool wide_source = get_integer_type_size(source.kind) == 8;
-    bool wide_destination = destination.kind == TypeF64;
-
-    if (is_signed_integer_type(source.kind)) {
-        return signed_opcodes[wide_source][wide_destination];
-    }
-
-    return unsigned_opcodes[wide_source][wide_destination];
-}
-
-static Opcode get_numeric_conversion_opcode(Type source, Type destination)
-{
-    if (is_integer_type(destination.kind)) {
-        return get_float_to_integer_opcode(source, destination);
-    }
-
-    if (is_integer_type(source.kind)) {
-        return get_integer_to_float_opcode(source, destination);
-    }
-
-    return OpF64ToF32;
 }
 
 static Operand emit_conversion_operand(Compiler* compiler, Operand operand, Type destination, Opcode opcode)
@@ -302,11 +246,9 @@ static Operand emit_conversion_operand(Compiler* compiler, Operand operand, Type
     return make_operand(result, true);
 }
 
-static Operand compile_character_conversion(Compiler* compiler, ASTNode* ast)
+static Operand compile_character_conversion(Compiler* compiler, ASTNode* ast, Type source, Type destination)
 {
     ASTNode* expression = ast->conversion.expr;
-    Type source = get_node_data_type(expression);
-    Type destination = ast->conversion.type_id;
     Operand operand = compile_expression(compiler, expression, false);
 
     if (destination.kind == TypeChar) {
@@ -332,16 +274,18 @@ static Operand compile_boolean_to_integer(Compiler* compiler, ASTNode* expressio
 
 Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type destination, bool reference)
 {
-    Type source = get_node_data_type(ast);
+    destination = get_type_representation(destination);
+
+    Type source = get_node_representation(ast);
     bool integer_to_float = can_implicitly_convert_integer_to_float(source.kind, destination.kind);
     bool float_widening = can_implicitly_widen_float(source.kind, destination.kind);
 
     if (!reference && ast->type == ASTInteger && (integer_to_float || float_widening)) {
-        return compile_integer_literal_as_float(compiler, ast, destination);
+        return compile_integer_literal_as_float(compiler, ast, source, destination);
     }
 
     if (!reference && ast->type == ASTInteger && can_implicitly_widen_integer(source.kind, destination.kind)) {
-        return compile_widened_integer_literal(compiler, ast, destination);
+        return compile_widened_integer_literal(compiler, ast, source, destination);
     }
 
     if (!reference && ast->type == ASTFloat && source.kind == TypeF32 && destination.kind == TypeF64) {
@@ -359,13 +303,33 @@ Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type dest
     return convert_operand(compiler, operand, source, destination);
 }
 
+static Operand compile_reference_conversion(Compiler* compiler, ASTNode* ast)
+{
+    Type type = get_node_representation(ast);
+    Operand reference = compile_reference_expression(compiler, ast->conversion.expr);
+
+    if (is_slice_type(type.kind)) {
+        return reference;
+    }
+
+    size_t slots = get_value_slot_count(type);
+    reference.pair = type.kind == TypeTuple;
+
+    return dereference_operand(compiler, reference, slots);
+}
+
 Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
 {
-    ASTNode* expression = ast->conversion.expr;
-    Type source = get_node_data_type(expression);
-    Type destination = ast->conversion.type_id;
+    if (ast->conversion.reference_type != RefNone) {
+        return compile_reference_conversion(compiler, ast);
+    }
 
-    if (types_equal(source, destination) || can_implicitly_widen_type(source.kind, destination.kind)) {
+    ASTNode* expression = ast->conversion.expr;
+    Type source = get_node_representation(expression);
+    Type destination = ast->conversion.type_id;
+    destination = get_type_representation(destination);
+
+    if (types_equal(source, destination) || can_implicitly_widen_kind(source.kind, destination.kind)) {
         return compile_converted_expression(compiler, expression, destination, false);
     }
 
@@ -374,7 +338,7 @@ Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
     }
 
     if (source.kind == TypeChar || destination.kind == TypeChar) {
-        return compile_character_conversion(compiler, ast);
+        return compile_character_conversion(compiler, ast, source, destination);
     }
 
     Operand operand = compile_expression(compiler, expression, false);
@@ -385,14 +349,17 @@ Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
 
     operand = normalize_unsigned_operand(compiler, operand, source);
 
-    Opcode opcode = get_numeric_conversion_opcode(source, destination);
+    Opcode opcode = get_numeric_conversion_opcode(source.kind, destination.kind);
 
     return emit_conversion_operand(compiler, operand, destination, opcode);
 }
 
 Operand convert_operand(Compiler* compiler, Operand operand, Type source, Type destination)
 {
-    if (!types_equal(source, destination) && can_implicitly_widen_type(source.kind, destination.kind)) {
+    source = get_type_representation(source);
+    destination = get_type_representation(destination);
+
+    if (!types_equal(source, destination) && can_implicitly_widen_kind(source.kind, destination.kind)) {
         operand = normalize_unsigned_operand(compiler, operand, source);
     }
 

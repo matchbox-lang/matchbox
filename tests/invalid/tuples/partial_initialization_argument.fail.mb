@@ -1,8 +1,8 @@
-func use(value: (i32, i32)) {
+func take(value: (i32, i32)) {
     print(value)
 }
 
 let value: (i32, i32)
 value[0] = 10
 
-use(value)
+take(value)

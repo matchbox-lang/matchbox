@@ -157,6 +157,8 @@ Vector* get_reference_origins(ASTNode* ast)
     }
 
     switch (ast->type) {
+        case ASTConversion:
+            return get_reference_origins(ast->conversion.expr);
         case ASTIndex:
             return &ast->index.reference_origins;
         case ASTSlice:
@@ -194,7 +196,7 @@ Vector* get_reference_origins_from_expression(ASTNode* ast)
 
 static ReferenceType get_index_reference_type(const ASTNode* ast)
 {
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
 
     if (type.kind != TypeTuple || !ast->index.constant) {
         return RefNone;
@@ -213,6 +215,8 @@ ReferenceType get_reference_type(const ASTNode* ast)
         case ASTIndex:
         case ASTIndexAssignment:
             return get_index_reference_type(ast);
+        case ASTConversion:
+            return ast->conversion.reference_type;
         case ASTSlice:
             return ast->slice.reference_type;
         case ASTConditional:

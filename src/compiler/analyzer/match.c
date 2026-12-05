@@ -58,7 +58,7 @@ static bool match_has_boolean_subject(ASTNode* ast)
         return true;
     }
 
-    return get_node_data_type(ast->match.subject).kind == TypeBool;
+    return get_node_representation(ast->match.subject).kind == TypeBool;
 }
 
 static bool match_covers_both_booleans(ASTNode* ast)
@@ -86,7 +86,9 @@ static bool match_is_exhaustive(ASTNode* ast)
 
 static void merge_match_branch_type(ASTNode* ast, Type branch_type, Type* result_type)
 {
-    if (branch_type.kind == TypeVoid) {
+    Type branch_type_base = get_type_representation(branch_type);
+
+    if (branch_type_base.kind == TypeVoid) {
         semantic_token_error("Match expression arm must produce a value ", ast->match.token);
     }
 
@@ -112,12 +114,11 @@ static void analyze_match_pattern_node(Analyzer* analyzer, ASTNode* ast, ASTNode
 
     analyze_node(analyzer, pattern);
     Type expected = ast->match.subject ? get_node_data_type(ast->match.subject) : (Type){.kind = TypeBool};
+    Type expected_base = get_type_representation(expected);
 
-    if (is_integer_type(expected.kind)) {
-        apply_integer_literal_type(pattern, expected);
-    }
+    apply_literal_type(pattern, expected);
 
-    if (expected.kind == TypeString) {
+    if (expected_base.kind == TypeString) {
         semantic_token_error("String match patterns are not supported ", ast->match.token);
     }
 
@@ -165,7 +166,7 @@ static void analyze_match_guard(Analyzer* analyzer, MatchArm* arm, Vector* fallt
 
     analyze_node(analyzer, arm->guard);
 
-    if (get_node_data_type(arm->guard).kind != TypeBool) {
+    if (get_node_representation(arm->guard).kind != TypeBool) {
         semantic_error("Match guard requires a bool operand", arm->guard_token);
     }
 

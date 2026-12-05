@@ -1,0 +1,17 @@
+type Flag: bool
+type Character: char
+type Name: string
+type Unit: ()
+
+test "nominal value forms" {
+    const FLAG = Flag(true)
+    const CHARACTER = Character('a')
+    
+    let name: Name = "abc"
+    let unit = Unit()
+
+    assert(FLAG == true)
+    assert(CHARACTER == 'a')
+    assert(name == "abc")
+    assert(len(unit) == 0)
+}

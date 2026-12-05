@@ -107,6 +107,7 @@ static bool matches_builtin_arguments(const FunctionObject* function, const Buil
 
     for (size_t i = 0; i < count && matches; i++) {
         Type type = types[i];
+        type = get_type_representation(type);
         matches = matches_argument_format(&function->argument_formats[i], type);
     }
 
@@ -150,6 +151,7 @@ static FunctionObject* create_variadic_builtin_function(Compiler* compiler, cons
 
     for (size_t i = 0; i < count; i++) {
         Type type = get_builtin_argument_type(builtin, types[i]);
+        type = get_type_representation(type);
 
         set_builtin_argument_format(compiler, function, type, i);
 
@@ -256,7 +258,7 @@ static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vec
     bool reference = parameter && get_reference_type(parameter) != RefNone;
 
     ASTNode* argument = get_argument_expression(args, parameter, position);
-    Type destination = parameter ? get_node_data_type(parameter) : get_node_data_type(argument);
+    Type destination = parameter ? get_node_representation(parameter) : get_node_representation(argument);
     Operand expression = compile_converted_expression(compiler, argument, destination, reference);
 
     return expression;
@@ -365,6 +367,7 @@ static void compile_variadic_arguments(Compiler* compiler, Vector* args, Vector*
     size_t fixed_count = params->count - 1;
     ASTNode* parameter = params->data[fixed_count];
     Type type = parameter->parameter.type_id.array->element_type;
+    type = get_type_representation(type);
     size_t count = get_variadic_argument_count(args, fixed_count);
     size_t offset = parameter->parameter.position;
     int first_register = compiler->register_count;
@@ -425,22 +428,23 @@ static FunctionObject* create_defined_function_object(ASTNode* ast)
         );
     }
 
-    function->return_count = get_value_slot_count(ast->function_definition.return_type_id);
+    Type return_type = get_node_representation(ast);
+    function->return_count = get_value_slot_count(return_type);
 
-    if (ast->function_definition.return_type_id.kind == TypeVoid) {
+    if (return_type.kind == TypeVoid) {
         function->return_count = 0;
     }
 
-    TypeKind return_kind = ast->function_definition.return_type_id.kind;
+    TypeKind return_kind = return_type.kind;
     bool tuple_result = return_kind == TypeTuple && ast->function_definition.return_reference_type == RefNone;
 
-    if (is_slice_type(ast->function_definition.return_type_id.kind) || tuple_result) {
+    if (is_slice_type(return_kind) || tuple_result) {
         function->param_count++;
         function->return_count = 0;
     }
 
     if (ast->function_definition.return_reference_type != RefNone
-        && !is_slice_type(ast->function_definition.return_type_id.kind)) {
+        && !is_slice_type(return_kind)) {
         function->return_count = 1;
     }
 
@@ -461,7 +465,7 @@ static Type* create_builtin_argument_types(const Vector* args)
     Type* types = allocate_memory(args->count * sizeof(Type));
 
     for (size_t i = 0; i < args->count; i++) {
-        types[i] = get_node_data_type(args->data[i]);
+        types[i] = get_node_representation(args->data[i]);
     }
 
     return types;
@@ -470,12 +474,12 @@ static Type* create_builtin_argument_types(const Vector* args)
 static bool returns_slice(Compiler* compiler, uint16_t position)
 {
     ASTNode* definition = compiler->function_references.data[position];
-
     if (!definition) {
         return false;
     }
 
     Type type = definition->function_definition.return_type_id;
+    type = get_type_representation(type);
     bool tuple_result = type.kind == TypeTuple && definition->function_definition.return_reference_type == RefNone;
 
     return is_slice_type(type.kind) || tuple_result;
@@ -486,6 +490,7 @@ static Operand compile_slice_call(Compiler* compiler, FunctionObject* function, 
 {
     ASTNode* definition = compiler->function_references.data[position];
     Type type = definition->function_definition.return_type_id;
+    type = get_type_representation(type);
     size_t slots = get_value_slot_count(type);
     int result = allocate_registers(compiler, slots);
     CallArea call = open_call_area(compiler);
@@ -544,7 +549,7 @@ static Operand compile_typed_builtin_call(Compiler* compiler, ASTNode* ast, Func
 static Operand compile_length(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     if (is_slice_type(type.kind) || type.kind == TypeString) {
         return compile_slice_length(compiler, ast, discard);
@@ -560,7 +565,7 @@ static Operand compile_length(Compiler* compiler, ASTNode* ast, bool discard)
 static Operand compile_copy(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     if (type.kind == TypeTuple) {
         return compile_tuple_copy(compiler, ast, discard);
@@ -703,8 +708,7 @@ Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
     FunctionObject* function = get_vector_at(&compiler->module->functions, position);
     Vector* params = &ast->function_call.symbol->function_definition.params;
     Operand result = compile_call(compiler, function, position, &ast->function_call.args, params, discard);
-
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (discard || get_reference_type(ast) == RefNone || is_slice_type(type.kind)) {
         return result;
@@ -779,6 +783,7 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     bool reference = get_reference_type(ast->return_statement.expr) != RefNone;
     ASTNode* function = get_current_function_definition(compiler);
     Type return_type = function->function_definition.return_type_id;
+    return_type = get_type_representation(return_type);
     Operand value = compile_converted_expression(compiler, ast->return_statement.expr, return_type, reference);
 
     if (return_type.kind == TypeTuple && !reference) {

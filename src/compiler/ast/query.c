@@ -18,6 +18,15 @@ static Type get_builtin_return_type(const ASTNode* ast)
     return (Type){.kind = kind};
 }
 
+static Type get_prefix_data_type(const ASTNode* ast)
+{
+    if (ast->prefix.type_id.kind != TypeUnknown) {
+        return ast->prefix.type_id;
+    }
+
+    return get_node_data_type(ast->prefix.expr);
+}
+
 ASTNode* get_call_parameter(Vector* parameters, size_t position)
 {
     ASTNode* parameter = get_vector_at(parameters, position);
@@ -70,6 +79,8 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->array.type_id;
         case ASTTuple:
             return ast->tuple.type_id;
+        case ASTTypeAlias:
+            return ast->type_alias.type_id;
         case ASTSlice:
             return ast->slice.type_id;
         case ASTIndex:
@@ -81,11 +92,11 @@ Type get_node_data_type(const ASTNode* ast)
         case ASTConditional:
             return ast->conditional.type_id;
         case ASTBoolean:
-            return (Type){.kind = TypeBool};
+            return ast->boolean_literal.type_id;
         case ASTBuiltinCall:
             return get_builtin_return_type(ast);
         case ASTCharacter:
-            return (Type){.kind = TypeChar};
+            return ast->character_literal.type_id;
         case ASTFloat:
             return ast->float_literal.type_id;
         case ASTFunctionCall:
@@ -99,16 +110,23 @@ Type get_node_data_type(const ASTNode* ast)
         case ASTVariableDefinition:
             return ast->variable_definition.type_id;
         case ASTPrefix:
-            return get_node_data_type(ast->prefix.expr);
+            return get_prefix_data_type(ast);
         case ASTInteger:
             return ast->integer_literal.type_id;
         case ASTMatch:
             return ast->match.type_id;
         case ASTString:
-            return (Type){.kind = TypeString};
+            return ast->string_literal.type_id;
         default:
             return (Type){.kind = TypeVoid};
     }
+}
+
+Type get_node_representation(const ASTNode* ast)
+{
+    Type type = get_node_data_type(ast);
+
+    return get_type_representation(type);
 }
 
 size_t get_ownership_binding_offset(const ASTNode* ast)
@@ -118,12 +136,13 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
     }
 
     Type type = get_node_data_type(ast->index.array);
-    if (type.kind != TypeTuple) {
+    Type type_base = get_type_representation(type);
+    if (type_base.kind != TypeTuple) {
         return 0;
     }
 
     size_t offset = get_ownership_binding_offset(ast->index.array);
-    size_t element = type.tuple->elements[ast->index.position].offset;
+    size_t element = type_base.tuple->elements[ast->index.position].offset;
 
     return offset + element;
 }

@@ -1,0 +1,7 @@
+type Id[T]: T
+
+func same[T](left: Id[T], right: Id[T]) -> bool {
+    return left == right
+}
+
+same(Id[u64](1), Id[i32](1))

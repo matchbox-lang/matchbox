@@ -24,7 +24,7 @@ typedef enum LiteralMatchArmResult
 
 static Operand compile_match_subject(Compiler* compiler, ASTNode* subject)
 {
-    Type type = get_node_data_type(subject);
+    Type type = get_node_representation(subject);
     Operand value = compile_comparison_operand(compiler, subject, type);
     value.temporary = false;
 
@@ -34,7 +34,7 @@ static Operand compile_match_subject(Compiler* compiler, ASTNode* subject)
 static Operand compile_subject_match_condition(Compiler* compiler, ASTNode* pattern, Operand subject)
 {
     if (!is_match_alternative(pattern)) {
-        Type type = get_node_data_type(pattern);
+        Type type = get_node_representation(pattern);
         Operand value = compile_comparison_operand(compiler, pattern, type);
 
         return emit_numeric_comparison(compiler, TokenEqualEqual, type, subject, value);
@@ -108,7 +108,7 @@ static size_t compile_match_alternative_jumps(
         operator_type = TokenEqualEqual;
     }
 
-    Type type = get_node_data_type(pattern);
+    Type type = get_node_representation(pattern);
     Operand condition = emit_numeric_comparison(compiler, operator_type, type, subject, value);
     size_t jump = emit_condition_jump(compiler, condition);
 
@@ -155,7 +155,9 @@ static bool get_literal_match_value(ASTNode* ast, uint64_t* value)
 
     *value = ast->integer_literal.value;
 
-    if (ast->integer_literal.type_id.kind == TypeI32) {
+    Type type = get_node_representation(ast);
+
+    if (type.kind == TypeI32) {
         *value = (uint64_t)(int64_t)(int32_t)*value;
     }
 
@@ -168,7 +170,7 @@ static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, Matc
         return 0;
     }
 
-    Type subject_type = get_node_data_type(ast->match.subject);
+    Type subject_type = get_node_representation(ast->match.subject);
     size_t subject_size = get_integer_type_size(subject_type.kind);
 
     if (ast->match.subject && subject.slots == 1 && is_match_alternative(arm->pattern)
@@ -176,7 +178,7 @@ static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, Matc
         return compile_match_alternative_condition(compiler, arm->pattern, subject);
     }
 
-    Type pattern_type = get_node_data_type(arm->pattern);
+    Type pattern_type = get_node_representation(arm->pattern);
     bool numeric_compare = get_integer_type_size(pattern_type.kind) == 8 || is_float_type(pattern_type.kind);
 
     if (!ast->match.subject || is_match_alternative(arm->pattern) || !can_use_direct_match_branch(arm) || numeric_compare) {
@@ -225,7 +227,7 @@ static void store_match_binding(Compiler* compiler, ASTNode* binding, Operand su
 
     emit_operand_mov(compiler, position, subject);
 
-    Type binding_type = get_node_data_type(binding);
+    Type binding_type = get_node_representation(binding);
     int binding_register_count = position + get_value_slot_count(binding_type);
 
     compiler->register_count = MAX(compiler->register_count, binding_register_count);
@@ -250,7 +252,7 @@ static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm,
 {
     int branch_register_count = compiler->register_count;
     size_t next_jump = compile_match_arm_condition(compiler, ast, arm, subject);
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     store_match_binding(compiler, arm->binding, subject);
 
@@ -452,7 +454,7 @@ Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
 {
     int previous_local_position_offset = compiler->local_position_offset;
     int previous_register_count = compiler->register_count;
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
     Operand result = allocate_branch_result(compiler, type);
     int destination = result.reg;
 

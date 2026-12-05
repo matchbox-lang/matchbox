@@ -109,6 +109,7 @@ typedef struct ASTNode
             ASTNode* expr;
             Token token;
             Type type_id;
+            ReferenceType reference_type;
         } conversion;
 
         struct {
@@ -150,6 +151,7 @@ typedef struct ASTNode
         struct {
             bool value;
             Token token;
+            Type type_id;
         } boolean_literal;
 
         struct {
@@ -161,6 +163,7 @@ typedef struct ASTNode
         struct {
             uint32_t value;
             Token token;
+            Type type_id;
         } character_literal;
 
         struct {
@@ -222,6 +225,7 @@ typedef struct ASTNode
             Scope* scope;
             bool resolving;
             bool resolved;
+            bool nominal;
         } type_alias;
 
         struct {
@@ -269,6 +273,7 @@ typedef struct ASTNode
             Vector reference_origins;
             size_t constant_position;
             bool evaluated;
+            Type type_id;
         } prefix;
 
         struct {
@@ -279,6 +284,7 @@ typedef struct ASTNode
         struct {
             StringObject* value;
             Token token;
+            Type type_id;
         } string_literal;
 
         struct {
@@ -343,6 +349,8 @@ ASTNode* create_test_block_node(Token token, StringObject* id);
 ASTNode* create_tuple_node(Token token, bool initializer);
 ASTNode* create_type_alias_node(Token token, StringObject* id);
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type);
+ASTNode* create_typed_boolean_node(Token token, bool value, Type type);
+ASTNode* create_typed_character_node(Token token, uint32_t value, Type type);
 ASTNode* create_variable_definition_node(Token token, StringObject* id, BindingType binding_type);
 ASTNode* create_variable_node(Token token);
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body);

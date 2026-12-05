@@ -12,6 +12,7 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/lexer/token.h"
@@ -64,7 +65,7 @@ static Operand load_global_tuple(Compiler* compiler, size_t position, Type type)
 static Operand load_global_variable(Compiler* compiler, ASTNode* ast)
 {
     size_t position = ast->variable_definition.position;
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (type.kind == TypeTuple && get_reference_type(ast) == RefNone) {
         return load_global_tuple(compiler, position, type);
@@ -93,8 +94,7 @@ static Operand load_global_variable(Compiler* compiler, ASTNode* ast)
 static Operand load_local_variable(Compiler* compiler, ASTNode* ast)
 {
     int position = get_local_position(compiler, ast);
-
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (type.kind == TypeTuple && get_reference_type(ast) == RefNone) {
         return make_typed_operand(position, false, type);
@@ -180,8 +180,7 @@ static void store_assignment_value(Compiler* compiler, ASTNode* symbol, Operand 
 
 static void compile_compound_assignment(Compiler* compiler, ASTNode* ast, IntegerOperation operation)
 {
-    Type type = get_node_data_type(ast->assignment.symbol);
-
+    Type type = get_node_representation(ast->assignment.symbol);
     Operand left = load_variable_value(compiler, ast->assignment.symbol);
 
     if (!left.temporary && !is_direct_variable(compiler, ast->assignment.expr)) {
@@ -192,7 +191,7 @@ static void compile_compound_assignment(Compiler* compiler, ASTNode* ast, Intege
     Operand result;
 
     if (is_float_type(type.kind)) {
-        Opcode opcode = get_float_opcode(type, ast->assignment.operator.type);
+        Opcode opcode = get_float_opcode(type.kind, ast->assignment.operator.type);
 
         result = emit_float_operands(compiler, opcode, type, left, right);
     } else {
@@ -212,14 +211,14 @@ static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
     }
 
     Operand value = compile_converted_expression(
-        compiler, ast->assignment.expr, get_node_data_type(ast->assignment.symbol), false);
+        compiler, ast->assignment.expr, get_node_representation(ast->assignment.symbol), false);
 
     store_assignment_value(compiler, ast->assignment.symbol, value);
 }
 
 static void compile_power_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_data_type(ast->assignment.symbol);
+    Type type = get_node_representation(ast->assignment.symbol);
     Operand left = load_variable_value(compiler, ast->assignment.symbol);
     left = materialize_operand(compiler, left);
     Operand right = compile_expression(compiler, ast->assignment.expr, false);
@@ -262,6 +261,8 @@ static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)
 
 static Operand compile_zero_value(Compiler* compiler, Type type, size_t slots)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         return compile_zero_tuple(compiler, type);
     }
@@ -305,7 +306,7 @@ static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand
 
 void compile_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_data_type(ast->assignment.symbol);
+    Type type = get_node_representation(ast->assignment.symbol);
 
     if (is_array_type(type.kind) && ast->assignment.operator.type != TokenEqual) {
         compile_array_compound_assignment(compiler, ast);
@@ -321,7 +322,7 @@ Operand compile_variable(Compiler* compiler, ASTNode* ast)
     ASTNode* symbol = ast->variable.symbol;
 
     if (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant) {
-        Type type = get_node_data_type(symbol);
+        Type type = get_node_representation(symbol);
 
         return compile_converted_expression(compiler, symbol->variable_definition.expr, type, false);
     }
@@ -344,12 +345,12 @@ void compile_variable_definition(Compiler* compiler, ASTNode* ast)
     }
 
     if (is_none(ast->variable_definition.expr)) {
-        Type type = get_node_data_type(ast);
+        Type type = get_node_representation(ast);
         value = compile_zero_value(compiler, type, slots);
     } else {
         bool reference = get_reference_type(ast) != RefNone;
         value = compile_converted_expression(
-            compiler, ast->variable_definition.expr, get_node_data_type(ast), reference);
+            compiler, ast->variable_definition.expr, get_node_representation(ast), reference);
     }
 
     if (!value.temporary) {
@@ -396,8 +397,7 @@ bool is_direct_variable(Compiler* compiler, ASTNode* ast)
 Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
 {
     Operand value = load_variable(compiler, symbol);
-
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     if (get_reference_type(symbol) == RefNone || is_slice_type(type.kind)) {
         return value;

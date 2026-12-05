@@ -1,0 +1,5 @@
+type Id: u64
+type Ref[T]: &T
+
+let value: u64 = 1
+let wrong: Ref[Id] = &value

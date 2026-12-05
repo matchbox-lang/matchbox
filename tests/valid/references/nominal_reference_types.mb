@@ -1,0 +1,23 @@
+type Ref[T]: &T
+type Unique[T]: ^T
+type Wrapped[T]: T
+type WrappedRef[T] = Wrapped[Ref[T]]
+
+func is_seven[T](reference: Ref[T]) -> bool {
+    return reference == 7
+}
+
+test "nominal reference types" {
+    let value: u64 = 7
+    let reference: Ref[u64] = &value
+    let wrapped: WrappedRef[u64] = Wrapped[Ref[u64]](reference)
+    var mutable: u64 = 8
+    let unique = Unique[u64](^mutable)
+
+    assert(is_seven(reference))
+    assert(wrapped == 7)
+
+    unique += 1
+
+    assert(mutable == 9)
+}

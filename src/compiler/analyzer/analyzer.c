@@ -3,6 +3,7 @@
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/control_flow.h"
+#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/index.h"
@@ -118,7 +119,7 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
             analyze_conditional(analyzer, ast);
             break;
         case ASTConversion:
-            analyze_node(analyzer, ast->conversion.expr);
+            analyze_conversion(analyzer, ast);
             break;
         case ASTFunctionCall:
             analyze_function_call(analyzer, ast);
@@ -155,6 +156,7 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
 void init_analyzer(Analyzer* analyzer, ASTNode* ast)
 {
     init_vector(&analyzer->array_types);
+    init_vector(&analyzer->nominal_types);
     init_vector(&analyzer->tuple_types);
     init_table(&analyzer->tuple_references, 128);
 

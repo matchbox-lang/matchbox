@@ -57,6 +57,9 @@ Type add_array_type(Vector* array_types, Type element_type, size_t count)
 
 bool array_shapes_equal(Type left, Type right)
 {
+    right = get_type_representation(right);
+    left = get_type_representation(left);
+
     bool left_array = is_array_type(left.kind);
     bool right_array = is_array_type(right.kind);
 
@@ -88,17 +91,30 @@ Type find_array_type(const Vector* array_types, Type element_type, size_t count)
 
 Type get_array_leaf_type(Type type)
 {
-    if (!is_array_type(type.kind)) {
+    Type type_base = get_type_representation(type);
+
+    if (!is_array_type(type_base.kind)) {
         return type;
     }
 
-    const ArrayType* info = type.array;
+    const ArrayType* info = type_base.array;
 
     return get_array_leaf_type(info->element_type);
 }
 
+Type get_array_operand_type(Type type)
+{
+    if (type.kind != TypeArray) {
+        return type;
+    }
+
+    return get_array_operand_type(type.array->element_type);
+}
+
 bool has_inferred_dimensions(Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind != TypeArray || !type.array->dimensions) {
         return false;
     }

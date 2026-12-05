@@ -266,6 +266,7 @@ ASTNode* create_boolean_node(Token token, bool value)
     ASTNode* ast = create_ast_node(ASTBoolean);
     ast->boolean_literal.value = value;
     ast->boolean_literal.token = token;
+    ast->boolean_literal.type_id = (Type){.kind = TypeBool};
 
     return ast;
 }
@@ -284,6 +285,7 @@ ASTNode* create_character_node(Token token, uint32_t value)
     ASTNode* ast = create_ast_node(ASTCharacter);
     ast->character_literal.value = value;
     ast->character_literal.token = token;
+    ast->character_literal.type_id = (Type){.kind = TypeChar};
 
     return ast;
 }
@@ -316,6 +318,7 @@ ASTNode* create_conversion_node(Token token, ASTNode* expr, Type type_id)
     ast->conversion.expr = expr;
     ast->conversion.token = token;
     ast->conversion.type_id = type_id;
+    ast->conversion.reference_type = RefNone;
 
     return ast;
 }
@@ -445,6 +448,7 @@ ASTNode* create_string_node(Token token, StringObject* value)
     ASTNode* ast = create_ast_node(ASTString);
     ast->string_literal.value = value;
     ast->string_literal.token = token;
+    ast->string_literal.type_id = (Type){.kind = TypeString};
 
     return ast;
 }
@@ -490,6 +494,22 @@ ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Ty
     ASTNode* ast = create_binary_node(left, right, token);
     ast->binary.operand_type = operand_type;
     ast->binary.type_id = result_type;
+
+    return ast;
+}
+
+ASTNode* create_typed_boolean_node(Token token, bool value, Type type)
+{
+    ASTNode* ast = create_boolean_node(token, value);
+    ast->boolean_literal.type_id = type;
+
+    return ast;
+}
+
+ASTNode* create_typed_character_node(Token token, uint32_t value, Type type)
+{
+    ASTNode* ast = create_character_node(token, value);
+    ast->character_literal.type_id = type;
 
     return ast;
 }
@@ -735,6 +755,7 @@ ReferenceType get_parameter_argument_reference(ASTNode* parameter)
     }
 
     Type type = get_parameter_argument_type(parameter);
+    type = get_type_representation(type);
 
     return is_contiguous_type(type.kind) ? RefShared : RefNone;
 }

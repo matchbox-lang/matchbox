@@ -1,0 +1,12 @@
+type Id: u64
+
+func value(flag: bool) {
+    let id: Id = 1
+    let raw: u64 = 2
+
+    if flag {
+        return id
+    }
+
+    return raw
+}

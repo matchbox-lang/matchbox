@@ -12,6 +12,7 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/tuple.h"
 #include <stddef.h>
@@ -100,8 +101,7 @@ static Operand compile_for_element_address(Compiler* compiler, const ForOperands
         return address;
     }
 
-    Type type = {.kind = TypeUsize};
-    Opcode opcode = get_integer_opcode(type, IntAdd);
+    Opcode opcode = get_integer_opcode(TypeUsize, IntAdd);
 
     reserve_pointer_padding(compiler);
     emit_instruction(compiler, opcode, address.reg, address.reg, loop->offset.reg);
@@ -142,6 +142,8 @@ static Operand compile_for_tuple_element(Compiler* compiler, const ForOperands* 
 
 static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, Type type)
 {
+    type = get_type_representation(type);
+
     if (loop->range) {
         return loop->offset;
     }
@@ -286,7 +288,7 @@ static size_t compile_for_entry(Compiler* compiler, const ForOperands* operands)
 void compile_for(Compiler* compiler, ASTNode* ast)
 {
     int previous_register_count = compiler->register_count;
-    Type type = get_node_data_type(ast->for_statement.array);
+    Type type = get_node_representation(ast->for_statement.array);
 
     if (!ast->for_statement.end && type.kind == TypeArray && !type.array->count) {
         compile_expression(compiler, ast->for_statement.array, true);

@@ -321,8 +321,7 @@ static void optimize_builtin_call(ASTNode* ast)
     }
 
     ASTNode* expression = ast->builtin_call.args.data[0];
-
-    Type expression_type = get_node_data_type(expression);
+    Type expression_type = get_node_representation(expression);
 
     if (expression_type.kind != builtin->return_type_id || get_reference_type(expression) != RefNone) {
         return;
@@ -391,8 +390,9 @@ static void append_array_binary_element(ASTNode* result, ASTNode* binary, ASTNod
 static bool expand_literal_array_binary(ASTNode* ast)
 {
     Type type = ast->binary.type_id;
+    Type type_base = get_type_representation(type);
 
-    if (!is_array_type(type.kind)) {
+    if (!is_array_type(type_base.kind)) {
         return false;
     }
 
@@ -407,8 +407,8 @@ static bool expand_literal_array_binary(ASTNode* ast)
     size_t count = size / stride;
     ASTNode* left = ast->binary.left_expr;
     ASTNode* right = ast->binary.right_expr;
-    Type left_type = get_node_data_type(left);
-    Type right_type = get_node_data_type(right);
+    Type left_type = get_node_representation(left);
+    Type right_type = get_node_representation(right);
 
     if (!is_array_type(left_type.kind) || !is_array_type(right_type.kind)) {
         return false;

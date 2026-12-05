@@ -7,6 +7,17 @@
 
 bool can_slice_type(Type source, Type destination)
 {
+    bool nominal = source.kind == TypeNominal || destination.kind == TypeNominal;
+    bool equal = types_equal(source, destination);
+    Type source_base = get_type_representation(source);
+
+    if (nominal && is_slice_type(source_base.kind)) {
+        return equal;
+    }
+
+    source = source_base;
+    destination = get_type_representation(destination);
+
     if (destination.kind == TypeStringSlice) {
         return source.kind == TypeString || source.kind == TypeStringSlice;
     }
@@ -21,7 +32,6 @@ bool can_slice_type(Type source, Type destination)
 Type get_slice_type(Vector* array_types, Type element_type)
 {
     Type type = find_array_type(array_types, element_type, SIZE_MAX);
-
     if (type.kind != TypeUnknown) {
         type.kind = TypeArraySlice;
 

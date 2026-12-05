@@ -1,0 +1,4 @@
+type Small: i8
+
+let small: Small = 1
+let wide: i64 = small

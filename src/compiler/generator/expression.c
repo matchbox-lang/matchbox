@@ -10,6 +10,7 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/slice.h"
 #include "compiler/generator/tuple.h"
@@ -18,33 +19,6 @@
 #include "runtime/code_object.h"
 #include <stddef.h>
 #include <stdint.h>
-
-static Opcode get_division_opcode(Type type)
-{
-    if (is_signed_integer_type(type.kind)) {
-        return get_width_opcode(type, OpIdivI64, OpIdivI32, OpIdivI16, OpIdivI8);
-    }
-
-    return get_width_opcode(type, OpIdivU64, OpIdivU32, OpIdivU16, OpIdivU8);
-}
-
-static Opcode get_remainder_opcode(Type type)
-{
-    if (is_signed_integer_type(type.kind)) {
-        return get_width_opcode(type, OpRemI64, OpRemI32, OpRemI16, OpRemI8);
-    }
-
-    return get_width_opcode(type, OpRemU64, OpRemU32, OpRemU16, OpRemU8);
-}
-
-static Opcode get_right_shift_opcode(Type type)
-{
-    if (is_signed_integer_type(type.kind)) {
-        return get_width_opcode(type, OpAsrI64, OpAsrI32, OpAsrI16, OpAsrI8);
-    }
-
-    return get_width_opcode(type, OpLsrI64, OpLsrI32, OpLsrI16, OpLsrI8);
-}
 
 static bool prepare_immediate_comparison(
     Compiler* compiler, Opcode opcode, Operand* left, Operand* right, PreviousInstruction* load)
@@ -104,55 +78,16 @@ static Operand emit_reversed_comparison(Compiler* compiler, Opcode opcode, Opera
     return emit_comparison_value(compiler, opcode, right, left);
 }
 
-static Opcode get_comparison_opcode(Type type, bool or_equal)
-{
-    if (is_signed_integer_type(type.kind)) {
-        return or_equal ? OpLeI32 : OpLtI32;
-    }
-
-    return or_equal ? OpLeU32 : OpLtU32;
-}
-
 static Operand emit_ordered_comparison(Compiler* compiler, Type type,
     Operand left, Operand right, bool or_equal, bool reversed)
 {
-    Opcode opcode = get_comparison_opcode(type, or_equal);
+    Opcode opcode = get_comparison_opcode(type.kind, or_equal);
 
     if (reversed) {
         return emit_reversed_comparison(compiler, opcode, left, right);
     }
 
     return emit_comparison(compiler, opcode, left, right);
-}
-
-static Opcode get_f32_three_way_opcode(TokenType operator_type)
-{
-    if (operator_type == TokenLess || operator_type == TokenLessEqual) {
-        return OpCmpgF32;
-    }
-
-    return OpCmplF32;
-}
-
-static Opcode get_f64_three_way_opcode(TokenType operator_type)
-{
-    if (operator_type == TokenLess || operator_type == TokenLessEqual) {
-        return OpCmpgF64;
-    }
-
-    return OpCmplF64;
-}
-
-static Opcode get_integer_three_way_opcode(Type type)
-{
-    size_t size = get_integer_type_size(type.kind);
-    bool signed_type = is_signed_integer_type(type.kind);
-
-    if (size == 8) {
-        return signed_type ? OpCmpI64 : OpCmpU64;
-    }
-
-    return signed_type ? OpCmpI32 : OpCmpU32;
 }
 
 static Operand emit_integer_comparison(Compiler* compiler, TokenType operator_type,
@@ -219,48 +154,21 @@ static Operand emit_unary_operand(Compiler* compiler, Opcode opcode, Operand ope
     return operand.slots == 2 ? make_wide_operand(destination, true) : make_operand(destination, true);
 }
 
-static Opcode get_negation_opcode(Type type)
-{
-    if (type.kind == TypeF32) {
-        return OpNegF32;
-    }
-
-    if (type.kind == TypeF64) {
-        return OpNegF64;
-    }
-
-    return get_integer_opcode(type, IntNeg);
-}
-
-static Opcode get_prefix_opcode(TokenType operator_type, Type type)
-{
-    switch (operator_type) {
-        case TokenKeywordNot:
-            return OpNot;
-        case TokenTilde:
-            return get_integer_opcode(type, IntBnot);
-        case TokenMinus:
-            return get_negation_opcode(type);
-        default:
-            return OpHlt;
-    }
-}
-
 Operand compile_binary(Compiler* compiler, ASTNode* ast)
 {
     if (ast->binary.operand_type.kind == TypeStringSlice) {
         return compile_string_slice_comparison(compiler, ast);
     }
 
-    Type left_type = get_node_data_type(ast->binary.left_expr);
-    Type right_type = get_node_data_type(ast->binary.right_expr);
+    Type left_type = get_node_representation(ast->binary.left_expr);
+    Type right_type = get_node_representation(ast->binary.right_expr);
 
     if (is_array_type(left_type.kind) || is_array_type(right_type.kind)) {
-        return compile_array_binary(compiler, ast);
+        return compile_array_binary(compiler, ast, left_type, right_type);
     }
 
     if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        return compile_tuple_binary(compiler, ast);
+        return compile_tuple_binary(compiler, ast, left_type, right_type);
     }
 
     TokenType operator_type = ast->binary.operator.type;
@@ -270,7 +178,9 @@ Operand compile_binary(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = ast->binary.operand_type;
+    type = get_type_representation(type);
     Type result_type = ast->binary.type_id;
+    result_type = get_type_representation(result_type);
     bool concatenation = result_type.kind == TypeString;
     Type left_destination = concatenation ? left_type : type;
     Type right_destination = concatenation ? right_type : type;
@@ -303,7 +213,7 @@ Operand compile_prefix(Compiler* compiler, ASTNode* ast)
     }
 
     if (get_reference_type(ast) != RefNone) {
-        Type type = get_node_data_type(ast);
+        Type type = get_node_representation(ast);
         Operand reference = compile_reference_expression(compiler, ast);
         size_t slots = get_value_slot_count(type);
         
@@ -312,10 +222,10 @@ Operand compile_prefix(Compiler* compiler, ASTNode* ast)
         return dereference_operand(compiler, reference, slots);
     }
 
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (is_array_type(type.kind)) {
-        return compile_array_prefix(compiler, ast);
+        return compile_array_prefix(compiler, ast, type);
     }
 
     Operand operand = compile_expression(compiler, ast->prefix.expr, false);
@@ -326,7 +236,7 @@ Operand compile_prefix(Compiler* compiler, ASTNode* ast)
 Operand emit_binary_operands(Compiler* compiler, IntegerOperation operation, Type type, Operand left, Operand right)
 {
     int destination = select_binary_destination(compiler, left, right, left.slots);
-    Opcode opcode = get_integer_opcode(type, operation);
+    Opcode opcode = get_integer_opcode(type.kind, operation);
 
     emit_instruction(compiler, opcode, destination, left.reg, right.reg);
 
@@ -335,6 +245,8 @@ Operand emit_binary_operands(Compiler* compiler, IntegerOperation operation, Typ
 
 Operand emit_binary_operator(Compiler* compiler, TokenType operator_type, Type type, Operand left, Operand right)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeString) {
         Opcode opcode = operator_type == TokenEqualEqual ? OpEqString : OpNeString;
 
@@ -351,7 +263,7 @@ Operand emit_binary_operator(Compiler* compiler, TokenType operator_type, Type t
     }
 
     if (is_float_type(type.kind)) {
-        Opcode opcode = get_float_opcode(type, operator_type);
+        Opcode opcode = get_float_opcode(type.kind, operator_type);
 
         return emit_float_operands(compiler, opcode, type, left, right);
     }
@@ -374,8 +286,11 @@ Operand emit_element_binary(Compiler* compiler, const BinaryOperation* operation
 {
     TokenType operator_type = operation->operator_type;
     Type left_type = operation->left_type;
+    left_type = get_type_representation(left_type);
     Type right_type = operation->right_type;
+    right_type = get_type_representation(right_type);
     Type result_type = operation->result_type;
+    result_type = get_type_representation(result_type);
     Type operand_type = operation->operand_type;
 
     if (is_equality_token(operator_type)) {
@@ -407,6 +322,8 @@ Operand emit_element_binary(Compiler* compiler, const BinaryOperation* operation
 
 Operand emit_float_operands(Compiler* compiler, Opcode opcode, Type type, Operand left, Operand right)
 {
+    type = get_type_representation(type);
+
     size_t slots = get_type_slot_count(type.kind);
     int destination = select_binary_destination(compiler, left, right, slots);
 
@@ -433,6 +350,8 @@ Operand emit_immediate_comparison(Compiler* compiler, Opcode opcode, Operand lef
 
 Operand emit_numeric_comparison(Compiler* compiler, TokenType operator_type, Type type, Operand left, Operand right)
 {
+    type = get_type_representation(type);
+
     bool floating = is_float_type(type.kind);
     bool wide = get_integer_type_size(type.kind) == 8;
 
@@ -440,7 +359,7 @@ Operand emit_numeric_comparison(Compiler* compiler, TokenType operator_type, Typ
         return emit_integer_comparison(compiler, operator_type, type, left, right);
     }
 
-    Opcode opcode = get_three_way_opcode(type, operator_type);
+    Opcode opcode = get_three_way_opcode(type.kind, operator_type);
     Operand ordering = emit_comparison_value(compiler, opcode, left, right);
 
     if (operator_type == TokenSpaceship) {
@@ -457,6 +376,8 @@ Operand emit_numeric_comparison(Compiler* compiler, TokenType operator_type, Typ
 
 Operand emit_prefix_operand(Compiler* compiler, TokenType operator_type, Type type, Operand operand)
 {
+    type = get_type_representation(type);
+
     if (is_array_type(type.kind)) {
         return emit_array_prefix(compiler, operator_type, type, operand);
     }
@@ -465,7 +386,7 @@ Operand emit_prefix_operand(Compiler* compiler, TokenType operator_type, Type ty
         return emit_tuple_prefix(compiler, operator_type, type, operand);
     }
 
-    Opcode opcode = get_prefix_opcode(operator_type, type);
+    Opcode opcode = get_prefix_opcode(operator_type, type.kind);
 
     if (opcode == OpHlt) {
         return no_operand();
@@ -476,6 +397,8 @@ Operand emit_prefix_operand(Compiler* compiler, TokenType operator_type, Type ty
 
 Operand emit_value_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)
 {
+    type = get_type_representation(type);
+
     if (is_array_type(type.kind)) {
         return emit_array_copy(compiler, builtin, type, source, false);
     }
@@ -487,93 +410,9 @@ Operand emit_value_copy(Compiler* compiler, const Builtin* builtin, Type type, O
     return source;
 }
 
-Opcode get_float_opcode(Type type, TokenType operator_type)
-{
-    switch (operator_type) {
-        case TokenPlus:
-        case TokenPlusEqual:
-            return type.kind == TypeF64 ? OpAddF64 : OpAddF32;
-        case TokenMinus:
-        case TokenMinusEqual:
-            return type.kind == TypeF64 ? OpSubF64 : OpSubF32;
-        case TokenStar:
-        case TokenStarEqual:
-            return type.kind == TypeF64 ? OpMulF64 : OpMulF32;
-        case TokenSlash:
-        case TokenSlashEqual:
-            return type.kind == TypeF64 ? OpDivF64 : OpDivF32;
-        case TokenPercent:
-        case TokenPercentEqual:
-            return type.kind == TypeF64 ? OpRemF64 : OpRemF32;
-        default:
-            return OpHlt;
-    }
-}
-
-Opcode get_integer_opcode(Type type, IntegerOperation operation)
-{
-    switch (operation) {
-        case IntAdd:
-            return get_width_opcode(type, OpAddI64, OpAddI32, OpAddI16, OpAddI8);
-        case IntSub:
-            return get_width_opcode(type, OpSubI64, OpSubI32, OpSubI16, OpSubI8);
-        case IntMul:
-            return get_width_opcode(type, OpMulI64, OpMulI32, OpMulI16, OpMulI8);
-        case IntDiv:
-            return get_division_opcode(type);
-        case IntRem:
-            return get_remainder_opcode(type);
-        case IntBand:
-            return get_width_opcode(type, OpBandI64, OpBandI32, OpBandI16, OpBandI8);
-        case IntBor:
-            return get_width_opcode(type, OpBorI64, OpBorI32, OpBorI16, OpBorI8);
-        case IntBxor:
-            return get_width_opcode(type, OpBxorI64, OpBxorI32, OpBxorI16, OpBxorI8);
-        case IntBnot:
-            return get_width_opcode(type, OpBnotI64, OpBnotI32, OpBnotI16, OpBnotI8);
-        case IntLsl:
-            return get_width_opcode(type, OpLslI64, OpLslI32, OpLslI16, OpLslI8);
-        case IntLsr:
-            return get_right_shift_opcode(type);
-        case IntNeg:
-            return get_width_opcode(type, OpNegI64, OpNegI32, OpNegI16, OpNegI8);
-    }
-
-    return OpHlt;
-}
-
-Opcode get_three_way_opcode(Type type, TokenType operator_type)
-{
-    switch (type.kind) {
-        case TypeF32:
-            return get_f32_three_way_opcode(operator_type);
-        case TypeF64:
-            return get_f64_three_way_opcode(operator_type);
-        default:
-            return get_integer_three_way_opcode(type);
-    }
-}
-
-Opcode get_width_opcode(Type type, Opcode opcode64, Opcode opcode32, Opcode opcode16, Opcode opcode8)
-{
-    size_t size = get_integer_type_size(type.kind);
-
-    switch (size) {
-        case 8:
-            return opcode64;
-        case 4:
-            return opcode32;
-        case 2:
-            return opcode16;
-        case 1:
-            return opcode8;
-        default:
-            return OpHlt;
-    }
-}
-
 Operand normalize_integer_operand(Compiler* compiler, Operand operand, Type type)
 {
+    type = get_type_representation(type);
     size_t size = get_integer_type_size(type.kind);
 
     if (size != 1 && size != 2) {

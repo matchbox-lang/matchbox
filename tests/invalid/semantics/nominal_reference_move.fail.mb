@@ -1,0 +1,8 @@
+type Ref[T]: ^T
+type Other[T]: ^T
+
+var value: u64 = 1
+let first = Ref[u64](^value)
+let second = Other[u64](first)
+
+assert(first == 1)

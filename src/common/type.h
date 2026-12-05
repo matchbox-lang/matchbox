@@ -32,6 +32,7 @@ typedef enum TypeKind
     TypeArraySlice,
     TypeGeneric,
     TypeNamed,
+    TypeNominal,
 } TypeKind;
 
 typedef enum ReferenceType
@@ -44,7 +45,7 @@ typedef enum ReferenceType
 typedef struct ArrayType ArrayType;
 typedef struct TupleType TupleType;
 typedef struct NamedType NamedType;
-
+typedef struct NominalType NominalType;
 typedef struct Type
 {
     TypeKind kind;
@@ -53,6 +54,7 @@ typedef struct Type
         const ArrayType* array;
         const TupleType* tuple;
         const NamedType* named;
+        const NominalType* nominal;
         size_t generic_index;
     };
 } Type;
@@ -62,11 +64,14 @@ bool can_explicitly_convert_type(TypeKind source, TypeKind destination);
 bool can_implicitly_convert_integer_to_float(TypeKind source, TypeKind destination);
 bool can_implicitly_widen_float(TypeKind source, TypeKind destination);
 bool can_implicitly_widen_integer(TypeKind source, TypeKind destination);
-bool can_implicitly_widen_type(TypeKind source, TypeKind destination);
+bool can_implicitly_widen_kind(TypeKind source, TypeKind destination);
+bool can_implicitly_widen_type(Type source, Type destination);
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right);
 const char* get_data_type_name(Type type);
 size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination);
 size_t get_integer_type_size(TypeKind kind);
+Type get_reference_target_type(Type type);
+Type get_type_representation(Type type);
 size_t get_type_slot_count(TypeKind kind);
 size_t get_type_storage_size(Type type);
 size_t get_value_slot_count(Type type);

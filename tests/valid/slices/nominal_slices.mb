@@ -1,0 +1,18 @@
+type View[T]: &T[]
+type Text: &string
+type Ref[T]: &T
+type Name: string
+
+test "nominal slices" {
+    let values = [1, 2]
+    let view: View[i32] = &values
+    let explicit = View[i32](&values)
+    let name: Name = "abc"
+    let text: Text = &name
+    let named = Ref[Name](&name)
+
+    assert(view[1] == 2)
+    assert(explicit[0] == 1)
+    assert(len(text) == 3)
+    assert(len(named) == 3)
+}

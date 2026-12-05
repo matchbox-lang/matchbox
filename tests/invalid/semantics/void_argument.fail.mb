@@ -1,0 +1,7 @@
+func no_value() -> void {}
+
+func identity[T](value: T) -> T {
+    return value
+}
+
+identity(no_value())

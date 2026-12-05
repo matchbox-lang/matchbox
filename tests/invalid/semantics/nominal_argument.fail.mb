@@ -1,0 +1,7 @@
+type Id: u64
+
+func take(value: u64) {}
+
+let id: Id = 1
+
+take(id)

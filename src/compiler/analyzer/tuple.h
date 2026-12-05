@@ -6,6 +6,7 @@
 
 void activate_tuple_access(Analyzer* analyzer, ASTNode* binding);
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast);
+void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast);
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
 void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token);
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value);

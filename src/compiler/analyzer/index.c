@@ -42,14 +42,17 @@ static void analyze_index_source(Analyzer* analyzer, ASTNode* ast)
     analyzer->aggregate_projection = previous;
 
     Type type = get_node_data_type(ast);
+    Type type_base = get_type_representation(type);
 
-    if (ast->type == ASTIndex && is_array_type(type.kind)) {
+    if (ast->type == ASTIndex && is_array_type(type_base.kind)) {
         validate_aggregate_projection(ast);
     }
 }
 
 static bool is_compatible_index(ASTNode* ast, Type type, ASTNode* constant_expression)
 {
+    type = get_type_representation(type);
+
     if (ast->index.constant || can_implicitly_widen_integer(type.kind, TypeUsize)) {
         return true;
     }
@@ -63,7 +66,7 @@ static void resolve_tuple_field(ASTNode* ast)
         return;
     }
 
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
 
     if (type.kind != TypeTuple) {
         semantic_error("Field access requires a named tuple", ast->index.token);
@@ -92,20 +95,22 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     analyzer->aggregate_projection = previous;
 
     Type array_type = get_node_data_type(ast->index.array);
+    Type array_type_base = get_type_representation(array_type);
     Type index_type = get_node_data_type(ast->index.index);
+    Type index_type_base = get_type_representation(index_type);
     uint64_t value = 0;
     ast->index.constant = evaluate_integer_constant(ast->index.index, &value);
     ASTNode* constant_expression = get_index_constant_expression(ast->index.index);
     bool compatible = is_compatible_index(ast, index_type, constant_expression);
-    bool negative = is_signed_integer_type(index_type.kind) && (int64_t)value < 0;
+    bool negative = is_signed_integer_type(index_type_base.kind) && (int64_t)value < 0;
 
-    if (array_type.kind == TypeTuple) {
+    if (array_type_base.kind == TypeTuple) {
         analyze_tuple_index(analyzer, ast, array_type, value);
 
         return;
     }
 
-    if (!is_contiguous_type(array_type.kind)) {
+    if (!is_contiguous_type(array_type_base.kind)) {
         semantic_error("Indexing requires an array", ast->index.token);
     }
 
@@ -113,10 +118,10 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Array index requires usize", ast->index.token);
     }
 
-    const ArrayType* info = array_type.array;
+    const ArrayType* info = array_type_base.array;
     ast->index.type_id = info->element_type;
 
-    if (is_slice_type(array_type.kind)) {
+    if (is_slice_type(array_type_base.kind)) {
         ast->index.constant = false;
 
         return;
@@ -135,7 +140,7 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
 
 static void validate_index_mutation(ASTNode* ast)
 {
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind == TypeStringSlice) {
         semantic_error("Cannot mutate string slice contents", ast->index.token);
@@ -151,7 +156,7 @@ static void validate_index_mutation(ASTNode* ast)
         semantic_error("Cannot mutate this array", ast->index.token);
     }
 
-    Type owner_type = get_node_data_type(owner);
+    Type owner_type = get_node_representation(owner);
 
     if (owner_type.kind == TypeTuple) {
         mark_address_taken(owner);
@@ -179,7 +184,7 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_index(analyzer, ast);
     validate_index_mutation(ast);
-    Type source = get_node_data_type(ast->index.array);
+    Type source = get_node_representation(ast->index.array);
 
     if (source.kind == TypeTuple) {
         analyze_tuple_index_value(analyzer, ast);

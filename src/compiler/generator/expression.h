@@ -1,25 +1,10 @@
 #ifndef GENERATOR_EXPRESSION_H
 #define GENERATOR_EXPRESSION_H
 
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/lexer/token.h"
 #include "vm/opcode.h"
-
-typedef enum IntegerOperation
-{
-    IntAdd,
-    IntSub,
-    IntMul,
-    IntDiv,
-    IntRem,
-    IntBand,
-    IntBor,
-    IntBxor,
-    IntBnot,
-    IntLsl,
-    IntLsr,
-    IntNeg
-} IntegerOperation;
 
 typedef struct BinaryOperation
 {
@@ -42,10 +27,6 @@ Operand emit_immediate_comparison(Compiler* compiler, Opcode opcode, Operand lef
 Operand emit_numeric_comparison(Compiler* compiler, TokenType operator_type, Type type, Operand left, Operand right);
 Operand emit_prefix_operand(Compiler* compiler, TokenType operator_type, Type type, Operand operand);
 Operand emit_value_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source);
-Opcode get_float_opcode(Type type, TokenType operator_type);
-Opcode get_integer_opcode(Type type, IntegerOperation operation);
-Opcode get_three_way_opcode(Type type, TokenType operator_type);
-Opcode get_width_opcode(Type type, Opcode opcode64, Opcode opcode32, Opcode opcode16, Opcode opcode8);
 Operand normalize_integer_operand(Compiler* compiler, Operand operand, Type type);
 
 #endif

@@ -1,0 +1,4 @@
+type Row: i32[2]
+
+let row: Row = [1, 2]
+let raw: i32[2] = row

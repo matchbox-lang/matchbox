@@ -1,7 +1,7 @@
 #include "compiler/generator/emitter.h"
 #include "common/errors.h"
-#include "compiler/generator/expression.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "runtime/code_object.h"
 #include "vm/opcode.h"
@@ -108,8 +108,7 @@ static void check_jump_offset(Opcode opcode, ptrdiff_t offset)
 
 void emit_buffer_offset(Compiler* compiler, Operand buffer, Operand offset)
 {
-    Type type = {.kind = TypeUsize};
-    Opcode opcode = get_integer_opcode(type, IntAdd);
+    Opcode opcode = get_integer_opcode(TypeUsize, IntAdd);
 
     reserve_pointer_padding(compiler);
     emit_instruction(compiler, opcode, buffer.reg, buffer.reg, offset.reg);

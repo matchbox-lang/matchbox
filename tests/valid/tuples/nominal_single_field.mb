@@ -1,0 +1,15 @@
+type Id: (value: u64,)
+type Raw = (value: u64,)
+
+func extract(values: i32[1]) -> u64 {
+    return u64(values[0])
+}
+
+test "single field nominal conversions" {
+    let values = [3]
+    let id = Id(extract(values))
+    let raw = Raw(id)
+    let restored = Id(Id(raw))
+
+    assert(restored.value == 3)
+}

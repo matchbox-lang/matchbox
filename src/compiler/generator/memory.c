@@ -4,15 +4,15 @@
 #include "compiler/generator/constant.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/expression.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/tuple.h"
 #include "vm/opcode.h"
 #include <stdint.h>
 
 static void advance_offset_register(Compiler* compiler, Operand offset, size_t stride)
 {
-    Type type = {.kind = TypeUsize};
     Operand step = compile_usize_literal(compiler, stride);
-    Opcode opcode = get_integer_opcode(type, IntAdd);
+    Opcode opcode = get_integer_opcode(TypeUsize, IntAdd);
 
     reserve_pointer_padding(compiler);
     emit_instruction(compiler, opcode, offset.reg, offset.reg, step.reg);
@@ -48,6 +48,8 @@ static Operand load_tuple_memory_value(Compiler* compiler, Operand buffer, Opera
 static void copy_memory_element(Compiler* compiler, Operand buffer, Operand source, size_t offset,
     size_t position, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         Operand value = load_tuple_slots(compiler, source, position, type);
 
@@ -78,8 +80,7 @@ void advance_offset(Compiler* compiler, Operand offset, size_t stride)
         return;
     }
 
-    Type type = {.kind = TypeUsize};
-    Opcode opcode = get_width_opcode(type, OpAddiI64, OpAddiI32, OpAddiI16, OpAddiI8);
+    Opcode opcode = get_width_opcode(TypeUsize, OpAddiI64, OpAddiI32, OpAddiI16, OpAddiI8);
 
     emit_instruction(compiler, opcode, offset.reg, offset.reg, stride);
 }
@@ -100,40 +101,10 @@ void emit_memory_access(Compiler* compiler, Opcode opcode, int value, int buffer
     release_operand(compiler, index);
 }
 
-Opcode get_memory_load_opcode(Type type)
-{
-    size_t size = get_type_storage_size(type);
-
-    switch (size) {
-        case 1:
-            return OpLdm8;
-        case 2:
-            return OpLdm16;
-        case 4:
-            return OpLdm32;
-        default:
-            return OpLdm64;
-    }
-}
-
-Opcode get_memory_store_opcode(Type type)
-{
-    size_t size = get_type_storage_size(type);
-
-    switch (size) {
-        case 1:
-            return OpStm8;
-        case 2:
-            return OpStm16;
-        case 4:
-            return OpStm32;
-        default:
-            return OpStm64;
-    }
-}
-
 Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         return load_tuple_memory_value(compiler, buffer, offset, type);
     }
@@ -153,6 +124,8 @@ Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Ty
 
 void store_memory_value(Compiler* compiler, Operand buffer, Operand value, size_t offset, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         store_tuple_slots(compiler, buffer, value, offset);
 
@@ -178,6 +151,8 @@ void store_memory_value(Compiler* compiler, Operand buffer, Operand value, size_
 
 void store_memory_value_at_offset(Compiler* compiler, Operand buffer, Operand value, Operand offset, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeTuple) {
         Operand address = offset_memory_buffer(compiler, buffer, offset);
 

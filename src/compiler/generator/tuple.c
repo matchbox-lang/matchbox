@@ -15,7 +15,8 @@
 
 static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
 {
-    TupleElement element = ast->tuple.type_id.tuple->elements[position];
+    Type type = get_node_representation(ast);
+    TupleElement element = type.tuple->elements[position];
     ASTNode* expression = ast->tuple.elements.data[position];
     bool reference = element.reference != RefNone;
     Operand value = compile_converted_expression(compiler, expression, element.type, reference);
@@ -83,6 +84,7 @@ static void emit_tuple_prefix_element(Compiler* compiler, TokenType operator_typ
 static Operand compile_tuple_assignment_value(Compiler* compiler, ASTNode* ast)
 {
     Type type = ast->index.type_id;
+    type = get_type_representation(type);
 
     if (ast->index.operator.type == TokenEqual) {
         bool reference = get_reference_type(ast) != RefNone;
@@ -111,6 +113,7 @@ static Operand copy_tuple_element(Compiler* compiler, const Builtin* builtin, Tu
 Operand compile_tuple(Compiler* compiler, ASTNode* ast)
 {
     Type type = ast->tuple.type_id;
+    type = get_type_representation(type);
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand result = make_typed_operand(reg, true, type);
@@ -135,11 +138,10 @@ Operand compile_tuple_address(Compiler* compiler, ASTNode* ast)
     return compile_index_address(compiler, ast);
 }
 
-Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast)
+Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type)
 {
     Type type = ast->binary.type_id;
-    Type left_type = get_node_data_type(ast->binary.left_expr);
-    Type right_type = get_node_data_type(ast->binary.right_expr);
+    type = get_type_representation(type);
     int start = compiler->register_count;
     Operand left = compile_expression(compiler, ast->binary.left_expr, false);
     left = materialize_operand(compiler, left);
@@ -158,7 +160,7 @@ Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast)
 Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
     int start = compiler->register_count;
     Operand source = compile_expression(compiler, argument, false);
     Operand result = emit_tuple_copy(compiler, ast->builtin_call.builtin, type, source);
@@ -179,12 +181,13 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
 
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 {
-    Type source_type = get_node_data_type(ast->index.array);
+    Type source_type = get_node_representation(ast->index.array);
     TupleElement element = source_type.tuple->elements[ast->index.position];
     Type type = element.type;
+    type = get_type_representation(type);
     size_t slots = get_tuple_element_slot_count(element);
-
     int reg = allocate_registers(compiler, slots);
+
     Operand tuple = compile_expression(compiler, ast->index.array, false);
     Operand value = make_typed_operand(tuple.reg + element.offset, false, type);
     value.slots = slots;
@@ -206,7 +209,7 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_representation(ast->index.array);
     size_t offset = type.tuple->elements[ast->index.position].offset * sizeof(Value);
     Operand buffer;
     bool mutation = get_reference_type(ast) == RefExclusive && ast->index.operator.type != TokenEqual;
@@ -235,7 +238,7 @@ void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
 Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     compile_expression(compiler, argument, true);
 
@@ -277,6 +280,8 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
         .result_type = result_type
     };
 
+    operation.operand_type = get_type_representation(operation.operand_type);
+
     if (equality) {
         emit_instruction(compiler, OpLdi, result.reg, 0, same_shape);
     }
@@ -296,6 +301,8 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
 
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)
 {
+    type = get_type_representation(type);
+
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand result = make_typed_operand(reg, true, type);
@@ -314,6 +321,8 @@ Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, O
 
 Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source)
 {
+    type = get_type_representation(type);
+
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand result = make_typed_operand(reg, true, type);

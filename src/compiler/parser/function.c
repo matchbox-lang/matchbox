@@ -213,6 +213,15 @@ static bool parse_function_return_type(Parser* parser, ASTNode* ast)
 
     consume(parser, TokenArrow);
 
+    if (parser->current_token.type == TokenKeywordVoid) {
+        ast->function_definition.return_type_id = (Type){.kind = TypeVoid};
+        ast->function_definition.has_explicit_return_type = true;
+
+        consume(parser, TokenKeywordVoid);
+
+        return true;
+    }
+
     bool complete = parse_declared_type(parser, &ast->function_definition.return_type_id,
         &ast->function_definition.return_reference_type);
     ast->function_definition.has_explicit_return_type = complete;

@@ -126,7 +126,7 @@ ASTNode* get_current_function_definition(Compiler* compiler)
 
 size_t get_node_slot_count(ASTNode* ast)
 {
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
         return 1;
@@ -156,6 +156,8 @@ Operand make_slice_operand(int reg, bool temporary)
 
 Operand make_typed_operand(int reg, bool temporary, Type type)
 {
+    type = get_type_representation(type);
+
     size_t slots = get_value_slot_count(type);
     bool cells = type.kind == TypeTuple || is_slice_type(type.kind);
     Operand result = {reg, temporary, slots, cells};

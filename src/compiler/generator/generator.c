@@ -52,10 +52,11 @@ static bool compile_discarded_prefix(Compiler* compiler, ASTNode* ast)
 
 static bool compile_discarded_array_binary(Compiler* compiler, ASTNode* ast)
 {
-    Type left_type = get_node_data_type(ast->binary.left_expr);
+    Type left_type = get_node_representation(ast->binary.left_expr);
     TokenType operator_type = ast->binary.operator.type;
     bool division = operator_type == TokenSlash || operator_type == TokenPercent;
     Type operand_type = ast->binary.operand_type;
+    operand_type = get_type_representation(operand_type);
 
     if (!is_array_type(left_type.kind) || operand_type.kind == TypeTuple
         || (division && is_integer_type(operand_type.kind))) {
@@ -162,7 +163,7 @@ static bool should_display_repl_statement(ASTNode* ast, bool is_last)
         return false;
     }
 
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     return type.kind != TypeVoid;
 }
@@ -171,7 +172,7 @@ static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_las
 {
     bool display = should_display_repl_statement(ast, is_last);
 
-    if (display && get_node_data_type(ast).kind == TypeUnknown) {
+    if (display && get_node_representation(ast).kind == TypeUnknown) {
         unresolved_repl_expression_type_error();
     }
 
@@ -181,7 +182,7 @@ static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_las
         return;
     }
 
-    Type argument_type = get_node_data_type(ast);
+    Type argument_type = get_node_representation(ast);
     void* items[] = {ast};
     Vector args = {.data = items, .capacity = 1, .count = 1};
     const Builtin* builtin = resolve_builtin("print", &argument_type, 1);
@@ -232,7 +233,11 @@ Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
 
 Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
+
+    if (ast->type == ASTConversion && get_reference_type(ast) != RefNone) {
+        return compile_reference_expression(compiler, ast->conversion.expr);
+    }
 
     if (ast->type == ASTIndex && get_reference_type(ast) != RefNone) {
         return compile_tuple_index(compiler, ast, true);

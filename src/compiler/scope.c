@@ -33,7 +33,7 @@ static size_t get_symbol_slot_count(const ASTNode* symbol)
         return 0;
     }
 
-    Type type = get_node_data_type(symbol);
+    Type type = get_node_representation(symbol);
 
     if (get_reference_type(symbol) != RefNone && !is_slice_type(type.kind)) {
         return 1;

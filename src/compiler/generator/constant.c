@@ -116,9 +116,8 @@ static void store_constant_result(Compiler* compiler, ASTNode* ast, const VM* vm
     ast->prefix.evaluated = true;
 }
 
-static int emit_scalar_constant(Compiler* compiler, ASTNode* ast, size_t position)
+static int emit_scalar_constant(Compiler* compiler, Type type, size_t position)
 {
-    Type type = get_node_data_type(ast);
     Value value = compiler->module->constants.data[position];
     uint64_t integer = AS_UNSIGNED(value);
     bool scalar = is_integer_type(type.kind) || type.kind == TypeBool || type.kind == TypeChar;
@@ -176,7 +175,7 @@ Operand compile_constant(Compiler* compiler, ASTNode* ast)
 
     size_t position = ast->prefix.constant_position;
     size_t slots = get_node_slot_count(ast);
-    Type type = get_node_data_type(ast);
+    Type type = get_node_representation(ast);
 
     if (type.kind == TypeTuple) {
         return compile_tuple_constant(compiler, position, type);
@@ -188,7 +187,7 @@ Operand compile_constant(Compiler* compiler, ASTNode* ast)
         return make_wide_operand(reg, true);
     }
 
-    int reg = emit_scalar_constant(compiler, ast, position);
+    int reg = emit_scalar_constant(compiler, type, position);
 
     return make_operand(reg, true);
 }
@@ -203,6 +202,8 @@ Operand compile_float(Compiler* compiler, ASTNode* ast)
 
 Operand compile_float_value(Compiler* compiler, double value, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeF64) {
         size_t position = make_f64_constant(compiler, value);
         int reg = emit_ldc_i64(compiler, position);
@@ -218,6 +219,8 @@ Operand compile_float_value(Compiler* compiler, double value, Type type)
 
 Operand compile_integer_value(Compiler* compiler, uint64_t value, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeF64) {
         size_t position = make_f64_constant(compiler, (double)value);
 

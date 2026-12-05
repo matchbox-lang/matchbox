@@ -19,7 +19,7 @@ static void analyze_slice_bound(Analyzer* analyzer, ASTNode* bound, Token token)
     apply_literal_type(bound, (Type){.kind = TypeUsize});
     analyze_node(analyzer, bound);
 
-    Type type = get_node_data_type(bound);
+    Type type = get_node_representation(bound);
     bool compatible = can_implicitly_widen_integer(type.kind, TypeUsize);
 
     if (!compatible || get_reference_type(bound) != RefNone) {
@@ -34,9 +34,10 @@ static bool has_static_string_storage(ASTNode* expression)
     }
 
     Type type = get_node_data_type(expression);
+    Type type_base = get_type_representation(type);
     Vector* origins = get_reference_origins_from_expression(expression);
 
-    return type.kind == TypeStringSlice && !origins->count;
+    return type_base.kind == TypeStringSlice && !origins->count;
 }
 
 static ASTNode* get_slice_origin(ASTNode* expression, ASTNode* binding, Token token)
@@ -121,6 +122,8 @@ static void validate_slice_access(Analyzer* analyzer, ASTNode* ast)
 
 static bool remove_incompatible_string_slice(ASTNode* ast, Type source)
 {
+    source = get_type_representation(source);
+
     if (ast->slice.start || ast->slice.type_id.kind != TypeStringSlice) {
         return false;
     }
@@ -143,6 +146,8 @@ static bool remove_incompatible_string_slice(ASTNode* ast, Type source)
 
 static Type get_slice_source_type(Analyzer* analyzer, Type source)
 {
+    source = get_type_representation(source);
+
     if (source.kind == TypeString || source.kind == TypeStringSlice) {
         return get_string_slice_type(&analyzer->array_types);
     }
@@ -150,25 +155,59 @@ static Type get_slice_source_type(Analyzer* analyzer, Type source)
     return get_slice_type(&analyzer->array_types, source.array->element_type);
 }
 
+static void validate_nominal_string_reference(ASTNode* ast, Type declared)
+{
+    if (declared.kind != TypeNominal) {
+        return;
+    }
+
+    Type underlying = get_reference_target_type(declared);
+    Type representation = get_type_representation(underlying);
+
+    if (representation.kind != TypeString) {
+        return;
+    }
+
+    ASTNode* origin = get_reference_origin_from_expression(ast->slice.expr);
+    Type actual = get_node_data_type(origin ? origin : ast->slice.expr);
+
+    if (!types_equal(actual, underlying)) {
+        semantic_error("Nominal string reference target does not match", ast->slice.token);
+    }
+}
+
 static bool resolve_slice_type(Analyzer* analyzer, ASTNode* ast)
 {
     Type source = get_node_data_type(ast->slice.expr);
+    Type source_base = get_type_representation(source);
 
     if (remove_incompatible_string_slice(ast, source)) {
         return false;
     }
 
-    if (!is_contiguous_type(source.kind) && source.kind != TypeString) {
+    if (!is_contiguous_type(source_base.kind) && source_base.kind != TypeString) {
         semantic_error("Slice requires an array, string, or slice", ast->slice.token);
     }
 
     Type type = get_slice_source_type(analyzer, source);
 
-    if (ast->slice.type_id.kind != TypeUnknown && !types_equal(ast->slice.type_id, type)) {
+    Type declared = ast->slice.type_id;
+    Type declared_base = get_type_representation(declared);
+    bool nominal_view = source.kind == TypeNominal || declared.kind == TypeNominal;
+    bool borrow = ast->slice.token.type == TokenAmpersand || ast->slice.token.type == TokenCircumflex;
+    bool implicit_view = !borrow && !ast->slice.start && !ast->slice.end && is_slice_type(source_base.kind);
+
+    if (nominal_view && implicit_view && !types_equal(source, declared)) {
+        semantic_error("Slice nominal type does not match", ast->slice.token);
+    }
+
+    if (declared_base.kind != TypeUnknown && !types_equal(declared_base, type)) {
         semantic_error("Slice element type does not match", ast->slice.token);
     }
 
-    ast->slice.type_id = type;
+    validate_nominal_string_reference(ast, declared);
+
+    ast->slice.type_id = declared.kind == TypeNominal ? declared : type;
 
     return true;
 }

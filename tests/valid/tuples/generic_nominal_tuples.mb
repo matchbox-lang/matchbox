@@ -1,0 +1,18 @@
+type Box[T]: (value: T)
+type Nested[T]: (value: Box[T])
+type Ref: &u64
+
+func unbox[T](box: Box[T]) -> T {
+    return box.value
+}
+
+test "generic nominal tuples" {
+    let box = Box[u64](42)
+    let nested = Nested[u64](box)
+    let value: u64 = 7
+    let reference: Ref = &value
+    let borrowed = Box[Ref](reference)
+
+    assert(unbox(nested.value) == 42)
+    assert(borrowed.value == 7)
+}

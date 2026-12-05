@@ -20,7 +20,11 @@ static bool parse_type_alias_target(Parser* parser, ASTNode* ast)
         return false;
     }
 
-    consume(parser, TokenEqual);
+    ast->type_alias.nominal = parser->current_token.type == TokenColon;
+
+    TokenType separator = ast->type_alias.nominal ? TokenColon : TokenEqual;
+
+    consume(parser, separator);
 
     return parse_declared_type(parser, &ast->type_alias.type_id, &ast->type_alias.reference_type);
 }
@@ -61,6 +65,11 @@ bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_ty
 
     bool complete = true;
     TypeKind kind = get_token_data_type(parser->current_token.type);
+
+    if (kind == TypeVoid) {
+        semantic_error("Void is only valid as a function return type", parser->current_token);
+    }
+
     *type = (Type){.kind = kind};
 
     if (parser->current_token.type == TokenLparen) {

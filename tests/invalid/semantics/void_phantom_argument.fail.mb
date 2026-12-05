@@ -1,0 +1,3 @@
+type Tag[T]: u64
+
+let tag = Tag[void](1)

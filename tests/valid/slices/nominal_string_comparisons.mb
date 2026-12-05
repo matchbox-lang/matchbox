@@ -1,0 +1,11 @@
+type Text: &string
+
+test "nominal string view comparisons" {
+    let first_text = "abc"
+    let second_text = string("ab", "c")
+    let first: Text = &first_text
+    let second: Text = &second_text
+
+    assert(first == second)
+    assert(not (first != second))
+}

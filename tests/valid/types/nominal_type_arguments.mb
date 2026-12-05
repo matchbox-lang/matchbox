@@ -1,0 +1,19 @@
+type Tag[T]: u64
+type Inner: u64
+type Alias = Inner
+
+func tag_kind(value: Tag[Inner]) -> i32 {
+    return 1
+}
+
+func tag_kind(value: Tag[u64]) -> i32 {
+    return 2
+}
+
+test "nominal type arguments" {
+    let branded = Tag[Alias](7)
+    let plain = Tag[u64](7)
+
+    assert(tag_kind(branded) == 1)
+    assert(tag_kind(plain) == 2)
+}

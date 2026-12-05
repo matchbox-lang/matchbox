@@ -1,0 +1,5 @@
+type Inner: u64
+type Id[T]: T
+
+let value = Id[Inner](1)
+let wrong: Id[u64] = value

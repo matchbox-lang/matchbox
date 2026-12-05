@@ -1,0 +1,18 @@
+type Id[T]: T
+type Alias[T] = Id[T]
+
+func raw_value[T](id: Id[T]) -> T {
+    type Raw = T
+
+    return Raw(id)
+}
+
+test "generic nominal values" {
+    let id: Id[u64] = 42
+    let alias: Alias[u64] = id
+    let raw = raw_value(alias)
+    let restored = Id[u64](raw)
+
+    assert(raw == 42)
+    assert(restored == id)
+}

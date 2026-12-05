@@ -69,6 +69,8 @@ int64_t read_i64(const Value* frame, size_t position)
 
 int32_t read_signed_value(Value value, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeI8) {
         return AS_I8(value);
     }
@@ -91,6 +93,8 @@ uint64_t read_u64(const Value* frame, size_t position)
 
 uint32_t read_unsigned_value(Value value, Type type)
 {
+    type = get_type_representation(type);
+
     if (type.kind == TypeU8) {
         return AS_U8(value);
     }

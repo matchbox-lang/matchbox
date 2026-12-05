@@ -14,6 +14,7 @@ typedef struct Analyzer
     ASTNode* top_level;
     bool aggregate_projection;
     Vector array_types;
+    Vector nominal_types;
     Vector tuple_types;
     Table tuple_references;
     ASTNode* function;

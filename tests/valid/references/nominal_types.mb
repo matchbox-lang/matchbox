@@ -1,0 +1,8 @@
+type UserId: u64
+
+test "nominal references" {
+    var id: UserId = 5
+    let reference: &UserId = &id
+
+    assert(reference == 5)
+}

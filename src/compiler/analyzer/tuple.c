@@ -26,8 +26,9 @@ static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, Tup
     }
 
     Type result = analyze_value_binary_types(analyzer, operator, left.type, right.type, operand_type);
+    Type result_base = get_type_representation(result);
 
-    if (result.kind == TypeString) {
+    if (result_base.kind == TypeString) {
         *operand_type = result;
     }
 
@@ -44,15 +45,18 @@ static void validate_tuple_prefix_element(Token operator, TupleElement element)
 }
 
 static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement* element, Type expected,
-    ReferenceType reference, Token token)
+    ReferenceType reference, Token token, bool analyzed)
 {
     apply_declared_type(ast, expected, reference);
-    analyze_node(analyzer, ast);
+
+    if (!analyzed) {
+        analyze_node(analyzer, ast);
+    }
 
     element->type = get_node_data_type(ast);
     element->reference = get_reference_type(ast);
     bool compatible = types_equal(element->type, expected);
-    compatible = compatible || can_implicitly_widen_type(element->type.kind, expected.kind);
+    compatible = compatible || can_implicitly_widen_type(element->type, expected);
 
     if (element->type.kind == TypeVoid || element->type.kind == TypeUnknown) {
         semantic_error("Invalid tuple element type", token);
@@ -71,15 +75,20 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
 
 static TupleElement get_expected_tuple_element(Type type, size_t index)
 {
-    if (type.kind == TypeTuple) {
-        return type.tuple->elements[index];
+    Type type_base = get_type_representation(type);
+
+    if (type_base.kind == TypeTuple) {
+        return type_base.tuple->elements[index];
     }
 
     return (TupleElement){.type = {.kind = TypeUnknown}, .reference = RefNone};
 }
 
-static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleType* tuple, Type declared, size_t index)
+static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleType* tuple, Type declared,
+    size_t index, bool analyzed)
 {
+    Type declared_base = get_type_representation(declared);
+
     TupleElement expected = get_expected_tuple_element(declared, index);
     StringView name = get_tuple_literal_field_name(ast, index);
     StringView first = get_tuple_literal_field_name(ast, 0);
@@ -89,18 +98,18 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
         semantic_error("Cannot mix named and positional tuple fields", ast->tuple.token);
     }
 
-    if (declared.kind == TypeTuple && name.length && !same_name) {
+    if (declared_base.kind == TypeTuple && name.length && !same_name) {
         semantic_error("Tuple field name does not match its type", ast->tuple.token);
     }
 
     tuple->elements[index].name = name;
 
-    if (declared.kind == TypeTuple) {
+    if (declared_base.kind == TypeTuple) {
         tuple->elements[index].name = expected.name;
     }
 
     analyze_tuple_element(analyzer, ast->tuple.elements.data[index], &tuple->elements[index],
-        expected.type, expected.reference, ast->tuple.token);
+        expected.type, expected.reference, ast->tuple.token, analyzed);
 }
 
 static bool tuple_references_conflict(const TupleReference* previous, TupleReference access)
@@ -215,7 +224,7 @@ static bool is_tuple_return_reference(TupleReference access)
         return true;
     }
 
-    Type type = get_node_data_type(access.origin);
+    Type type = get_node_representation(access.origin);
 
     return type.kind == TypeTuple && access.origin_offset != SIZE_MAX;
 }
@@ -258,7 +267,7 @@ static void resolve_tuple_call_reference(Analyzer* analyzer, ASTNode* caller, AS
         return;
     }
 
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     if (type.kind == TypeTuple && get_reference_type(argument) == RefNone) {
         copy_tuple_references(analyzer, caller, argument, access.origin_offset, access.offset, 1);
@@ -297,14 +306,15 @@ static size_t get_tuple_binding_offset(ASTNode* ast)
     }
 
     Type type = get_node_data_type(ast->index.array);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind != TypeTuple || get_reference_type(ast->index.array) != RefNone) {
+    if (type_base.kind != TypeTuple || get_reference_type(ast->index.array) != RefNone) {
         semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
     }
 
     size_t offset = get_tuple_binding_offset(ast->index.array);
 
-    return offset + type.tuple->elements[ast->index.position].offset;
+    return offset + type_base.tuple->elements[ast->index.position].offset;
 }
 
 static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
@@ -321,7 +331,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    Type owner_type = get_node_data_type(owner);
+    Type owner_type = get_node_representation(owner);
 
     if (!is_variable_definition(owner) || owner_type.kind != TypeTuple || get_reference_type(owner) != RefNone) {
         semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
@@ -329,7 +339,8 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
 
     size_t offset = get_tuple_binding_offset(ast);
     Type type = get_node_data_type(ast->index.array);
-    TupleElement element = type.tuple->elements[ast->index.position];
+    Type type_base = get_type_representation(type);
+    TupleElement element = type_base.tuple->elements[ast->index.position];
     size_t slots = get_tuple_element_slot_count(element);
     element.offset = offset;
 
@@ -340,6 +351,42 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     remove_tuple_references(analyzer, owner, offset, slots);
     collect_tuple_element_references(analyzer, owner, ast->index.value, element);
     activate_tuple_access(analyzer, owner);
+}
+
+static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
+{
+    resolve_type(analyzer, &ast->tuple.type_id);
+
+    size_t count = ast->tuple.elements.count;
+    Type declared = ast->tuple.type_id;
+    Type declared_base = get_type_representation(declared);
+
+    if (declared_base.kind != TypeUnknown && (declared_base.kind != TypeTuple || declared_base.tuple->count != count)) {
+        semantic_error("Tuple element count does not match its type", ast->tuple.token);
+    }
+
+    TupleType* tuple = create_tuple_type(count);
+
+    for (size_t i = 0; i < count; i++) {
+        analyze_named_tuple_element(analyzer, ast, tuple, declared, i, analyzed);
+    }
+
+    layout_tuple_type(tuple);
+    push_vector_item(&analyzer->tuple_types, tuple);
+
+    if (!tuple_field_names_valid(tuple)) {
+        semantic_error("Tuple fields must have unique names and cannot mix named and positional fields", ast->tuple.token);
+    }
+
+    ast->tuple.type_id = declared;
+
+    if (declared.kind != TypeNominal) {
+        ast->tuple.type_id = (Type){.kind = TypeTuple, .tuple = tuple};
+    }
+
+    for (size_t i = 0; i < count; i++) {
+        collect_tuple_element_references(analyzer, ast, ast->tuple.elements.data[i], tuple->elements[i]);
+    }
 }
 
 void activate_tuple_access(Analyzer* analyzer, ASTNode* binding)
@@ -359,39 +406,21 @@ void activate_tuple_access(Analyzer* analyzer, ASTNode* binding)
 
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
 {
-    resolve_type(analyzer, &ast->tuple.type_id);
+    analyze_tuple_value(analyzer, ast, false);
+}
 
-    size_t count = ast->tuple.elements.count;
-    Type declared = ast->tuple.type_id;
-
-    if (declared.kind != TypeUnknown && (declared.kind != TypeTuple || declared.tuple->count != count)) {
-        semantic_error("Tuple element count does not match its type", ast->tuple.token);
-    }
-
-    TupleType* tuple = create_tuple_type(count);
-
-    for (size_t i = 0; i < count; i++) {
-        analyze_named_tuple_element(analyzer, ast, tuple, declared, i);
-    }
-
-    layout_tuple_type(tuple);
-    push_vector_item(&analyzer->tuple_types, tuple);
-
-    if (!tuple_field_names_valid(tuple)) {
-        semantic_error("Tuple fields must have unique names and cannot mix named and positional fields", ast->tuple.token);
-    }
-
-    ast->tuple.type_id = (Type){.kind = TypeTuple, .tuple = tuple};
-
-    for (size_t i = 0; i < count; i++) {
-        collect_tuple_element_references(analyzer, ast, ast->tuple.elements.data[i], tuple->elements[i]);
-    }
+void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast)
+{
+    analyze_tuple_value(analyzer, ast, true);
 }
 
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
 {
+    Type right_base = get_type_representation(right);
+    Type left_base = get_type_representation(left);
+
     bool equality = is_equality_token(operator.type);
-    bool broadcast = left.kind != TypeTuple || right.kind != TypeTuple;
+    bool broadcast = left_base.kind != TypeTuple || right_base.kind != TypeTuple;
 
     if (broadcast && equality) {
         semantic_error("Tuple binary operators require two tuples", operator);
@@ -409,7 +438,7 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
         return (Type){.kind = TypeBool};
     }
 
-    Type shape = left.kind == TypeTuple ? left : right;
+    Type shape = left_base.kind == TypeTuple ? left_base : right_base;
     TupleType* tuple = create_tuple_type(shape.tuple->count);
     TupleType* operands = create_tuple_type(shape.tuple->count);
 
@@ -453,7 +482,9 @@ void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Tok
 
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value)
 {
-    Type index_type = get_node_data_type(ast->index.index);
+    Type type_base = get_type_representation(type);
+
+    Type index_type = get_node_representation(ast->index.index);
     bool integer = is_integer_type(index_type.kind);
 
     if (!integer || get_reference_type(ast->index.index) != RefNone) {
@@ -464,15 +495,16 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
         semantic_error("Tuple index must be a compile-time constant", ast->index.token);
     }
 
-    if (value >= type.tuple->count) {
+    if (value >= type_base.tuple->count) {
         semantic_error("Tuple index is out of bounds", ast->index.token);
     }
 
     ast->index.position = (size_t)value;
-    TupleElement element = type.tuple->elements[value];
+    TupleElement element = type_base.tuple->elements[value];
     ast->index.type_id = element.type;
 
-    bool aggregate = is_aggregate_type(element.type.kind);
+    Type element_base = get_type_representation(element.type);
+    bool aggregate = is_aggregate_type(element_base.kind);
 
     if (!analyzer->aggregate_projection || element.reference != RefNone || !aggregate) {
         validate_aggregate_projection(ast);
@@ -511,7 +543,7 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
     Type actual = get_node_data_type(ast->index.value);
     bool same_reference = get_reference_type(ast->index.value) == reference;
     bool compatible = types_equal(actual, type);
-    compatible = compatible || (reference == RefNone && can_implicitly_widen_type(actual.kind, type.kind));
+    compatible = compatible || (reference == RefNone && can_implicitly_widen_type(actual, type));
 
     if (!same_reference || !compatible) {
         semantic_error("Tuple element assignment type does not match", ast->index.token);
@@ -556,6 +588,8 @@ void collect_tuple_element_references(Analyzer* analyzer, ASTNode* tuple, ASTNod
 
 void initialize_tuple_parameter(Analyzer* analyzer, ASTNode* parameter, Type type, size_t offset)
 {
+    type = get_type_representation(type);
+
     if (type.kind != TypeTuple) {
         return;
     }
@@ -597,7 +631,7 @@ void resolve_tuple_type(Analyzer* analyzer, Type* type)
 
 void set_tuple_binding_references(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
-    Type type = get_node_data_type(binding);
+    Type type = get_node_representation(binding);
 
     ReferenceType reference = get_reference_type(binding);
     const Vector* carried = get_tuple_references(analyzer, expression);
@@ -641,6 +675,8 @@ void track_tuple_return(Analyzer* analyzer, ASTNode* ast)
 
 void validate_tuple_prefix(Token operator, Type type)
 {
+    type = get_type_representation(type);
+
     for (size_t i = 0; i < type.tuple->count; i++) {
         validate_tuple_prefix_element(operator, type.tuple->elements[i]);
     }

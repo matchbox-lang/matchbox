@@ -12,6 +12,7 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
@@ -129,11 +130,12 @@ static void compile_array_prefix_loop(Compiler* compiler, TokenType operator_typ
     size_t stride = get_type_storage_size(leaf);
     size_t size = get_type_storage_size(type);
     Operand offset = compile_usize_literal(compiler, 0);
+    
     offset.temporary = false;
 
     Operand end = compile_usize_literal(compiler, size);
     int condition = allocate_register(compiler);
-    Opcode compare = get_three_way_opcode((Type){.kind = TypeUsize}, TokenEqualEqual);
+    Opcode compare = get_three_way_opcode(TypeUsize, TokenEqualEqual);
     CodeObject* code = get_current_code_object(compiler);
     size_t start = count_code_object(code);
 
@@ -213,7 +215,7 @@ static void compile_array_binary_loop(Compiler* compiler, const BinaryOperation*
     Operand end = compile_usize_literal(compiler, size);
     int condition = allocate_register(compiler);
     int body_register_count = compiler->register_count;
-    Opcode compare = get_three_way_opcode((Type){.kind = TypeUsize}, TokenEqualEqual);
+    Opcode compare = get_three_way_opcode(TypeUsize, TokenEqualEqual);
     CodeObject* code = get_current_code_object(compiler);
     size_t start = count_code_object(code);
     compiler->peephole_barrier = start;
@@ -244,8 +246,10 @@ static void compile_array_binary_loop(Compiler* compiler, const BinaryOperation*
 
 static void compile_array_element(Compiler* compiler, ASTNode* ast, Operand array, size_t position, size_t offset)
 {
-    const ArrayType* info = ast->array.type_id.array;
+    Type array_type = get_node_representation(ast);
+    const ArrayType* info = array_type.array;
     Type type = info->element_type;
+    type = get_type_representation(type);
 
     if (ast->array.flat) {
         type = get_array_leaf_type(ast->array.type_id);
@@ -276,8 +280,7 @@ static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand v
     Operand step = compile_usize_literal(compiler, stride);
     int condition = allocate_register(compiler);
     Opcode compare = OpCmpU32;
-    Type index_type = {.kind = TypeUsize};
-    Opcode add = get_integer_opcode(index_type, IntAdd);
+    Opcode add = get_integer_opcode(TypeUsize, IntAdd);
     Opcode store = get_memory_store_opcode(type);
 
     if (sizeof(void*) == sizeof(uint64_t)) {
@@ -305,6 +308,7 @@ static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand v
 static void compile_array_fill_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset)
 {
     Type type = ast->array.type_id;
+    type = get_type_representation(type);
     Type leaf = get_array_leaf_type(type);
     ASTNode* expression = ast->array.elements.data[0];
     Operand value = compile_converted_expression(compiler, expression, leaf, false);
@@ -361,10 +365,8 @@ Operand compile_array(Compiler* compiler, ASTNode* ast)
     return array;
 }
 
-Operand compile_array_binary(Compiler* compiler, ASTNode* ast)
+Operand compile_array_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type)
 {
-    Type left_type = get_node_data_type(ast->binary.left_expr);
-    Type right_type = get_node_data_type(ast->binary.right_expr);
     TokenType operator_type = ast->binary.operator.type;
     bool broadcast = is_array_type(left_type.kind) != is_array_type(right_type.kind);
     bool same_shape = broadcast || array_shapes_equal(left_type, right_type);
@@ -383,6 +385,9 @@ Operand compile_array_binary(Compiler* compiler, ASTNode* ast)
         .result_type = ast->binary.type_id
     };
 
+    operation.result_type = get_type_representation(operation.result_type);
+    operation.operand_type = get_type_representation(operation.operand_type);
+
     emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
 
     compiler->register_count = previous_register_count;
@@ -392,10 +397,11 @@ Operand compile_array_binary(Compiler* compiler, ASTNode* ast)
 
 void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type left_type = get_node_data_type(ast->assignment.symbol);
-    Type right_type = get_node_data_type(ast->assignment.expr);
+    Type left_type = get_node_representation(ast->assignment.symbol);
+    Type right_type = get_node_representation(ast->assignment.expr);
     Type operand_type = get_array_leaf_type(left_type);
     TokenType operator_type = get_assignment_binary_token(ast->assignment.operator.type);
+
     BinaryOperation operation = {
         .operator_type = operator_type,
         .left_type = left_type,
@@ -403,12 +409,14 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
         .operand_type = operand_type,
         .result_type = left_type
     };
+
+    operation.operand_type = get_type_representation(operation.operand_type);
+
     int previous_register_count = compiler->register_count;
     Operand left = load_variable_value(compiler, ast->assignment.symbol);
     left = materialize_operand(compiler, left);
     Operand right = compile_expression(compiler, ast->assignment.expr, false);
     right = materialize_operand(compiler, right);
-
     compile_array_binary_loop(compiler, &operation, left, right, left);
 
     compiler->register_count = previous_register_count;
@@ -417,7 +425,7 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
 Operand compile_array_copy(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
     Operand source = compile_expression(compiler, argument, false);
 
     return emit_array_copy(compiler, ast->builtin_call.builtin, type, source, discard);
@@ -446,7 +454,7 @@ Operand compile_array_index(Compiler* compiler, ASTNode* ast)
 Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_data_type(argument);
+    Type type = get_node_representation(argument);
 
     compile_expression(compiler, argument, true);
 
@@ -457,9 +465,8 @@ Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard)
     return compile_usize_literal(compiler, type.array->count);
 }
 
-Operand compile_array_prefix(Compiler* compiler, ASTNode* ast)
+Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type)
 {
-    Type type = get_node_data_type(ast);
     Operand result = compile_array_new(compiler, type);
     int previous_register_count = compiler->register_count;
     Operand source = compile_expression(compiler, ast->prefix.expr, false);
@@ -486,6 +493,9 @@ Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left
         .operand_type = operand_type,
         .result_type = result_type
     };
+
+    operation.result_type = get_type_representation(operation.result_type);
+    operation.operand_type = get_type_representation(operation.operand_type);
     
     left.temporary = false;
     right.temporary = false;

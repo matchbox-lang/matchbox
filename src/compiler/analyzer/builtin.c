@@ -25,7 +25,7 @@ static void validate_typed_variadic_argument(ASTNode* argument, Type type, Token
 
     Type argument_type = get_node_data_type(argument);
 
-    if (!types_equal(argument_type, type) && !can_implicitly_widen_type(argument_type.kind, type.kind)) {
+    if (!types_equal(argument_type, type) && !can_implicitly_widen_type(argument_type, type)) {
         semantic_token_error("Variadic arguments must convert losslessly to the parameter type ", token);
     }
 }
@@ -57,7 +57,7 @@ static void validate_variadic_arguments(Vector* args, const Builtin* builtin, To
 
     for (size_t i = 0; i < args->count; i++) {
         ASTNode* argument = args->data[i];
-        Type type = get_node_data_type(argument);
+        Type type = get_node_representation(argument);
         bool valid = is_printable_type(type.kind);
 
         if (!valid) {
@@ -96,7 +96,7 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
         Type parameter_type = {.kind = builtin->params[i]};
 
         if (!types_equal(argument_type, parameter_type)
-            && !can_implicitly_widen_type(argument_type.kind, parameter_type.kind)) {
+            && !can_implicitly_widen_type(argument_type, parameter_type)) {
             semantic_token_error("Invalid arguments to function ", token);
         }
     }
@@ -130,6 +130,8 @@ static Type get_nonliteral_argument_type(ASTNode* argument)
 
 static bool variadic_argument_fits_type(ASTNode* argument, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     bool negative;
     ASTNode* integer = get_integer_literal(argument, &negative);
 
@@ -143,15 +145,15 @@ static bool variadic_argument_fits_type(ASTNode* argument, Type type)
     ASTNode* floating = get_float_literal(argument);
 
     if (floating) {
-        bool numeric = is_float_type(type.kind);
-        bool fits = type.kind == TypeF64 || floating->float_literal.value <= FLT_MAX;
+        bool numeric = is_float_type(type_base.kind);
+        bool fits = type_base.kind == TypeF64 || floating->float_literal.value <= FLT_MAX;
 
         return numeric && fits;
     }
 
     Type argument_type = get_node_data_type(argument);
 
-    return types_equal(argument_type, type) || can_implicitly_widen_type(argument_type.kind, type.kind);
+    return types_equal(argument_type, type) || can_implicitly_widen_type(argument_type, type);
 }
 
 static bool typed_variadic_call_matches(Vector* args, const Builtin* builtin)
@@ -195,8 +197,9 @@ static const Builtin* resolve_contextual_variadic_call(ASTNode* ast)
 static Type get_builtin_argument_type(ASTNode* argument)
 {
     Type type = get_node_data_type(argument);
+    Type type_base = get_type_representation(type);
 
-    if (type.kind == TypeUnknown) {
+    if (type_base.kind == TypeUnknown) {
         return (Type){.kind = TypeU64};
     }
 

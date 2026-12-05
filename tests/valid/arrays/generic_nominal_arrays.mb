@@ -1,0 +1,18 @@
+type Row[T]: T[2]
+type Matrix[T]: Row[T][2]
+
+func first[T](row: &Row[T]) -> T {
+    return row[0]
+}
+
+test "generic nominal arrays" {
+    let row = Row[u64]([1, 2])
+    let other = Row[u64]([3, 4])
+    let first_value = first(&row)
+    let matrix: Matrix[u64] = [row, other]
+    let duplicate = copy(matrix)
+    let result: Matrix[u64] = matrix + duplicate
+
+    assert(first_value == 1)
+    assert(result[1][1] == 8)
+}

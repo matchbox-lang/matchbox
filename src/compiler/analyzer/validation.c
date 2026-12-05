@@ -16,10 +16,12 @@ static void validate_nodes(const Vector* nodes, size_t start, bool check_zero)
 
 static void validate_zero_divisor(const ASTNode* divisor, Token operator, Type type, bool check_zero)
 {
+    Type type_base = get_type_representation(type);
+
     bool division = operator.type == TokenSlash || operator.type == TokenSlashEqual;
     bool remainder = operator.type == TokenPercent || operator.type == TokenPercentEqual;
 
-    if (!check_zero || !is_integer_type(type.kind) || (!division && !remainder)) {
+    if (!check_zero || !is_integer_type(type_base.kind) || (!division && !remainder)) {
         return;
     }
 
@@ -70,8 +72,12 @@ static void validate_conversion(const ASTNode* ast, bool check_zero)
     ConstantValue value = {0};
     bool constant = evaluate_constant(ast, &value);
     Type source = get_node_data_type(ast->conversion.expr);
+    Type source_base = get_type_representation(source);
 
-    if (constant || ast->conversion.type_id.kind != TypeChar || source.kind == TypeU8 || source.kind == TypeChar) {
+    Type destination = get_node_representation(ast);
+    bool character_source = source_base.kind == TypeU8 || source_base.kind == TypeChar;
+
+    if (constant || destination.kind != TypeChar || character_source) {
         return;
     }
 

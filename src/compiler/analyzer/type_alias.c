@@ -2,6 +2,7 @@
 #include "common/array_type.h"
 #include "common/errors.h"
 #include "common/memory.h"
+#include "common/nominal_type.h"
 #include "common/slice.h"
 #include "common/tuple_type.h"
 #include "compiler/analyzer/type.h"
@@ -33,6 +34,15 @@ static void register_type_alias(Analyzer* analyzer, ASTNode* ast)
     set_local_symbol(analyzer->current_scope, id, ast);
 }
 
+static void free_alias_arguments(Vector* arguments)
+{
+    for (size_t i = 0; i < arguments->count; i++) {
+        free_memory(arguments->data[i]);
+    }
+
+    free_vector(arguments);
+}
+
 static Type substitute_tuple_alias_arguments(Analyzer* analyzer, Type type, Vector* arguments)
 {
     TupleType* tuple = create_tuple_type(type.tuple->count);
@@ -40,6 +50,8 @@ static Type substitute_tuple_alias_arguments(Analyzer* analyzer, Type type, Vect
     for (size_t i = 0; i < tuple->count; i++) {
         tuple->elements[i] = type.tuple->elements[i];
         tuple->elements[i].type = substitute_alias_arguments(analyzer, tuple->elements[i].type, arguments);
+
+        resolve_named_type(analyzer, &tuple->elements[i].type, &tuple->elements[i].reference);
     }
 
     layout_tuple_type(tuple);
@@ -48,8 +60,51 @@ static Type substitute_tuple_alias_arguments(Analyzer* analyzer, Type type, Vect
     return (Type){.kind = TypeTuple, .tuple = tuple};
 }
 
+static Type resolve_nominal_reference(Analyzer* analyzer, Type type)
+{
+    const NominalType* nominal = type.nominal;
+
+    if (nominal->reference == RefNone || nominal->representation.kind != TypeString) {
+        return type;
+    }
+
+    NominalType* resolved = (NominalType*)nominal;
+    resolved->representation = get_string_slice_type(&analyzer->array_types);
+
+    return type;
+}
+
+static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* nominal, Vector* arguments)
+{
+    if (!nominal->argument_count || !arguments->count) {
+        return (Type){.kind = TypeNominal, .nominal = nominal};
+    }
+
+    Vector substituted;
+
+    init_vector(&substituted);
+
+    for (size_t i = 0; i < nominal->argument_count; i++) {
+        Type* argument = allocate_memory(sizeof(Type));
+        *argument = substitute_alias_arguments(analyzer, nominal->arguments[i], arguments);
+
+        push_vector_item(&substituted, argument);
+    }
+
+    Type representation = substitute_alias_arguments(analyzer, nominal->underlying, arguments);
+    Type type = get_nominal_type(&analyzer->nominal_types, nominal->declaration, representation, &substituted);
+
+    free_alias_arguments(&substituted);
+
+    return resolve_nominal_reference(analyzer, type);
+}
+
 static Type substitute_alias_arguments(Analyzer* analyzer, Type type, Vector* arguments)
 {
+    if (type.kind == TypeNominal) {
+        return substitute_nominal_arguments(analyzer, type.nominal, arguments);
+    }
+
     if (type.kind == TypeGeneric && type.generic_index < arguments->count) {
         return *(Type*)arguments->data[type.generic_index];
     }
@@ -150,9 +205,16 @@ static void resolve_alias_arguments(Analyzer* analyzer, Parser* parser, const Na
     }
 }
 
-static void resolve_alias_reference(ASTNode* alias, ReferenceType* reference, Token token)
+static void resolve_alias_reference(ASTNode* alias, Type type, ReferenceType* reference, Token token)
 {
-    if (alias->type_alias.reference_type == RefNone) {
+    ReferenceType target = alias->type_alias.reference_type;
+    bool nominal_reference = type.kind == TypeNominal && type.nominal->reference != RefNone;
+
+    if (nominal_reference) {
+        target = type.nominal->reference;
+    }
+
+    if (target == RefNone || (!reference && nominal_reference)) {
         return;
     }
 
@@ -160,17 +222,9 @@ static void resolve_alias_reference(ASTNode* alias, ReferenceType* reference, To
         semantic_token_error("Reference alias cannot be used in this type: ", token);
     }
 
-    *reference = alias->type_alias.reference_type;
+    *reference = target;
 }
 
-static void free_alias_arguments(Vector* arguments)
-{
-    for (size_t i = 0; i < arguments->count; i++) {
-        free_memory(arguments->data[i]);
-    }
-
-    free_vector(arguments);
-}
 
 void register_type_aliases(Analyzer* analyzer, Vector* nodes, size_t start)
 {
@@ -196,7 +250,7 @@ Type resolve_alias_conversion_type(Analyzer* analyzer, ASTNode* ast)
 
     resolve_type_alias(analyzer, alias);
 
-    if (alias->type_alias.reference_type != RefNone) {
+    if (alias->type_alias.reference_type != RefNone && !alias->type_alias.nominal) {
         semantic_token_error("Explicit type conversions require a value type: ", ast->function_call.token);
     }
 
@@ -205,6 +259,12 @@ Type resolve_alias_conversion_type(Analyzer* analyzer, ASTNode* ast)
 
 void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference)
 {
+    bool nominal_reference = type->kind == TypeNominal && type->nominal->reference != RefNone;
+
+    if (nominal_reference && reference && *reference == RefNone) {
+        *reference = type->nominal->reference;
+    }
+
     if (type->kind != TypeNamed) {
         return;
     }
@@ -216,9 +276,9 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
 
     resolve_alias_arguments(analyzer, &parser, named, alias, &arguments);
     resolve_type_alias(analyzer, alias);
-    resolve_alias_reference(alias, reference, named->token);
-
     *type = substitute_alias_arguments(analyzer, alias->type_alias.type_id, &arguments);
+
+    resolve_alias_reference(alias, *type, reference, named->token);
 
     resolve_alias_dimensions(&parser, named, alias, type);
     free_alias_arguments(&arguments);
@@ -243,6 +303,16 @@ void resolve_type_alias(Analyzer* analyzer, ASTNode* ast)
     resolve_type(analyzer, &ast->type_alias.type_id);
 
     analyzer->current_scope = previous;
+
+    if (ast->type_alias.nominal) {
+        size_t count = ast->type_alias.bindings.names.count;
+
+        ast->type_alias.type_id = add_nominal_type(
+            &analyzer->nominal_types, ast->type_alias.type_id, ast->type_alias.reference_type,
+            ast->type_alias.id->chars, count);
+        ast->type_alias.type_id = resolve_nominal_reference(analyzer, ast->type_alias.type_id);
+    }
+
     ast->type_alias.resolving = false;
     ast->type_alias.resolved = true;
 }

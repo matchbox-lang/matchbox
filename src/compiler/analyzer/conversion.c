@@ -1,7 +1,11 @@
 #include "compiler/analyzer/conversion.h"
 #include "common/array_type.h"
+#include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/ownership.h"
+#include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
@@ -47,6 +51,8 @@ static _Noreturn void unsupported_explicit_conversion_error(Token token, Type so
 
 static size_t get_array_argument_conversion_cost(ASTNode* argument, Type type)
 {
+    type = get_type_representation(type);
+
     if (argument->array.fill || argument->array.elements.count != type.array->count) {
         return SIZE_MAX;
     }
@@ -62,15 +68,19 @@ static size_t get_array_argument_conversion_cost(ASTNode* argument, Type type)
 
 static void apply_tuple_argument_type(ASTNode* argument, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     argument->tuple.type_id = type;
 
     for (size_t i = 0; i < argument->tuple.elements.count; i++) {
-        apply_analyzed_argument_type(argument->tuple.elements.data[i], type.tuple->elements[i].type);
+        apply_analyzed_argument_type(argument->tuple.elements.data[i], type_base.tuple->elements[i].type);
     }
 }
 
 static size_t get_float_literal_conversion_cost(ASTNode* floating, Type destination)
 {
+    destination = get_type_representation(destination);
+
     if (destination.kind == TypeF64) {
         return 1;
     }
@@ -84,6 +94,9 @@ static size_t get_float_literal_conversion_cost(ASTNode* floating, Type destinat
 
 static size_t get_scalar_argument_conversion_cost(ASTNode* argument, Type source, Type destination)
 {
+    Type source_base = get_type_representation(source);
+    Type destination_base = get_type_representation(destination);
+
     bool negative;
     ASTNode* integer = get_integer_literal(argument, &negative);
 
@@ -100,7 +113,11 @@ static size_t get_scalar_argument_conversion_cost(ASTNode* argument, Type source
         return get_float_literal_conversion_cost(floating, destination);
     }
 
-    return get_implicit_conversion_cost(source.kind, destination.kind);
+    if (source.kind == TypeNominal || destination.kind == TypeNominal) {
+        return SIZE_MAX;
+    }
+
+    return get_implicit_conversion_cost(source_base.kind, destination_base.kind);
 }
 
 static size_t get_tuple_element_conversion_cost(ASTNode* argument, TupleElement element)
@@ -114,7 +131,9 @@ static size_t get_tuple_element_conversion_cost(ASTNode* argument, TupleElement 
 
 static size_t get_tuple_argument_conversion_cost(ASTNode* argument, Type type)
 {
-    Type source = get_node_data_type(argument);
+    type = get_type_representation(type);
+
+    Type source = get_node_representation(argument);
     bool named = source.kind == TypeTuple && source.tuple->count && source.tuple->elements[0].name.length;
 
     if (named && !tuple_field_names_equal(source.tuple, type.tuple)) {
@@ -145,7 +164,9 @@ static void apply_array_type(ASTNode* ast, Type type)
 
 static void apply_slice_branch_type(ASTNode* branch, Type type, ReferenceType reference_type)
 {
-    if (!branch || !is_slice_type(type.kind)) {
+    Type type_base = get_type_representation(type);
+
+    if (!branch || !is_slice_type(type_base.kind)) {
         return;
     }
 
@@ -194,13 +215,38 @@ static void apply_match_declared_type(ASTNode* expression, Type type, ReferenceT
 
 static void apply_value_declared_type(ASTNode* expression, Type type, ReferenceType reference_type)
 {
-    if (is_slice_type(type.kind)) {
+    Type type_base = get_type_representation(type);
+
+    if (is_slice_type(type_base.kind)) {
         apply_slice_type(expression, type, reference_type);
 
         return;
     }
 
     apply_literal_type(expression, type);
+}
+
+static void consume_conversion_reference(ASTNode* expression)
+{
+    ReferenceType reference = get_reference_type(expression);
+
+    if (reference == RefExclusive && expression->type == ASTVariable) {
+        transfer_exclusive_reference(expression);
+    }
+}
+
+void analyze_conversion(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* expression = ast->conversion.expr;
+
+    analyze_node(analyzer, expression);
+
+    Type type = get_node_data_type(expression);
+    size_t slots = get_value_slot_count(type);
+
+    consume_owned_value(analyzer, expression);
+    copy_tuple_references(analyzer, ast, expression, 0, 0, slots);
+    consume_conversion_reference(expression);
 }
 
 void analyze_type_conversion(ASTNode* ast, Type destination)
@@ -214,16 +260,54 @@ void analyze_type_conversion(ASTNode* ast, Type destination)
 
     ASTNode* expression = ast->function_call.args.data[0];
     Type source = get_node_data_type(expression);
-    bool supported = can_explicitly_convert_type(source.kind, destination.kind);
+    Type representation = get_type_representation(source);
+    Type target = get_type_representation(destination);
+    bool nominal_conversion = source.kind == TypeNominal || destination.kind == TypeNominal;
+    bool same_base = nominal_conversion && types_equal(representation, target);
+    bool supported = same_base || can_explicitly_convert_type(representation.kind, target.kind);
     ReferenceType reference = get_reference_type(expression);
 
     if (!supported) {
         unsupported_explicit_conversion_error(token, source, destination);
     }
 
-    if (reference != RefNone) {
-        semantic_error("Explicit type conversions require a value", token);
+    ReferenceType destination_reference = RefNone;
+
+    if (destination.kind == TypeNominal) {
+        destination_reference = destination.nominal->reference;
     }
+
+    if (reference != destination_reference) {
+        semantic_error("Explicit type conversion reference does not match its target", token);
+    }
+
+    Type referent = get_reference_target_type(source);
+    Type reference_target = get_reference_target_type(destination);
+
+    bool matching_reference = destination_reference == RefNone;
+
+    Type underlying = destination;
+
+    if (destination.kind == TypeNominal) {
+        underlying = get_type_representation(reference_target);
+    }
+
+    if (destination_reference != RefNone && underlying.kind == TypeString) {
+        ASTNode* origin = get_reference_origin_from_expression(expression);
+
+        referent = get_node_data_type(origin ? origin : expression);
+    }
+
+    if (destination_reference != RefNone) {
+        matching_reference = types_equal(referent, reference_target);
+    }
+
+    if (!matching_reference) {
+        unsupported_explicit_conversion_error(token, source, destination);
+    }
+
+    consume_conversion_reference(expression);
+
 
     free_type_argument_vector(&ast->function_call.type_args);
     free_string_object(ast->function_call.id);
@@ -234,36 +318,50 @@ void analyze_type_conversion(ASTNode* ast, Type destination)
     ast->conversion.expr = expression;
     ast->conversion.token = token;
     ast->conversion.type_id = destination;
+    ast->conversion.reference_type = destination_reference;
 }
 
 void apply_analyzed_argument_type(ASTNode* argument, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     apply_literal_type(argument, type);
 
-    if (is_tuple_literal(argument) && type.kind == TypeTuple) {
+    if (is_tuple_literal(argument) && type_base.kind == TypeTuple) {
         apply_tuple_argument_type(argument, type);
 
         return;
     }
 
-    if (argument->type != ASTArray || type.kind != TypeArray || argument->array.fill) {
+    if (argument->type != ASTArray || type_base.kind != TypeArray || argument->array.fill) {
         return;
     }
 
     for (size_t i = 0; i < argument->array.elements.count; i++) {
-        apply_analyzed_argument_type(argument->array.elements.data[i], type.array->element_type);
+        apply_analyzed_argument_type(argument->array.elements.data[i], type_base.array->element_type);
     }
 }
 
 void apply_declared_type(ASTNode* expression, Type type, ReferenceType reference_type)
 {
+    Type type_base = get_type_representation(type);
+
     if (expression->type == ASTPrefix && expression->prefix.operator.type == TokenKeywordConst) {
         apply_declared_type(expression->prefix.expr, type, reference_type);
 
         return;
     }
 
-    if (type.kind == TypeUnknown) {
+    if (type_base.kind == TypeUnknown) {
+        return;
+    }
+
+    bool nominal_reference = type.kind == TypeNominal && type.nominal->reference != RefNone;
+    bool prefix_reference = expression->type == ASTPrefix && get_reference_type(expression) != RefNone;
+
+    if (nominal_reference && prefix_reference && !is_slice_type(type_base.kind)) {
+        expression->prefix.type_id = type;
+
         return;
     }
 
@@ -282,6 +380,8 @@ void apply_declared_type(ASTNode* expression, Type type, ReferenceType reference
 
 bool apply_integer_literal_type(ASTNode* expression, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     bool negative;
     ASTNode* literal = get_integer_literal(expression, &negative);
 
@@ -289,18 +389,18 @@ bool apply_integer_literal_type(ASTNode* expression, Type type)
         return false;
     }
 
-    if (negative && is_integer_type(type.kind) && !is_signed_integer_type(type.kind)) {
+    if (negative && is_integer_type(type_base.kind) && !is_signed_integer_type(type_base.kind)) {
         negative_unsigned_integer_error(literal->integer_literal.token);
     }
 
     bool fits_integer = integer_literal_fits_type(literal->integer_literal.value, negative, type);
     bool fits_float = integer_literal_fits_float(literal->integer_literal.value, type);
 
-    if (is_float_type(type.kind) && !fits_float) {
+    if (is_float_type(type_base.kind) && !fits_float) {
         integer_literal_not_representable_error(literal->integer_literal.token, type);
     }
 
-    if (is_integer_type(type.kind) && !fits_integer) {
+    if (is_integer_type(type_base.kind) && !fits_integer) {
         integer_literal_out_of_range_error(literal->integer_literal.token, type);
     }
 
@@ -311,13 +411,28 @@ bool apply_integer_literal_type(ASTNode* expression, Type type)
 
 void apply_literal_type(ASTNode* expression, Type type)
 {
-    if (is_tuple_literal(expression) && type.kind == TypeTuple) {
+    Type type_base = get_type_representation(type);
+    Type source = get_node_representation(expression);
+
+    if (expression->type == ASTBoolean && source.kind == type_base.kind) {
+        expression->boolean_literal.type_id = type;
+    }
+
+    if (expression->type == ASTCharacter && source.kind == type_base.kind) {
+        expression->character_literal.type_id = type;
+    }
+
+    if (expression->type == ASTString && source.kind == type_base.kind) {
+        expression->string_literal.type_id = type;
+    }
+
+    if (is_tuple_literal(expression) && type_base.kind == TypeTuple) {
         expression->tuple.type_id = type;
 
         return;
     }
 
-    if (expression->type == ASTArray && is_array_type(type.kind)) {
+    if (expression->type == ASTArray && is_array_type(type_base.kind)) {
         apply_array_type(expression, type);
 
         return;
@@ -329,17 +444,17 @@ void apply_literal_type(ASTNode* expression, Type type)
         return;
     }
 
-    if (is_integer_type(type.kind) || is_float_type(type.kind)) {
+    if (is_integer_type(type_base.kind) || is_float_type(type_base.kind)) {
         apply_integer_literal_type(expression, type);
     }
 
     expression = get_float_literal(expression);
 
-    if (!expression || !is_float_type(type.kind)) {
+    if (!expression || !is_float_type(type_base.kind)) {
         return;
     }
 
-    if (type.kind == TypeF32 && expression->float_literal.value > FLT_MAX) {
+    if (type_base.kind == TypeF32 && expression->float_literal.value > FLT_MAX) {
         float_literal_out_of_range_error(expression->float_literal.token, type);
     }
 
@@ -348,21 +463,28 @@ void apply_literal_type(ASTNode* expression, Type type)
 
 size_t get_argument_conversion_cost(ASTNode* argument, Type type)
 {
+    Type type_base = get_type_representation(type);
+
     Type source = get_node_data_type(argument);
+    Type source_base = get_type_representation(source);
 
     if (types_equal(source, type)) {
         return 0;
     }
 
-    if (is_tuple_literal(argument) && type.kind == TypeTuple) {
+    if (source.kind == TypeNominal) {
+        return SIZE_MAX;
+    }
+
+    if (is_tuple_literal(argument) && type_base.kind == TypeTuple) {
         return get_tuple_argument_conversion_cost(argument, type);
     }
 
-    if (argument->type == ASTArray && type.kind == TypeArray) {
+    if (argument->type == ASTArray && type_base.kind == TypeArray) {
         return get_array_argument_conversion_cost(argument, type);
     }
 
-    if (source.kind == type.kind) {
+    if (source_base.kind == type_base.kind && type.kind != TypeNominal) {
         return SIZE_MAX;
     }
 
@@ -371,6 +493,8 @@ size_t get_argument_conversion_cost(ASTNode* argument, Type type)
 
 void infer_conversion_literal(ASTNode* ast, Type destination)
 {
+    destination = get_type_representation(destination);
+
     TypeKind kind = destination.kind;
     size_t count = count_vector(&ast->function_call.args);
 
@@ -379,7 +503,7 @@ void infer_conversion_literal(ASTNode* ast, Type destination)
     }
 
     ASTNode* expression = ast->function_call.args.data[0];
-    Type source = get_node_data_type(expression);
+    Type source = get_node_representation(expression);
 
     if (source.kind == TypeUnknown && expression->type == ASTInteger) {
         apply_integer_literal_type(expression, (Type){.kind = TypeU64});

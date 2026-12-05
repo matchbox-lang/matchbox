@@ -168,6 +168,23 @@ static bool should_display_repl_statement(ASTNode* ast, bool is_last)
     return type.kind != TypeVoid;
 }
 
+static void compile_repl_print(Compiler* compiler, ASTNode* ast, Operand value)
+{
+    Type argument_type = get_node_representation(ast);
+    void* items[] = {ast};
+    Vector args = {.data = items, .capacity = 1, .count = 1};
+    const Builtin* builtin = resolve_builtin("print", &argument_type, 1);
+    size_t position = find_builtin_call_position(compiler, builtin, &args);
+
+    if (position == SIZE_MAX) {
+        position = add_builtin_call(compiler, builtin, &args);
+    }
+
+    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
+
+    compile_call_with_argument(compiler, function, position, value, true);
+}
+
 static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_last)
 {
     bool display = should_display_repl_statement(ast, is_last);
@@ -182,19 +199,7 @@ static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_las
         return;
     }
 
-    Type argument_type = get_node_representation(ast);
-    void* items[] = {ast};
-    Vector args = {.data = items, .capacity = 1, .count = 1};
-    const Builtin* builtin = resolve_builtin("print", &argument_type, 1);
-    size_t position = find_builtin_call_position(compiler, builtin, &args);
-
-    if (position == SIZE_MAX) {
-        position = add_builtin_call(compiler, builtin, &args);
-    }
-
-    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
-
-    compile_call_with_argument(compiler, function, position, value, true);
+    compile_repl_print(compiler, ast, value);
 }
 
 void compile_block_level_statements(Compiler* compiler, Vector* nodes)
@@ -231,6 +236,26 @@ Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
     return result;
 }
 
+static Operand compile_temporary_reference(Compiler* compiler, ASTNode* ast)
+{
+    Operand value = compile_expression(compiler, ast, false);
+    int value_register = allocate_registers(compiler, value.slots);
+
+    emit_operand_mov(compiler, value_register, value);
+    emit_instruction(compiler, OpRefl, value.reg, value_register, 0);
+
+    return make_operand(value.reg, true);
+}
+
+static Operand compile_reference_call(Compiler* compiler, ASTNode* ast)
+{
+    uint16_t position = get_function_position(compiler, ast->function_call.symbol);
+    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
+    Vector* params = &ast->function_call.symbol->function_definition.params;
+
+    return compile_call(compiler, function, position, &ast->function_call.args, params, false);
+}
+
 Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
@@ -256,13 +281,7 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
     }
 
     if (get_reference_type(ast) == RefNone && ast->type != ASTVariable) {
-        Operand value = compile_expression(compiler, ast, false);
-        int value_register = allocate_registers(compiler, value.slots);
-
-        emit_operand_mov(compiler, value_register, value);
-        emit_instruction(compiler, OpRefl, value.reg, value_register, 0);
-
-        return make_operand(value.reg, true);
+        return compile_temporary_reference(compiler, ast);
     }
 
     if (ast->type == ASTPrefix) {
@@ -274,11 +293,7 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
     }
 
     if (ast->type == ASTFunctionCall) {
-        uint16_t position = get_function_position(compiler, ast->function_call.symbol);
-        FunctionObject* function = get_vector_at(&compiler->module->functions, position);
-        Vector* params = &ast->function_call.symbol->function_definition.params;
-
-        return compile_call(compiler, function, position, &ast->function_call.args, params, false);
+        return compile_reference_call(compiler, ast);
     }
 
     return no_operand();

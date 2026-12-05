@@ -416,18 +416,8 @@ static bool compile_arguments(Compiler* compiler, Vector* args, Vector* params)
     return compile_fixed_arguments(compiler, args, params);
 }
 
-static FunctionObject* create_defined_function_object(ASTNode* ast)
+static void initialize_function_return_layout(FunctionObject* function, ASTNode* ast)
 {
-    ASTNode* body = ast->function_definition.body;
-    FunctionObject* function = create_function_object();
-    function->param_count = 0;
-
-    for (size_t i = 0; i < count_vector(&ast->function_definition.params); i++) {
-        function->param_count += get_node_slot_count(
-            get_vector_at(&ast->function_definition.params, i)
-        );
-    }
-
     Type return_type = get_node_representation(ast);
     function->return_count = get_value_slot_count(return_type);
 
@@ -443,10 +433,20 @@ static FunctionObject* create_defined_function_object(ASTNode* ast)
         function->return_count = 0;
     }
 
-    if (ast->function_definition.return_reference_type != RefNone
-        && !is_slice_type(return_kind)) {
+    bool reference_result = ast->function_definition.return_reference_type != RefNone && !is_slice_type(return_kind);
+
+    if (reference_result) {
         function->return_count = 1;
     }
+}
+
+static FunctionObject* create_defined_function_object(ASTNode* ast)
+{
+    ASTNode* body = ast->function_definition.body;
+    FunctionObject* function = create_function_object();
+    function->param_count = get_parameter_slot_count(&ast->function_definition.params);
+
+    initialize_function_return_layout(function, ast);
 
     function->local_count = get_max_local_count(body->compound.scope);
     int base = get_call_area_count(function);
@@ -772,12 +772,40 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     compiler->peephole_barrier = previous_peephole_barrier;
 }
 
+static void emit_return_value(Compiler* compiler, Type return_type, Operand value, bool reference)
+{
+    if (return_type.kind == TypeTuple && !reference) {
+        int output = compiler->function->param_count - 1;
+        Operand buffer = make_operand(output, false);
+
+        store_tuple_slots(compiler, buffer, value, 0);
+        emit_ret(compiler);
+
+        return;
+    }
+
+    if (is_slice_type(return_type.kind)) {
+        int output = compiler->function->param_count - 1;
+        Opcode store = sizeof(Value) == 8 ? OpStmi64 : OpStmi32;
+
+        emit_instruction(compiler, OpStr, value.reg, output, 0);
+        emit_instruction(compiler, store, value.reg + 1, output, sizeof(Value));
+        emit_ret(compiler);
+
+        return;
+    }
+
+    emit_retv(compiler, value);
+}
+
 void compile_return_statement(Compiler* compiler, ASTNode* ast)
 {
     if (is_none(ast->return_statement.expr)) {
         compiler->register_count = compiler->frame_base_count;
 
-        return emit_ret(compiler);
+        emit_ret(compiler);
+
+        return;
     }
 
     bool reference = get_reference_type(ast->return_statement.expr) != RefNone;
@@ -786,23 +814,7 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     return_type = get_type_representation(return_type);
     Operand value = compile_converted_expression(compiler, ast->return_statement.expr, return_type, reference);
 
-    if (return_type.kind == TypeTuple && !reference) {
-        int output = compiler->function->param_count - 1;
-        Operand buffer = make_operand(output, false);
-
-        store_tuple_slots(compiler, buffer, value, 0);
-        emit_ret(compiler);
-    } else if (is_slice_type(return_type.kind)) {
-        int output = compiler->function->param_count - 1;
-        Opcode store = sizeof(Value) == 8 ? OpStmi64 : OpStmi32;
-
-        emit_instruction(compiler, OpStr, value.reg, output, 0);
-        emit_instruction(compiler, store, value.reg + 1, output, sizeof(Value));
-        emit_ret(compiler);
-    } else {
-        emit_retv(compiler, value);
-    }
-
+    emit_return_value(compiler, return_type, value, reference);
     release_operand(compiler, value);
     compiler->register_count = compiler->frame_base_count;
 }

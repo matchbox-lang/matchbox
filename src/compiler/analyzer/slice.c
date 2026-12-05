@@ -176,6 +176,25 @@ static void validate_nominal_string_reference(ASTNode* ast, Type declared)
     }
 }
 
+static void validate_declared_slice_type(ASTNode* ast, Type source, Type source_base, Type type)
+{
+    Type declared = ast->slice.type_id;
+    Type declared_base = get_type_representation(declared);
+    bool nominal_view = source.kind == TypeNominal || declared.kind == TypeNominal;
+    bool borrow = ast->slice.token.type == TokenAmpersand || ast->slice.token.type == TokenCircumflex;
+    bool implicit_view = !borrow && !ast->slice.start && !ast->slice.end && is_slice_type(source_base.kind);
+
+    if (nominal_view && implicit_view && !types_equal(source, declared)) {
+        semantic_error("Slice nominal type does not match", ast->slice.token);
+    }
+
+    if (declared_base.kind != TypeUnknown && !types_equal(declared_base, type)) {
+        semantic_error("Slice element type does not match", ast->slice.token);
+    }
+
+    validate_nominal_string_reference(ast, declared);
+}
+
 static bool resolve_slice_type(Analyzer* analyzer, ASTNode* ast)
 {
     Type source = get_node_data_type(ast->slice.expr);
@@ -192,20 +211,8 @@ static bool resolve_slice_type(Analyzer* analyzer, ASTNode* ast)
     Type type = get_slice_source_type(analyzer, source);
 
     Type declared = ast->slice.type_id;
-    Type declared_base = get_type_representation(declared);
-    bool nominal_view = source.kind == TypeNominal || declared.kind == TypeNominal;
-    bool borrow = ast->slice.token.type == TokenAmpersand || ast->slice.token.type == TokenCircumflex;
-    bool implicit_view = !borrow && !ast->slice.start && !ast->slice.end && is_slice_type(source_base.kind);
 
-    if (nominal_view && implicit_view && !types_equal(source, declared)) {
-        semantic_error("Slice nominal type does not match", ast->slice.token);
-    }
-
-    if (declared_base.kind != TypeUnknown && !types_equal(declared_base, type)) {
-        semantic_error("Slice element type does not match", ast->slice.token);
-    }
-
-    validate_nominal_string_reference(ast, declared);
+    validate_declared_slice_type(ast, source, source_base, type);
 
     ast->slice.type_id = declared.kind == TypeNominal ? declared : type;
 

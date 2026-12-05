@@ -20,7 +20,6 @@ void check_register_count(Compiler* compiler, int count);
 Operand dereference_operand(Compiler* compiler, Operand operand, size_t slots);
 _Noreturn void function_register_index_overflow_error(const char* name);
 ASTNode* get_current_function_definition(Compiler* compiler);
-size_t get_node_slot_count(ASTNode* ast);
 bool is_compiling_top_level(Compiler* compiler);
 Operand make_operand(int reg, bool temporary);
 Operand make_slice_operand(int reg, bool temporary);

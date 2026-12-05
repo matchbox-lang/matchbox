@@ -146,6 +146,23 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
     push_vector_item(&ast->tuple.elements, element);
 }
 
+void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference_type)
+{
+    ASTNode* expression = ast->function_call.args.data[0];
+    Token token = ast->function_call.token;
+
+    free_type_argument_vector(&ast->function_call.type_args);
+    free_string_object(ast->function_call.id);
+    free_vector(&ast->function_call.args);
+    free_vector(&ast->function_call.reference_origins);
+
+    ast->type = ASTConversion;
+    ast->conversion.expr = expression;
+    ast->conversion.token = token;
+    ast->conversion.type_id = type;
+    ast->conversion.reference_type = reference_type;
+}
+
 void convert_tuple_initializer(ASTNode* ast, Type type)
 {
     Vector elements = ast->function_call.args;
@@ -767,6 +784,18 @@ Type get_parameter_argument_type(ASTNode* parameter)
     }
 
     return parameter->parameter.type_id;
+}
+
+size_t get_parameter_slot_count(const Vector* params)
+{
+    size_t slots = 0;
+
+    for (size_t i = 0; i < params->count; i++) {
+        ASTNode* parameter = params->data[i];
+        slots += get_node_slot_count(parameter);
+    }
+
+    return slots;
 }
 
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)

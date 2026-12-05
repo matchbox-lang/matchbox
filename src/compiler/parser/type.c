@@ -55,15 +55,8 @@ void consume_type(Parser* parser)
     consume(parser, parser->current_token.type);
 }
 
-bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_type)
+static bool parse_declared_base_type(Parser* parser, Type* type, ReferenceType reference_type)
 {
-    *reference_type = parse_reference_type(parser);
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    bool complete = true;
     TypeKind kind = get_token_data_type(parser->current_token.type);
 
     if (kind == TypeVoid) {
@@ -73,23 +66,54 @@ bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_ty
     *type = (Type){.kind = kind};
 
     if (parser->current_token.type == TokenLparen) {
-        complete = parse_tuple_type(parser, type);
-    } else if (parser->current_token.type == TokenIdentifier) {
-        *type = parse_named_type(parser, parser->current_token, *reference_type, &complete);
-    } else {
-        consume_type(parser);
+        return parse_tuple_type(parser, type);
     }
 
-    complete = complete && parse_dimensions(parser, type);
+    if (parser->current_token.type == TokenIdentifier) {
+        bool complete = true;
+        *type = parse_named_type(parser, parser->current_token, reference_type, &complete);
 
-    if (type->kind == TypeArray && *reference_type != RefNone
-        && type->array->dimensions && !type->array->dimensions->data[0]) {
+        return complete;
+    }
+
+    consume_type(parser);
+
+    return true;
+}
+
+static void apply_declared_reference_type(Type* type, ReferenceType reference_type)
+{
+    if (reference_type == RefNone) {
+        return;
+    }
+
+    if (type->kind == TypeString) {
+        type->kind = TypeStringSlice;
+
+        return;
+    }
+
+    if (type->kind != TypeArray || !type->array->dimensions) {
+        return;
+    }
+
+    if (!type->array->dimensions->data[0]) {
         type->kind = TypeArraySlice;
     }
+}
 
-    if (type->kind == TypeString && *reference_type != RefNone) {
-        type->kind = TypeStringSlice;
+bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_type)
+{
+    *reference_type = parse_reference_type(parser);
+
+    if (is_end_of_file(parser)) {
+        return false;
     }
+
+    bool complete = parse_declared_base_type(parser, type, *reference_type);
+    complete = complete && parse_dimensions(parser, type);
+
+    apply_declared_reference_type(type, *reference_type);
 
     return complete;
 }

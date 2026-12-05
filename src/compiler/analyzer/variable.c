@@ -136,6 +136,26 @@ static void validate_assignment_type(ASTNode* ast, ASTNode* symbol)
     semantic_token_error("Assignment type does not match binding ", ast->assignment.token);
 }
 
+static void validate_array_compound_elements(Type left, Type right, Token token, Token operator)
+{
+    Type left_leaf = get_array_leaf_type(left);
+    Type left_leaf_base = get_type_representation(left_leaf);
+    Type right_leaf = get_array_leaf_type(right);
+    bool compatible = types_equal(left_leaf, right_leaf) || can_implicitly_widen_type(right_leaf, left_leaf);
+    bool numeric = is_integer_type(left_leaf_base.kind) || is_float_type(left_leaf_base.kind);
+
+    if (!compatible || !numeric) {
+        semantic_error("Array compound assignment requires compatible numeric elements", token);
+    }
+
+    Type operand_type;
+    Type result_type = analyze_binary_operand_types(operator, left_leaf, right_leaf, &operand_type);
+
+    if (!types_equal(result_type, left_leaf)) {
+        semantic_error("Array compound assignment cannot change element type", token);
+    }
+}
+
 static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
 {
     Type left = get_node_data_type(symbol);
@@ -154,22 +174,7 @@ static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
         semantic_error("Array compound assignment requires matching array shapes", ast->assignment.operator);
     }
 
-    Type left_leaf = get_array_leaf_type(left);
-    Type left_leaf_base = get_type_representation(left_leaf);
-    Type right_leaf = get_array_leaf_type(right);
-    bool compatible = types_equal(left_leaf, right_leaf) || can_implicitly_widen_type(right_leaf, left_leaf);
-    bool numeric = is_integer_type(left_leaf_base.kind) || is_float_type(left_leaf_base.kind);
-
-    if (!compatible || !numeric) {
-        semantic_error("Array compound assignment requires compatible numeric elements", ast->assignment.operator);
-    }
-
-    Type operand_type;
-    Type result_type = analyze_binary_operand_types(operator, left_leaf, right_leaf, &operand_type);
-
-    if (!types_equal(result_type, left_leaf)) {
-        semantic_error("Array compound assignment cannot change element type", ast->assignment.operator);
-    }
+    validate_array_compound_elements(left, right, ast->assignment.operator, operator);
 
     validate_assignment_target(ast, symbol);
     validate_compound_assignment_target(ast, symbol);

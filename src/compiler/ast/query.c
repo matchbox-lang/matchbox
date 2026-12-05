@@ -129,6 +129,17 @@ Type get_node_representation(const ASTNode* ast)
     return get_type_representation(type);
 }
 
+size_t get_node_slot_count(const ASTNode* ast)
+{
+    Type type = get_node_representation(ast);
+
+    if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
+        return 1;
+    }
+
+    return get_value_slot_count(type);
+}
+
 size_t get_ownership_binding_offset(const ASTNode* ast)
 {
     if (ast->type != ASTIndex && ast->type != ASTIndexAssignment) {

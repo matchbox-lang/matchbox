@@ -263,6 +263,23 @@ void activate_reference_access(ASTNode* ast)
     }
 }
 
+static void apply_nominal_reference_type(ASTNode* ast, Type expected, Token token)
+{
+    if (expected.kind != TypeNominal) {
+        return;
+    }
+
+    Type actual = get_node_data_type(ast);
+
+    Type target = get_reference_target_type(expected);
+
+    if (!types_equal(actual, target)) {
+        semantic_token_error("Nominal reference target does not match ", token);
+    }
+
+    ast->prefix.type_id = expected;
+}
+
 void analyze_reference(Analyzer* analyzer, ASTNode* ast)
 {
     Type expected = ast->prefix.type_id;
@@ -284,19 +301,7 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     track_variable_read(symbol);
     resolve_string_reference_type(analyzer, ast);
 
-    if (expected.kind != TypeNominal) {
-        return;
-    }
-
-    Type actual = get_node_data_type(ast);
-
-    Type target = get_reference_target_type(expected);
-
-    if (!types_equal(actual, target)) {
-        semantic_token_error("Nominal reference target does not match ", variable->variable.token);
-    }
-
-    ast->prefix.type_id = expected;
+    apply_nominal_reference_type(ast, expected, variable->variable.token);
 }
 
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)

@@ -387,7 +387,7 @@ static void append_array_binary_element(ASTNode* result, ASTNode* binary, ASTNod
     push_vector_item(&result->array.elements, element);
 }
 
-static bool expand_literal_array_binary(ASTNode* ast)
+static bool can_expand_literal_array_binary(ASTNode* ast, size_t* count)
 {
     Type type = ast->binary.type_id;
     Type type_base = get_type_representation(type);
@@ -404,7 +404,7 @@ static bool expand_literal_array_binary(ASTNode* ast)
     }
 
     size_t size = get_type_storage_size(type);
-    size_t count = size / stride;
+    *count = size / stride;
     ASTNode* left = ast->binary.left_expr;
     ASTNode* right = ast->binary.right_expr;
     Type left_type = get_node_representation(left);
@@ -414,10 +414,18 @@ static bool expand_literal_array_binary(ASTNode* ast)
         return false;
     }
 
-    if (count > ARRAY_BINARY_EXPANSION_LIMIT || !is_literal_array_tree(left) || !is_literal_array_tree(right)) {
+    if (*count > ARRAY_BINARY_EXPANSION_LIMIT || !is_literal_array_tree(left) || !is_literal_array_tree(right)) {
         return false;
     }
 
+    return true;
+}
+
+static ASTNode* create_expanded_array_binary(ASTNode* ast, size_t count)
+{
+    ASTNode* left = ast->binary.left_expr;
+    ASTNode* right = ast->binary.right_expr;
+    Type type = ast->binary.type_id;
     Vector left_literals;
     Vector right_literals;
 
@@ -434,6 +442,22 @@ static bool expand_literal_array_binary(ASTNode* ast)
 
     free_vector(&left_literals);
     free_vector(&right_literals);
+
+    return result;
+}
+
+static bool expand_literal_array_binary(ASTNode* ast)
+{
+    size_t count;
+
+    if (!can_expand_literal_array_binary(ast, &count)) {
+        return false;
+    }
+
+    ASTNode* left = ast->binary.left_expr;
+    ASTNode* right = ast->binary.right_expr;
+    ASTNode* result = create_expanded_array_binary(ast, count);
+
     free_ast_node(left);
     free_ast_node(right);
     replace_ast_node(ast, result);

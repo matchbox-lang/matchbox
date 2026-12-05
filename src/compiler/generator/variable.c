@@ -330,10 +330,22 @@ Operand compile_variable(Compiler* compiler, ASTNode* ast)
     return load_variable_value(compiler, symbol);
 }
 
+static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, size_t slots)
+{
+    Type type = get_node_representation(ast);
+
+    if (is_none(ast->variable_definition.expr)) {
+        return compile_zero_value(compiler, type, slots);
+    }
+
+    bool reference = get_reference_type(ast) != RefNone;
+
+    return compile_converted_expression(compiler, ast->variable_definition.expr, type, reference);
+}
+
 void compile_variable_definition(Compiler* compiler, ASTNode* ast)
 {
     ast->variable_definition.register_position = compiler->register_count;
-    Operand value;
     size_t slots = get_node_slot_count(ast);
     bool unused = ast->variable_definition.read_count == ast->variable_definition.discarded_read_count;
     bool constant_binding = ast->variable_definition.binding_type == BindingConstant;
@@ -344,14 +356,7 @@ void compile_variable_definition(Compiler* compiler, ASTNode* ast)
         return;
     }
 
-    if (is_none(ast->variable_definition.expr)) {
-        Type type = get_node_representation(ast);
-        value = compile_zero_value(compiler, type, slots);
-    } else {
-        bool reference = get_reference_type(ast) != RefNone;
-        value = compile_converted_expression(
-            compiler, ast->variable_definition.expr, get_node_representation(ast), reference);
-    }
+    Operand value = compile_variable_initializer(compiler, ast, slots);
 
     if (!value.temporary) {
         int reg = allocate_registers(compiler, slots);

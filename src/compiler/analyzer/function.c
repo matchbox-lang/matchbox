@@ -646,6 +646,30 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
     return resolve_alias_conversion_type(analyzer, ast);
 }
 
+static void apply_aggregate_conversion_type(ASTNode* argument, Type destination, Type destination_base,
+    bool single_field)
+{
+    if (destination_base.kind == TypeArray) {
+        apply_declared_type(argument, destination, RefNone);
+    }
+
+    if (single_field) {
+        TupleElement element = destination_base.tuple->elements[0];
+
+        apply_declared_type(argument, element.type, element.reference);
+    }
+}
+
+static void complete_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
+    Type destination)
+{
+    size_t slots = get_value_slot_count(source);
+
+    consume_owned_value(analyzer, argument);
+    copy_tuple_references(analyzer, ast, argument, 0, 0, slots);
+    analyze_type_conversion(ast, destination);
+}
+
 static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type destination)
 {
     Type destination_base = get_type_representation(destination);
@@ -658,16 +682,7 @@ static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type 
 
     ASTNode* argument = ast->function_call.args.data[0];
 
-    if (destination_base.kind == TypeArray) {
-        apply_declared_type(argument, destination, RefNone);
-    }
-
-    if (single_field) {
-        TupleElement element = destination_base.tuple->elements[0];
-
-        apply_declared_type(argument, element.type, element.reference);
-    }
-
+    apply_aggregate_conversion_type(argument, destination, destination_base, single_field);
     analyze_node(analyzer, argument);
 
     Type source = get_node_data_type(argument);
@@ -689,11 +704,7 @@ static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type 
         return false;
     }
 
-    size_t slots = get_value_slot_count(source);
-
-    consume_owned_value(analyzer, argument);
-    copy_tuple_references(analyzer, ast, argument, 0, 0, slots);
-    analyze_type_conversion(ast, destination);
+    complete_aggregate_conversion(analyzer, ast, argument, source, destination);
 
     return true;
 }

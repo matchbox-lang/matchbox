@@ -164,38 +164,39 @@ static bool get_literal_match_value(ASTNode* ast, uint64_t* value)
     return true;
 }
 
-static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject)
+static bool can_use_literal_match_alternatives(ASTNode* ast, MatchArm* arm, Operand subject)
 {
-    if (!arm->pattern) {
-        return 0;
-    }
-
     Type subject_type = get_node_representation(ast->match.subject);
     size_t subject_size = get_integer_type_size(subject_type.kind);
 
-    if (ast->match.subject && subject.slots == 1 && is_match_alternative(arm->pattern)
-        && is_literal_match_pattern(arm->pattern) && subject_size != 8) {
-        return compile_match_alternative_condition(compiler, arm->pattern, subject);
+    if (!ast->match.subject || subject.slots != 1 || !is_match_alternative(arm->pattern)) {
+        return false;
     }
 
+    return is_literal_match_pattern(arm->pattern) && subject_size != 8;
+}
+
+static bool requires_match_condition(ASTNode* ast, MatchArm* arm)
+{
     Type pattern_type = get_node_representation(arm->pattern);
     bool numeric_compare = get_integer_type_size(pattern_type.kind) == 8 || is_float_type(pattern_type.kind);
 
-    if (!ast->match.subject || is_match_alternative(arm->pattern) || !can_use_direct_match_branch(arm) || numeric_compare) {
-        Operand condition = compile_match_condition(compiler, ast, arm, subject);
-        size_t next_jump = emit_condition_jump(compiler, condition);
-        release_operand(compiler, condition);
-
-        return next_jump;
+    if (!ast->match.subject || is_match_alternative(arm->pattern) || !can_use_direct_match_branch(arm)) {
+        return true;
     }
 
+    return numeric_compare;
+}
+
+static size_t compile_direct_match_branch(Compiler* compiler, ASTNode* ast, Operand subject)
+{
     uint64_t pattern_value;
 
-    if (subject.slots == 1 && get_literal_match_value(arm->pattern, &pattern_value) && pattern_value == 0) {
+    if (subject.slots == 1 && get_literal_match_value(ast, &pattern_value) && pattern_value == 0) {
         return emit_jump(compiler, OpBnz, subject.reg);
     }
 
-    Operand pattern = compile_expression(compiler, arm->pattern, false);
+    Operand pattern = compile_expression(compiler, ast, false);
     Operand condition = emit_immediate_comparison(compiler, OpEq, subject, pattern);
 
     if (condition.reg >= 0) {
@@ -213,6 +214,28 @@ static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, Matc
     release_operand(compiler, pattern);
 
     return next_jump;
+}
+
+static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject)
+{
+    if (!arm->pattern) {
+        return 0;
+    }
+
+    if (can_use_literal_match_alternatives(ast, arm, subject)) {
+        return compile_match_alternative_condition(compiler, arm->pattern, subject);
+    }
+
+    if (requires_match_condition(ast, arm)) {
+        Operand condition = compile_match_condition(compiler, ast, arm, subject);
+        size_t next_jump = emit_condition_jump(compiler, condition);
+
+        release_operand(compiler, condition);
+
+        return next_jump;
+    }
+
+    return compile_direct_match_branch(compiler, arm->pattern, subject);
 }
 
 static void store_match_binding(Compiler* compiler, ASTNode* binding, Operand subject)

@@ -124,17 +124,6 @@ ASTNode* get_current_function_definition(Compiler* compiler)
     return NULL;
 }
 
-size_t get_node_slot_count(ASTNode* ast)
-{
-    Type type = get_node_representation(ast);
-
-    if (get_reference_type(ast) != RefNone && !is_slice_type(type.kind)) {
-        return 1;
-    }
-
-    return get_value_slot_count(type);
-}
-
 bool is_compiling_top_level(Compiler* compiler)
 {
     return compiler->function == get_vector_at(&compiler->module->functions, 0);

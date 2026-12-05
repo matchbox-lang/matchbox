@@ -154,6 +154,31 @@ static Operand emit_unary_operand(Compiler* compiler, Opcode opcode, Operand ope
     return operand.slots == 2 ? make_wide_operand(destination, true) : make_operand(destination, true);
 }
 
+static Operand compile_scalar_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type)
+{
+    TokenType operator_type = ast->binary.operator.type;
+    Type type = ast->binary.operand_type;
+    type = get_type_representation(type);
+    Type result_type = ast->binary.type_id;
+    result_type = get_type_representation(result_type);
+    bool concatenation = result_type.kind == TypeString;
+    Type left_destination = concatenation ? left_type : type;
+    Type right_destination = concatenation ? right_type : type;
+    Operand left = compile_converted_expression(compiler, ast->binary.left_expr, left_destination, false);
+
+    if (!left.temporary && !is_direct_variable(compiler, ast->binary.right_expr)) {
+        left = materialize_operand(compiler, left);
+    }
+
+    Operand right = compile_converted_expression(compiler, ast->binary.right_expr, right_destination, false);
+
+    if (concatenation || operator_type == TokenPower) {
+        return emit_binary_builtin(compiler, operator_type, left_type, right_type, left, right);
+    }
+
+    return emit_binary_operator(compiler, operator_type, type, left, right);
+}
+
 Operand compile_binary(Compiler* compiler, ASTNode* ast)
 {
     if (ast->binary.operand_type.kind == TypeStringSlice) {
@@ -177,26 +202,7 @@ Operand compile_binary(Compiler* compiler, ASTNode* ast)
         return compile_logical_binary(compiler, ast);
     }
 
-    Type type = ast->binary.operand_type;
-    type = get_type_representation(type);
-    Type result_type = ast->binary.type_id;
-    result_type = get_type_representation(result_type);
-    bool concatenation = result_type.kind == TypeString;
-    Type left_destination = concatenation ? left_type : type;
-    Type right_destination = concatenation ? right_type : type;
-    Operand left = compile_converted_expression(compiler, ast->binary.left_expr, left_destination, false);
-
-    if (!left.temporary && !is_direct_variable(compiler, ast->binary.right_expr)) {
-        left = materialize_operand(compiler, left);
-    }
-
-    Operand right = compile_converted_expression(compiler, ast->binary.right_expr, right_destination, false);
-
-    if (concatenation || operator_type == TokenPower) {
-        return emit_binary_builtin(compiler, operator_type, left_type, right_type, left, right);
-    }
-
-    return emit_binary_operator(compiler, operator_type, type, left, right);
+    return compile_scalar_binary(compiler, ast, left_type, right_type);
 }
 
 Operand compile_comparison_operand(Compiler* compiler, ASTNode* ast, Type type)

@@ -229,6 +229,31 @@ static bool parse_function_return_type(Parser* parser, ASTNode* ast)
     return complete;
 }
 
+static bool parse_function_signature(Parser* parser, ASTNode* ast, Vector* types, Token source)
+{
+    initialize_function_generics(ast, parser->generic_bindings, types, source);
+
+    parser->generic_bindings = &ast->function_definition.generics->bindings;
+
+    if (!parse_generic_names(parser, ast) || !parse_parameter_list(parser, ast)) {
+        return false;
+    }
+
+    if (!parse_function_return_type(parser, ast)) {
+        return false;
+    }
+
+    GenericBindings* parent = parser->generic_bindings->parent;
+
+    finish_function_generics(ast);
+
+    if (!ast->function_definition.generics) {
+        parser->generic_bindings = parent;
+    }
+
+    return true;
+}
+
 static ASTNode* parse_function_declaration(Parser* parser, Vector* types)
 {
     Token source = parser->current_token;
@@ -254,28 +279,10 @@ static ASTNode* parse_function_declaration(Parser* parser, Vector* types)
 
     ASTNode* ast = create_function_definition_node(token, id);
 
-    initialize_function_generics(ast, parser->generic_bindings, types, source);
-
-    parser->generic_bindings = &ast->function_definition.generics->bindings;
-
-    if (!parse_generic_names(parser, ast) || !parse_parameter_list(parser, ast)) {
+    if (!parse_function_signature(parser, ast, types, source)) {
         free_ast_node(ast);
 
         return NULL;
-    }
-
-    if (!parse_function_return_type(parser, ast)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    GenericBindings* parent = parser->generic_bindings->parent;
-
-    finish_function_generics(ast);
-
-    if (!ast->function_definition.generics) {
-        parser->generic_bindings = parent;
     }
 
     if (!parse_function_body(parser, ast)) {

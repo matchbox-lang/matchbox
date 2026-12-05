@@ -249,6 +249,40 @@ void analyze_conversion(Analyzer* analyzer, ASTNode* ast)
     consume_conversion_reference(expression);
 }
 
+static ReferenceType validate_conversion_reference(ASTNode* expression, Type source, Type destination, Token token)
+{
+    ReferenceType reference = get_reference_type(expression);
+    ReferenceType destination_reference = RefNone;
+
+    if (destination.kind == TypeNominal) {
+        destination_reference = destination.nominal->reference;
+    }
+
+    if (reference != destination_reference) {
+        semantic_error("Explicit type conversion reference does not match its target", token);
+    }
+
+    if (destination_reference == RefNone) {
+        return destination_reference;
+    }
+
+    Type referent = get_reference_target_type(source);
+    Type reference_target = get_reference_target_type(destination);
+    Type underlying = get_type_representation(reference_target);
+
+    if (underlying.kind == TypeString) {
+        ASTNode* origin = get_reference_origin_from_expression(expression);
+
+        referent = get_node_data_type(origin ? origin : expression);
+    }
+
+    if (!types_equal(referent, reference_target)) {
+        unsupported_explicit_conversion_error(token, source, destination);
+    }
+
+    return destination_reference;
+}
+
 void analyze_type_conversion(ASTNode* ast, Type destination)
 {
     Token token = ast->function_call.token;
@@ -265,60 +299,15 @@ void analyze_type_conversion(ASTNode* ast, Type destination)
     bool nominal_conversion = source.kind == TypeNominal || destination.kind == TypeNominal;
     bool same_base = nominal_conversion && types_equal(representation, target);
     bool supported = same_base || can_explicitly_convert_type(representation.kind, target.kind);
-    ReferenceType reference = get_reference_type(expression);
 
     if (!supported) {
         unsupported_explicit_conversion_error(token, source, destination);
     }
 
-    ReferenceType destination_reference = RefNone;
-
-    if (destination.kind == TypeNominal) {
-        destination_reference = destination.nominal->reference;
-    }
-
-    if (reference != destination_reference) {
-        semantic_error("Explicit type conversion reference does not match its target", token);
-    }
-
-    Type referent = get_reference_target_type(source);
-    Type reference_target = get_reference_target_type(destination);
-
-    bool matching_reference = destination_reference == RefNone;
-
-    Type underlying = destination;
-
-    if (destination.kind == TypeNominal) {
-        underlying = get_type_representation(reference_target);
-    }
-
-    if (destination_reference != RefNone && underlying.kind == TypeString) {
-        ASTNode* origin = get_reference_origin_from_expression(expression);
-
-        referent = get_node_data_type(origin ? origin : expression);
-    }
-
-    if (destination_reference != RefNone) {
-        matching_reference = types_equal(referent, reference_target);
-    }
-
-    if (!matching_reference) {
-        unsupported_explicit_conversion_error(token, source, destination);
-    }
+    ReferenceType destination_reference = validate_conversion_reference(expression, source, destination, token);
 
     consume_conversion_reference(expression);
-
-
-    free_type_argument_vector(&ast->function_call.type_args);
-    free_string_object(ast->function_call.id);
-    free_vector(&ast->function_call.args);
-    free_vector(&ast->function_call.reference_origins);
-
-    ast->type = ASTConversion;
-    ast->conversion.expr = expression;
-    ast->conversion.token = token;
-    ast->conversion.type_id = destination;
-    ast->conversion.reference_type = destination_reference;
+    convert_call_to_conversion(ast, destination, destination_reference);
 }
 
 void apply_analyzed_argument_type(ASTNode* argument, Type type)

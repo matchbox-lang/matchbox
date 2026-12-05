@@ -322,6 +322,7 @@ typedef struct ASTNode
 
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
+void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference_type);
 void convert_tuple_initializer(ASTNode* ast, Type type);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
@@ -362,6 +363,7 @@ bool function_signatures_equal(ASTNode* left, ASTNode* right);
 ASTNode* get_function_analysis_body(const ASTNode* function);
 ReferenceType get_parameter_argument_reference(ASTNode* parameter);
 Type get_parameter_argument_type(ASTNode* parameter);
+size_t get_parameter_slot_count(const Vector* params);
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
 void initialize_destructuring(ASTNode* group, ASTNode* source);
 void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source);

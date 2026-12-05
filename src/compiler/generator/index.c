@@ -272,6 +272,20 @@ static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buf
     return emit_binary_operator(compiler, operator, type, left, right);
 }
 
+static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type type)
+{
+    size_t slots = get_value_slot_count(type);
+    int reg = allocate_registers(compiler, slots);
+    Operand buffer = compile_index_address(compiler, ast);
+    Operand value = load_tuple_slots(compiler, buffer, 0, type);
+
+    emit_operand_mov(compiler, reg, value);
+
+    compiler->register_count = reg + slots;
+
+    return make_typed_operand(reg, true, type);
+}
+
 Operand compile_index(Compiler* compiler, ASTNode* ast)
 {
     Type source = get_node_representation(ast->index.array);
@@ -283,16 +297,7 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
     Type type = get_node_representation(ast);
 
     if (type.kind == TypeTuple) {
-        size_t slots = get_value_slot_count(type);
-        int reg = allocate_registers(compiler, slots);
-        Operand buffer = compile_index_address(compiler, ast);
-        Operand value = load_tuple_slots(compiler, buffer, 0, type);
-
-        emit_operand_mov(compiler, reg, value);
-
-        compiler->register_count = reg + slots;
-
-        return make_typed_operand(reg, true, type);
+        return compile_tuple_array_index(compiler, ast, type);
     }
 
     if (is_array_type(type.kind)) {

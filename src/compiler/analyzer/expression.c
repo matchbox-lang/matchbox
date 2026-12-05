@@ -202,6 +202,26 @@ static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
+static void apply_scalar_binary_literal_types(ASTNode* ast, Type left_type, Type right_type)
+{
+    if (left_type.kind == TypeNominal) {
+        apply_literal_type(ast->binary.right_expr, left_type);
+    }
+
+    if (right_type.kind == TypeNominal) {
+        apply_literal_type(ast->binary.left_expr, right_type);
+    }
+
+    TokenType operator_type = ast->binary.operator.type;
+    bool comparison = is_comparison_token(operator_type) || is_equality_token(operator_type);
+
+    if (comparison) {
+        apply_binary_float_literal_types(ast->binary.left_expr, ast->binary.right_expr);
+    }
+
+    apply_binary_integer_literal_types(ast->binary.left_expr, ast->binary.right_expr);
+}
+
 void analyze_binary(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_node(analyzer, ast->binary.left_expr);
@@ -221,22 +241,7 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    if (left_type.kind == TypeNominal) {
-        apply_literal_type(ast->binary.right_expr, left_type);
-    }
-
-    if (right_type.kind == TypeNominal) {
-        apply_literal_type(ast->binary.left_expr, right_type);
-    }
-
-    TokenType operator_type = ast->binary.operator.type;
-    bool comparison = is_comparison_token(operator_type) || is_equality_token(operator_type);
-
-    if (comparison) {
-        apply_binary_float_literal_types(ast->binary.left_expr, ast->binary.right_expr);
-    }
-
-    apply_binary_integer_literal_types(ast->binary.left_expr, ast->binary.right_expr);
+    apply_scalar_binary_literal_types(ast, left_type, right_type);
 
     left_type = get_node_data_type(ast->binary.left_expr);
     right_type = get_node_data_type(ast->binary.right_expr);

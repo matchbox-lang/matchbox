@@ -109,13 +109,7 @@ static void run_program_test_case(ProgramTestRun* run, const char* path)
 
 static void free_program_test_run(ProgramTestRun* run)
 {
-    for (size_t i = 0; i < run->paths.count; i++) {
-        char* path = run->paths.data[i];
-
-        free_memory(path);
-    }
-
-    free_vector(&run->paths);
+    free_vector_items(&run->paths);
 }
 
 static const char* get_program_test_path(const Options* options)

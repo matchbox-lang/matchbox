@@ -5,8 +5,8 @@
 #include "cli/source_discovery.h"
 #include "cli/test_output.h"
 #include "common/errors.h"
-#include "common/math.h"
 #include "common/memory.h"
+#include "common/vector.h"
 #include "compiler/lexer/lexer.h"
 #include "compiler/compiler.h"
 #include "compiler/diagnostics.h"
@@ -103,12 +103,6 @@ static void report_filtered_test_failure(const TestRun* run, const TestCase* tes
 
 static void add_test_case(TestRun* run, const char* path, ASTNode* ast, size_t index)
 {
-    if (run->cases.count == run->cases.capacity) {
-        size_t capacity = MAX(run->cases.capacity * 2, 4);
-
-        reserve_vector(&run->cases, capacity);
-    }
-
     TestCase* test = allocate_zeroed_memory(1, sizeof(TestCase));
 
     push_vector_item(&run->cases, test);
@@ -271,14 +265,8 @@ static void free_test_run(TestRun* run)
         free_memory(test);
     }
 
-    for (size_t i = 0; i < run->paths.count; i++) {
-        char* path = run->paths.data[i];
-
-        free_memory(path);
-    }
-
     free_vector(&run->cases);
-    free_vector(&run->paths);
+    free_vector_items(&run->paths);
 }
 
 static const char* get_test_path(const Options* options)

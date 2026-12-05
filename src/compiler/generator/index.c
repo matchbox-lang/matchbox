@@ -18,9 +18,9 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/tuple.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/diagnostics.h"
 #include "runtime/function_object.h"
-#include "runtime/type_layout.h"
 #include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>

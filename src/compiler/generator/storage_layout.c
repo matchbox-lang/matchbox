@@ -4,7 +4,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
-#include "runtime/type_layout.h"
+#include "compiler/generator/type_layout.h"
 #include <stdint.h>
 
 typedef struct SymbolStorage

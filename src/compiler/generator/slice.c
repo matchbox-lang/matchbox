@@ -10,9 +10,9 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
 #include "compiler/generator/opcode.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/constant.h"
 #include "runtime/string_object.h"
-#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

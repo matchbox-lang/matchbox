@@ -2,11 +2,12 @@
 #include "common/array_type.h"
 #include "common/errors.h"
 #include "common/tuple_type.h"
+#include "compiler/generator/tuple.h"
+#include "compiler/generator/type_layout.h"
 #include "runtime/array_format.h"
 #include "runtime/concatenation.h"
 #include "runtime/module_object.h"
 #include "runtime/tuple_format.h"
-#include "runtime/type_layout.h"
 #include <stdint.h>
 #include <string.h>
 

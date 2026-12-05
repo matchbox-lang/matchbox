@@ -3,6 +3,13 @@
 
 #include "compiler/generator/operand.h"
 
+typedef struct TupleStorageElement
+{
+    Type type;
+    ReferenceType reference;
+    size_t offset;
+} TupleStorageElement;
+
 Operand compile_tuple(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_address(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type);
@@ -15,6 +22,8 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
     Type result_type, Type operand_type, Operand left, Operand right);
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source);
 Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
+size_t get_tuple_element_offset(const TupleType* tuple, size_t index);
+TupleStorageElement get_tuple_storage_element(Type type, size_t index);
 Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type);
 void store_tuple_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset);
 

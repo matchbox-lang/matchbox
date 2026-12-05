@@ -10,8 +10,8 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/generator/variable.h"
-#include "runtime/type_layout.h"
 #include "runtime/value.h"
 
 static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
@@ -336,6 +336,31 @@ Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type
     }
 
     return result;
+}
+
+size_t get_tuple_element_offset(const TupleType* tuple, size_t index)
+{
+    size_t offset = 0;
+
+    for (size_t i = 0; i < index; i++) {
+        TupleElement element = tuple->elements[i];
+        offset += get_reference_slot_count(element.type, element.reference);
+    }
+
+    return offset;
+}
+
+TupleStorageElement get_tuple_storage_element(Type type, size_t index)
+{
+    Type representation = get_type_representation(type);
+    TupleElement element = get_tuple_operand_element(type, index);
+    size_t offset = 0;
+
+    if (representation.kind == TypeTuple) {
+        offset = get_tuple_element_offset(representation.tuple, index);
+    }
+
+    return (TupleStorageElement){element.type, element.reference, offset};
 }
 
 Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type)

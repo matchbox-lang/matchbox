@@ -20,12 +20,12 @@
 #include "compiler/generator/slice.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/optimizer/bytecode_optimizer.h"
 #include "compiler/scope.h"
 #include "runtime/argument_format.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"
-#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

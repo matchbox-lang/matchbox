@@ -1,8 +1,8 @@
-#include "runtime/type_layout.h"
+#include "compiler/generator/type_layout.h"
 #include "common/array_type.h"
 #include "common/errors.h"
 #include "common/tuple_type.h"
-#include "runtime/slice.h"
+#include "compiler/generator/slice.h"
 #include "runtime/value.h"
 #include <stdint.h>
 
@@ -32,31 +32,6 @@ size_t get_reference_slot_count(Type type, ReferenceType reference)
     }
 
     return get_value_slot_count(type);
-}
-
-size_t get_tuple_element_offset(const TupleType* tuple, size_t index)
-{
-    size_t offset = 0;
-
-    for (size_t i = 0; i < index; i++) {
-        TupleElement element = tuple->elements[i];
-        offset += get_reference_slot_count(element.type, element.reference);
-    }
-
-    return offset;
-}
-
-TupleStorageElement get_tuple_storage_element(Type type, size_t index)
-{
-    Type representation = get_type_representation(type);
-    TupleElement element = get_tuple_operand_element(type, index);
-    size_t offset = 0;
-
-    if (representation.kind == TypeTuple) {
-        offset = get_tuple_element_offset(representation.tuple, index);
-    }
-
-    return (TupleStorageElement){element.type, element.reference, offset};
 }
 
 size_t get_type_slot_count(TypeKind kind)

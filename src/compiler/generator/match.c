@@ -11,9 +11,9 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
+#include "compiler/generator/type_layout.h"
 #include "compiler/generator/variable.h"
 #include "runtime/code_object.h"
-#include "runtime/type_layout.h"
 #include <stddef.h>
 #include <stdint.h>
 

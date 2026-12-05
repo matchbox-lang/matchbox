@@ -384,7 +384,7 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
 
     Type actual = get_node_data_type(element);
     bool references = has_value_references(analyzer, element);
-    bool compatible = types_equal(actual, expected) || can_implicitly_widen_type(actual, expected);
+    bool compatible = can_assign_type(actual, expected, RefNone, RefNone);
 
     if (actual.kind == TypeUnknown) {
         semantic_error("Array element requires an explicit type", token);

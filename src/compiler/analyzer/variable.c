@@ -141,7 +141,7 @@ static void validate_array_compound_elements(Type left, Type right, Token token,
     Type left_leaf = get_array_leaf_type(left);
     Type left_leaf_base = get_type_representation(left_leaf);
     Type right_leaf = get_array_leaf_type(right);
-    bool compatible = types_equal(left_leaf, right_leaf) || can_implicitly_widen_type(right_leaf, left_leaf);
+    bool compatible = can_assign_type(right_leaf, left_leaf, RefNone, RefNone);
     bool numeric = is_integer_type(left_leaf_base.kind) || is_float_type(left_leaf_base.kind);
 
     if (!compatible || !numeric) {
@@ -240,15 +240,8 @@ static bool variable_types_match(ASTNode* ast, Type type, ReferenceType referenc
     }
 
     Type declared_type = ast->variable_definition.type_id;
-    if (types_equal(declared_type, type)) {
-        return true;
-    }
 
-    if (reference_type != RefNone) {
-        return false;
-    }
-
-    return can_implicitly_widen_type(type, declared_type);
+    return can_assign_type(type, declared_type, reference_type, declared_reference_type);
 }
 
 static void validate_variable_type_match(ASTNode* ast, Type type, ReferenceType reference_type)

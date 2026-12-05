@@ -142,7 +142,7 @@ static bool builtin_parameter_matches(Type argument_type, TypeKind parameter_typ
 {
     Type destination = {.kind = parameter_type};
 
-    return types_equal(argument_type, destination) || can_implicitly_widen_type(argument_type, destination);
+    return can_assign_type(argument_type, destination, RefNone, RefNone);
 }
 
 static bool builtin_argument_matches(const Builtin* builtin, const Type* argument_types, size_t position)

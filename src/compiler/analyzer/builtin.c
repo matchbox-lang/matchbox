@@ -25,7 +25,7 @@ static void validate_typed_variadic_argument(ASTNode* argument, Type type, Token
 
     Type argument_type = get_node_data_type(argument);
 
-    if (!types_equal(argument_type, type) && !can_implicitly_widen_type(argument_type, type)) {
+    if (!can_assign_type(argument_type, type, RefNone, RefNone)) {
         semantic_token_error("Variadic arguments must convert losslessly to the parameter type ", token);
     }
 }
@@ -95,8 +95,7 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
         Type argument_type = get_node_data_type(arg);
         Type parameter_type = {.kind = builtin->params[i]};
 
-        if (!types_equal(argument_type, parameter_type)
-            && !can_implicitly_widen_type(argument_type, parameter_type)) {
+        if (!can_assign_type(argument_type, parameter_type, RefNone, RefNone)) {
             semantic_token_error("Invalid arguments to function ", token);
         }
     }
@@ -153,7 +152,7 @@ static bool variadic_argument_fits_type(ASTNode* argument, Type type)
 
     Type argument_type = get_node_data_type(argument);
 
-    return types_equal(argument_type, type) || can_implicitly_widen_type(argument_type, type);
+    return can_assign_type(argument_type, type, RefNone, RefNone);
 }
 
 static bool typed_variadic_call_matches(Vector* args, const Builtin* builtin)

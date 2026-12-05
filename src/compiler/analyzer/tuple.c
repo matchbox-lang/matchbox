@@ -55,8 +55,7 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
 
     element->type = get_node_data_type(ast);
     element->reference = get_reference_type(ast);
-    bool compatible = types_equal(element->type, expected);
-    compatible = compatible || can_implicitly_widen_type(element->type, expected);
+    bool compatible = can_assign_type(element->type, expected, RefNone, RefNone);
 
     if (element->type.kind == TypeVoid || element->type.kind == TypeUnknown) {
         semantic_error("Invalid tuple element type", token);
@@ -542,8 +541,7 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
 
     Type actual = get_node_data_type(ast->index.value);
     bool same_reference = get_reference_type(ast->index.value) == reference;
-    bool compatible = types_equal(actual, type);
-    compatible = compatible || (reference == RefNone && can_implicitly_widen_type(actual, type));
+    bool compatible = can_assign_type(actual, type, reference, reference);
 
     if (!same_reference || !compatible) {
         semantic_error("Tuple element assignment type does not match", ast->index.token);

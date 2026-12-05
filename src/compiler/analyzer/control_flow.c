@@ -116,7 +116,7 @@ static void resolve_for_binding_type(ASTNode* binding, Type type)
 
     if (declared_base.kind == TypeUnknown) {
         binding->variable_definition.type_id = type;
-    } else if (!types_equal(type, declared) && !can_implicitly_widen_type(type, declared)) {
+    } else if (!can_assign_type(type, declared, RefNone, RefNone)) {
         semantic_error("For binding type is incompatible with the element type", binding->variable_definition.token);
     }
 
@@ -279,7 +279,7 @@ Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, boo
         consume_owned_value(analyzer, result);
     }
 
-    if (types_equal(result_type, type) || can_implicitly_widen_type(result_type, type)) {
+    if (can_assign_type(result_type, type, RefNone, RefNone)) {
         return type;
     }
 

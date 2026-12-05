@@ -32,6 +32,7 @@ bool can_slice_type(Type source, Type destination)
 Type get_slice_type(Vector* array_types, Type element_type)
 {
     Type type = find_array_type(array_types, element_type, SIZE_MAX);
+    
     if (type.kind != TypeUnknown) {
         type.kind = TypeArraySlice;
 

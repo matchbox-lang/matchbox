@@ -62,7 +62,7 @@ static void analyze_parameter_default(Analyzer* analyzer, ASTNode* ast)
 
     Type source = get_node_data_type(value);
     Type destination = ast->parameter.type_id;
-    bool compatible = types_equal(source, destination) || can_implicitly_widen_type(source, destination);
+    bool compatible = can_assign_type(source, destination, RefNone, RefNone);
 
     if (!compatible) {
         semantic_token_error("Default value type does not match parameter ", ast->parameter.token);
@@ -342,11 +342,10 @@ static Type get_function_return_value_type(ASTNode* body)
 static void validate_function_return_value_type(ASTNode* ast, Type type)
 {
     Type return_type = ast->function_definition.return_type_id;
+    ReferenceType reference = ast->function_definition.return_reference_type;
+    bool compatible = can_assign_type(type, return_type, RefNone, reference);
 
-    bool value_return = ast->function_definition.return_reference_type == RefNone;
-
-    if (!types_equal(return_type, type)
-        && (!value_return || !can_implicitly_widen_type(type, return_type))) {
+    if (!compatible) {
         semantic_token_error("Invalid return type for function ", ast->function_definition.token);
     }
 }

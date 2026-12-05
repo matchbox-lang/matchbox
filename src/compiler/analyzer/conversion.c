@@ -453,7 +453,6 @@ void apply_literal_type(ASTNode* expression, Type type)
 size_t get_argument_conversion_cost(ASTNode* argument, Type type)
 {
     Type type_base = get_type_representation(type);
-
     Type source = get_node_data_type(argument);
     Type source_base = get_type_representation(source);
 

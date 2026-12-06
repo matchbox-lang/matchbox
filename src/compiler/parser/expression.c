@@ -301,8 +301,8 @@ ASTNode* parse_expression(Parser* parser)
 
 ASTNode* parse_group_expression(Parser* parser)
 {
-    if (is_tuple_initializer(parser)) {
-        return parse_tuple_initializer(parser);
+    if (is_parenthesized_initializer(parser)) {
+        return parse_parenthesized_initializer(parser);
     }
 
     Token token = parser->current_token;

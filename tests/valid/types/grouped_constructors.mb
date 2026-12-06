@@ -1,0 +1,16 @@
+alias Number[T] = T
+type Id = (i32)
+
+test "grouped constructors" {
+    let value = (i32)(7)
+    let narrowed = ((Number[u8]))(257)
+    let id = (Id)(value)
+    let text = (string)(value)
+    let single = (i32,)(value)
+
+    assert(value == 7)
+    assert(narrowed == 1)
+    assert(i32(id) == 7)
+    assert(text == "7")
+    assert(single == (7,))
+}

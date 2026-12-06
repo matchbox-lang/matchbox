@@ -1,0 +1,23 @@
+alias Number = (i32)
+alias Single = (i32,)
+type Id = (Number)
+type Named = (value: i32)
+
+func read_number(value: (&Number)) -> ((i32)) {
+    return value + 0
+}
+
+test "grouped types" {
+    let scalar: Number = (7)
+    let single: Single = (i32,)(7)
+    let id = Id(scalar)
+    let named: (value: i32,) = (value: 7)
+    let wrapped = Named(named)
+    let array: (i32)[2] = [7, 8]
+
+    assert(read_number(&scalar) == 7)
+    assert(single == (7,))
+    assert(i32(id) == 7)
+    assert(wrapped.value == 7)
+    assert(array[1] == 8)
+}

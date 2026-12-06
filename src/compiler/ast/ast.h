@@ -197,6 +197,7 @@ typedef struct ASTNode
             Token token;
             ASTNode* symbol;
             Vector reference_origins;
+            Type constructor_type;
         } function_call;
 
         struct {

@@ -711,6 +711,20 @@ static void prepare_nominal_slice_conversion(Analyzer* analyzer, ASTNode* ast, T
     analyze_slice_argument(analyzer, argument);
 }
 
+static void analyze_value_constructor(Analyzer* analyzer, ASTNode* ast, Type destination)
+{
+    if (destination.kind == TypeString) {
+        analyze_expression_nodes(analyzer, &ast->function_call.args);
+        analyze_string_constructor(analyzer, ast);
+        return;
+    }
+
+    infer_conversion_literal(ast, destination);
+    analyze_expression_nodes(analyzer, &ast->function_call.args);
+    prepare_nominal_slice_conversion(analyzer, ast, destination);
+    analyze_type_conversion(ast, destination);
+}
+
 static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 {
     Type destination = resolve_constructor_type(analyzer, ast);
@@ -731,21 +745,29 @@ static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
         return true;
     }
 
-    if (destination.kind == TypeString) {
-        analyze_expression_nodes(analyzer, &ast->function_call.args);
-        analyze_string_constructor(analyzer, ast);
-
-        return true;
-    }
-
-    infer_conversion_literal(ast, destination);
-    analyze_expression_nodes(analyzer, &ast->function_call.args);
-
-    prepare_nominal_slice_conversion(analyzer, ast, destination);
-
-    analyze_type_conversion(ast, destination);
+    analyze_value_constructor(analyzer, ast, destination);
 
     return true;
+}
+
+static void analyze_parenthesized_initializer(Analyzer* analyzer, ASTNode* ast)
+{
+    resolve_type(analyzer, &ast->function_call.constructor_type);
+
+    Type destination = ast->function_call.constructor_type;
+    Type base = get_type_representation(destination);
+
+    if (base.kind == TypeTuple) {
+        convert_tuple_initializer(ast, destination);
+        analyze_tuple(analyzer, ast);
+        return;
+    }
+
+    if (is_array_type(base.kind)) {
+        semantic_error("Parenthesized initializer requires a scalar or tuple type", ast->function_call.token);
+    }
+
+    analyze_value_constructor(analyzer, ast, destination);
 }
 
 static void analyze_resolved_function_call(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
@@ -886,6 +908,11 @@ void analyze_function(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
 {
+    if (ast->function_call.token.type == TokenLparen) {
+        analyze_parenthesized_initializer(analyzer, ast);
+        return;
+    }
+
     resolve_call_type_arguments(analyzer, ast);
 
     bool constructor = analyze_constructor_call(analyzer, ast);

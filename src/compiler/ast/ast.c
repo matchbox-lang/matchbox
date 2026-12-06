@@ -633,6 +633,7 @@ void free_ast_node(ASTNode* ast)
             free_vector(&ast->conditional.reference_origins);
             break;
         case ASTFunctionCall:
+            free_type_dimensions(ast->function_call.constructor_type);
             free_type_argument_vector(&ast->function_call.type_args);
             free_string_object(ast->function_call.id);
             free_ast_node_vector(&ast->function_call.args);

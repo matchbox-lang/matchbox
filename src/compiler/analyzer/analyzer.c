@@ -105,6 +105,9 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
         case ASTBuiltinCall:
             analyze_builtin_call(analyzer, ast);
             break;
+        case ASTStringInterpolation:
+            analyze_string_interpolation(analyzer, ast);
+            break;
         case ASTFor:
             analyze_for(analyzer, ast);
             break;

@@ -280,6 +280,8 @@ static bool visit_node_uses(ASTNode* ast, VisitId visit, void* context)
             return visit_binary_uses(ast, visit, context);
         case ASTBuiltinCall:
             return visit_node_list_uses(&ast->builtin_call.args, visit, context);
+        case ASTStringInterpolation:
+            return visit_node_list_uses(&ast->string_interpolation.parts, visit, context);
         case ASTCompound:
             return visit_scoped_block_uses(&ast->compound.statements, visit, context);
         case ASTFor:

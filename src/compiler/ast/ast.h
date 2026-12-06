@@ -52,6 +52,7 @@ typedef enum ASTNodeType
     ASTPrefix,
     ASTReturn,
     ASTString,
+    ASTStringInterpolation,
     ASTTestBlock,
     ASTTypeDeclaration,
     ASTVariable,
@@ -159,6 +160,11 @@ typedef struct ASTNode
             const Builtin* builtin;
             Token token;
         } builtin_call;
+
+        struct {
+            Vector parts;
+            Token token;
+        } string_interpolation;
 
         struct {
             uint32_t value;
@@ -321,13 +327,13 @@ typedef struct ASTNode
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
 void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference_type);
+void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin);
 void convert_tuple_initializer(ASTNode* ast, Type type);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
 ASTNode* create_binary_node(ASTNode* left_expr, ASTNode* right_expr, Token token);
 ASTNode* create_boolean_node(Token token, bool value);
-ASTNode* create_builtin_call_node(Token token, const Builtin* builtin);
 ASTNode* create_character_node(Token token, uint32_t value);
 ASTNode* create_compound_node(Scope* scope);
 ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_branch, ASTNode* else_branch);
@@ -343,6 +349,7 @@ ASTNode* create_parameter_node(Token token, StringObject* id);
 ASTNode* create_prefix_node(Token token, ASTNode* expr);
 ASTNode* create_return_node(Token token, ASTNode* expr);
 ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start);
+ASTNode* create_string_interpolation_node(Token token);
 ASTNode* create_string_node(Token token, StringObject* value);
 ASTNode* create_test_block_node(Token token, StringObject* id);
 ASTNode* create_tuple_node(Token token, bool initializer);

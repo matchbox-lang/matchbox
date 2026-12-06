@@ -117,6 +117,8 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->match.type_id;
         case ASTString:
             return ast->string_literal.type_id;
+        case ASTStringInterpolation:
+            return (Type){.kind = TypeString};
         default:
             return (Type){.kind = TypeVoid};
     }

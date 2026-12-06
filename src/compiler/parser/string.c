@@ -1,6 +1,4 @@
 #include "compiler/parser/string.h"
-#include "builtin/builtin.h"
-#include "builtin/string.h"
 #include "common/memory.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
@@ -144,7 +142,20 @@ static ASTNode* parse_string_interpolation(Parser* parser, StringReader* reader)
     return expression;
 }
 
-static void append_string_part(ASTNode* call, ASTNode* part)
+static void append_interpolation_parts(Vector* destination, ASTNode* interpolation)
+{
+    Vector* parts = &interpolation->string_interpolation.parts;
+
+    for (size_t i = 0; i < parts->count; i++) {
+        push_vector_item(destination, parts->data[i]);
+    }
+
+    parts->count = 0;
+
+    free_ast_node(interpolation);
+}
+
+static void append_string_part(ASTNode* interpolation, ASTNode* part)
 {
     if (part->type == ASTString && part->string_literal.value->length == 0) {
         free_ast_node(part);
@@ -152,21 +163,15 @@ static void append_string_part(ASTNode* call, ASTNode* part)
         return;
     }
 
-    if (part->type == ASTBuiltinCall && part->builtin_call.builtin->entry == builtin_string) {
-        Vector* args = &part->builtin_call.args;
+    Vector* parts = &interpolation->string_interpolation.parts;
 
-        for (size_t i = 0; i < args->count; i++) {
-            push_vector_item(&call->builtin_call.args, args->data[i]);
-        }
-
-        args->count = 0;
-
-        free_ast_node(part);
+    if (part->type == ASTStringInterpolation) {
+        append_interpolation_parts(parts, part);
 
         return;
     }
 
-    push_vector_item(&call->builtin_call.args, part);
+    push_vector_item(parts, part);
 }
 
 ASTNode* parse_string_literal(Parser* parser)
@@ -178,12 +183,10 @@ ASTNode* parse_string_literal(Parser* parser)
     ASTNode* ast = parse_string_segment(&reader);
 
     if (reader.current.chars < reader.end) {
-        const Builtin* builtin = resolve_builtin("string", NULL, 0);
-        ASTNode* call = create_builtin_call_node(token, builtin);
+        ASTNode* interpolation = create_string_interpolation_node(token);
 
-        append_string_part(call, ast);
-
-        ast = call;
+        append_string_part(interpolation, ast);
+        ast = interpolation;
     }
 
     while (reader.current.chars < reader.end) {

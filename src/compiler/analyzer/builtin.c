@@ -279,6 +279,14 @@ void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)
     convert_builtin_call(ast, builtin);
 }
 
+void analyze_string_interpolation(Analyzer* analyzer, ASTNode* ast)
+{
+    const Builtin* builtin = resolve_builtin("string", NULL, 0);
+
+    convert_string_interpolation_to_builtin_call(ast, builtin);
+    analyze_builtin_call(analyzer, ast);
+}
+
 void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     const Builtin* builtin = find_builtin_overload(ast);

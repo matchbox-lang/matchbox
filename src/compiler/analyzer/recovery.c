@@ -179,6 +179,9 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
         case ASTBuiltinCall:
             clear_analysis_vector(&ast->builtin_call.args, functions);
             break;
+        case ASTStringInterpolation:
+            clear_analysis_vector(&ast->string_interpolation.parts, functions);
+            break;
         case ASTConditional:
             ast->conditional.reference_origins.count = 0;
             clear_node_analysis(ast->conditional.condition, functions);

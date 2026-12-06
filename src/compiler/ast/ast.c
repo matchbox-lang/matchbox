@@ -163,6 +163,17 @@ void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference
     ast->conversion.reference_type = reference_type;
 }
 
+void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin)
+{
+    Vector parts = ast->string_interpolation.parts;
+    Token token = ast->string_interpolation.token;
+
+    ast->type = ASTBuiltinCall;
+    ast->builtin_call.args = parts;
+    ast->builtin_call.builtin = builtin;
+    ast->builtin_call.token = token;
+}
+
 void convert_tuple_initializer(ASTNode* ast, Type type)
 {
     Vector elements = ast->function_call.args;
@@ -284,15 +295,6 @@ ASTNode* create_boolean_node(Token token, bool value)
     ast->boolean_literal.value = value;
     ast->boolean_literal.token = token;
     ast->boolean_literal.type_id = (Type){.kind = TypeBool};
-
-    return ast;
-}
-
-ASTNode* create_builtin_call_node(Token token, const Builtin* builtin)
-{
-    ASTNode* ast = create_ast_node(ASTBuiltinCall);
-    ast->builtin_call.builtin = builtin;
-    ast->builtin_call.token = token;
 
     return ast;
 }
@@ -456,6 +458,16 @@ ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start)
     ast->slice.expr = expr;
     ast->slice.start = start;
     ast->slice.reference_type = RefShared;
+
+    return ast;
+}
+
+ASTNode* create_string_interpolation_node(Token token)
+{
+    ASTNode* ast = create_ast_node(ASTStringInterpolation);
+    ast->string_interpolation.token = token;
+
+    init_vector(&ast->string_interpolation.parts);
 
     return ast;
 }
@@ -688,6 +700,9 @@ void free_ast_node(ASTNode* ast)
             break;
         case ASTString:
             free_string_object(ast->string_literal.value);
+            break;
+        case ASTStringInterpolation:
+            free_ast_node_vector(&ast->string_interpolation.parts);
             break;
         case ASTVariableDefinition:
             free_type_dimensions(ast->variable_definition.type_id);

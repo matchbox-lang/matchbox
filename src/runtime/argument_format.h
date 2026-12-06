@@ -5,7 +5,6 @@
 #include "runtime/writer.h"
 
 typedef struct ArrayFormat ArrayFormat;
-typedef struct ModuleObject ModuleObject;
 typedef struct TupleFormat TupleFormat;
 
 typedef void (*ArgumentFormatter)(Writer* writer, const Value* argument);
@@ -19,7 +18,6 @@ typedef struct ArgumentFormat
     size_t capacity;
 } ArgumentFormat;
 
-ArgumentFormat compile_argument_format(ModuleObject* module, Type type);
 StringObject* concatenate_arguments(const Value* frame, const ArgumentFormat* formats, size_t count);
 void format_arguments(Writer* writer, const Value* frame, const ArgumentFormat* formats, size_t count);
 void format_bool_argument(Writer* writer, const Value* argument);
@@ -38,6 +36,5 @@ void format_u16_argument(Writer* writer, const Value* argument);
 void format_u32_argument(Writer* writer, const Value* argument);
 void format_u64_argument(Writer* writer, const Value* argument);
 void format_usize_argument(Writer* writer, const Value* argument);
-bool matches_argument_format(const ArgumentFormat* format, Type type);
 
 #endif

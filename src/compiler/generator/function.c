@@ -10,6 +10,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/argument_format.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -23,7 +24,6 @@
 #include "compiler/generator/type_layout.h"
 #include "compiler/optimizer/bytecode_optimizer.h"
 #include "compiler/scope.h"
-#include "runtime/argument_format.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"
 #include <stddef.h>

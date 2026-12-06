@@ -131,7 +131,7 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
         return true;
     }
 
-    if (builtin->entry) {
+    if (strcmp(builtin->name, "len") != 0) {
         return false;
     }
 
@@ -251,6 +251,15 @@ static const Builtin* consider_builtin_overload(const Builtin* builtin, const ch
     *best_cost = cost;
 
     return builtin;
+}
+
+bool is_builtin_collection_copy(const Builtin* builtin)
+{
+    if (builtin->param_count != 1 || builtin->params[0] != TypeArray) {
+        return false;
+    }
+
+    return strcmp(builtin->name, "copy") == 0;
 }
 
 bool is_builtin_name(const char* name)

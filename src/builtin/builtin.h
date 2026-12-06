@@ -19,6 +19,7 @@ typedef struct Builtin
     bool constant_evaluable;
 } Builtin;
 
+bool is_builtin_collection_copy(const Builtin* builtin);
 bool is_builtin_name(const char* name);
 const Builtin* resolve_builtin(const char* name, const Type* argument_types, size_t argument_count);
 const Builtin* resolve_builtin_overload(const char* name, const Type* types, size_t count, bool* ambiguous);

@@ -1,7 +1,5 @@
 #include "compiler/analyzer/builtin.h"
 #include "builtin/builtin.h"
-#include "builtin/io.h"
-#include "builtin/memory.h"
 #include "common/errors.h"
 #include "common/memory.h"
 #include "common/vector.h"
@@ -49,19 +47,13 @@ static void validate_variadic_arguments(Vector* args, const Builtin* builtin, To
         return;
     }
 
-    char* message = "Invalid value in string construction ";
-
-    if (builtin->entry == builtin_print) {
-        message = "Invalid value in print ";
-    }
-
     for (size_t i = 0; i < args->count; i++) {
         ASTNode* argument = args->data[i];
         Type type = get_node_representation(argument);
         bool valid = is_printable_type(type.kind);
 
         if (!valid) {
-            semantic_token_error(message, token);
+            semantic_token_error("Invalid value in variadic builtin call ", token);
         }
     }
 }
@@ -80,7 +72,7 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
         semantic_token_error("Invalid arguments to function ", token);
     }
 
-    if (builtin->entry == builtin_copy_array) {
+    if (is_builtin_collection_copy(builtin)) {
         analyze_tuple_copy(analyzer, ast, ast->function_call.args.data[0], token);
     }
 
@@ -257,17 +249,19 @@ void analyze_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_expression_nodes(analyzer, &ast->builtin_call.args);
 
-    if (ast->builtin_call.builtin->entry == builtin_copy_array) {
+    const Builtin* builtin = ast->builtin_call.builtin;
+
+    if (is_builtin_collection_copy(builtin)) {
         analyze_tuple_copy(analyzer, ast, ast->builtin_call.args.data[0], ast->builtin_call.token);
     }
 
-    if (ast->builtin_call.builtin->param_count >= 0) {
+    if (builtin->param_count >= 0) {
         return;
     }
 
     Token token = ast->builtin_call.token;
 
-    validate_variadic_arguments(&ast->builtin_call.args, ast->builtin_call.builtin, token);
+    validate_variadic_arguments(&ast->builtin_call.args, builtin, token);
 }
 
 void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)

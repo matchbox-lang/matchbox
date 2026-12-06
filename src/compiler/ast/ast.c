@@ -616,7 +616,7 @@ void free_ast_node(ASTNode* ast)
             break;
         case ASTIndex:
         case ASTIndexAssignment:
-            free_ast_node(ast->index.array);
+            free_ast_node(ast->index.target);
             free_ast_node(ast->index.index);
             free_ast_node(ast->index.value);
             free_vector(&ast->index.reference_origins);
@@ -841,7 +841,7 @@ static void initialize_destructured_binding(ASTNode* group, ASTNode* source, AST
     ASTNode* index = create_ast_node(ASTIndex);
 
     index->index.token = binding_token;
-    index->index.array = create_variable_node(token);
+    index->index.target = create_variable_node(token);
     index->index.index = create_integer_node(token, position, index_type);
     binding->variable_definition.expr = index;
     wrap_destructured_constant(binding, token);

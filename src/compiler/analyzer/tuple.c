@@ -304,14 +304,14 @@ static size_t get_tuple_binding_offset(ASTNode* ast)
         return 0;
     }
 
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
 
-    if (type_base.kind != TypeTuple || get_reference_type(ast->index.array) != RefNone) {
+    if (type_base.kind != TypeTuple || get_reference_type(ast->index.target) != RefNone) {
         semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
     }
 
-    size_t offset = get_tuple_binding_offset(ast->index.array);
+    size_t offset = get_tuple_binding_offset(ast->index.target);
 
     return offset + type_base.tuple->elements[ast->index.position].leaf_offset;
 }
@@ -322,9 +322,9 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    ASTNode* owner = get_root_binding(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
     const Vector* replacement = get_tuple_references(analyzer, ast->index.value);
-    const Vector* previous = get_tuple_references(analyzer, ast->index.array);
+    const Vector* previous = get_tuple_references(analyzer, ast->index.target);
 
     if (!previous->count && !replacement->count && get_reference_type(ast) == RefNone) {
         return;
@@ -337,7 +337,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     }
 
     size_t offset = get_tuple_binding_offset(ast);
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
     TupleElement element = type_base.tuple->elements[ast->index.position];
     size_t leaves = count_tuple_element_leaves(element);
@@ -511,7 +511,7 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
 
     size_t leaves = count_type_leaves(element.type);
 
-    copy_tuple_references(analyzer, ast, ast->index.array, element.leaf_offset, 0, leaves);
+    copy_tuple_references(analyzer, ast, ast->index.target, element.leaf_offset, 0, leaves);
 
     const Vector* ast_tuple_references = get_tuple_references(analyzer, ast);
 

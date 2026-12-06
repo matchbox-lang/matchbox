@@ -184,7 +184,7 @@ Vector* get_reference_origins_from_expression(ASTNode* ast)
 
 static ReferenceType get_index_reference_type(const ASTNode* ast)
 {
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
 
     if (type.kind != TypeTuple || !ast->index.constant) {
         return RefNone;

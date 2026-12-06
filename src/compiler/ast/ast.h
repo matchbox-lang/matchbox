@@ -94,7 +94,7 @@ typedef struct ASTNode
 
         struct {
             Token token;
-            ASTNode* array;
+            ASTNode* target;
             ASTNode* index;
             StringView field_name;
             ASTNode* value;

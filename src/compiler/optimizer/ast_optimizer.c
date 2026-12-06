@@ -500,7 +500,7 @@ static void optimize_slice(ASTNode* ast)
 
 static void optimize_index(ASTNode* ast)
 {
-    optimize_node(ast->index.array);
+    optimize_node(ast->index.target);
     optimize_node(ast->index.index);
     optimize_node(ast->index.value);
 }
@@ -730,7 +730,7 @@ static void mark_called_functions(ASTNode* ast)
             break;
         case ASTIndex:
         case ASTIndexAssignment:
-            mark_called_functions(ast->index.array);
+            mark_called_functions(ast->index.target);
             mark_called_functions(ast->index.index);
             mark_called_functions(ast->index.value);
             break;

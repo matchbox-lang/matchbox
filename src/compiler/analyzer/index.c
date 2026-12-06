@@ -66,7 +66,7 @@ static void resolve_tuple_field(ASTNode* ast)
         return;
     }
 
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
 
     if (type.kind != TypeTuple) {
         semantic_error("Field access requires a named tuple", ast->index.token);
@@ -87,14 +87,14 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     bool previous = analyzer->aggregate_projection;
     analyzer->aggregate_projection = false;
 
-    analyze_index_source(analyzer, ast->index.array);
+    analyze_index_source(analyzer, ast->index.target);
     resolve_tuple_field(ast);
     apply_literal_type(ast->index.index, literal_type);
     analyze_node(analyzer, ast->index.index);
 
     analyzer->aggregate_projection = previous;
 
-    Type array_type = get_node_data_type(ast->index.array);
+    Type array_type = get_node_data_type(ast->index.target);
     Type array_type_base = get_type_representation(array_type);
     Type index_type = get_node_data_type(ast->index.index);
     Type index_type_base = get_type_representation(index_type);
@@ -140,17 +140,17 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
 
 static void validate_index_mutation(ASTNode* ast)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeStringSlice) {
         semantic_error("Cannot mutate string slice contents", ast->index.token);
     }
 
-    ASTNode* owner = get_root_binding(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
     ReferenceType reference = get_reference_type(owner);
     bool constant = is_variable_definition(owner) && owner->variable_definition.binding_type == BindingConstant;
     bool has_shared_access = owner && *get_shared_access_count(owner);
-    ReferenceType source_reference = get_reference_type(ast->index.array);
+    ReferenceType source_reference = get_reference_type(ast->index.target);
 
     if (!owner || reference == RefShared || source_reference == RefShared || constant || has_shared_access) {
         semantic_error("Cannot mutate this array", ast->index.token);
@@ -184,7 +184,7 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_index(analyzer, ast);
     validate_index_mutation(ast);
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeTuple) {
         analyze_tuple_index_value(analyzer, ast);

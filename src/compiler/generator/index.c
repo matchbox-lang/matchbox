@@ -63,7 +63,7 @@ static uint64_t read_compiled_integer_constant(Compiler* compiler, ASTNode* ast)
 
 static void resolve_index_constant(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (ast->index.constant || is_slice_type(source.kind)) {
         return;
@@ -80,7 +80,7 @@ static void resolve_index_constant(Compiler* compiler, ASTNode* ast)
     }
 
     uint64_t value = read_compiled_integer_constant(compiler, expression);
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
 
     if (value > SIZE_MAX || value >= type.array->count) {
         Token token = ast->index.token;
@@ -106,7 +106,7 @@ static void compile_index_bounds_check(Compiler* compiler, Operand index, Operan
 
 static Operand compile_runtime_index_offset(Compiler* compiler, ASTNode* ast, Operand buffer)
 {
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
     const ArrayType* info = type.array;
     size_t stride = get_type_storage_size(info->element_type);
     Type index_type = {.kind = TypeUsize};
@@ -143,7 +143,7 @@ static void offset_buffer_by_runtime_index(Compiler* compiler, Operand buffer, A
 
 static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast)
 {
-    Operand buffer = compile_expression(compiler, ast->index.array, false);
+    Operand buffer = compile_expression(compiler, ast->index.target, false);
     buffer = materialize_operand(compiler, buffer);
 
     offset_buffer_by_runtime_index(compiler, buffer, ast);
@@ -159,7 +159,7 @@ static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast)
 
 static size_t get_index_byte_offset(ASTNode* ast)
 {
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
 
     if (type.kind == TypeTuple) {
         size_t offset = get_tuple_element_offset(type.tuple, ast->index.position);
@@ -178,7 +178,7 @@ static bool is_inline_index(ASTNode* ast)
         return false;
     }
 
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
     Type type = ast->index.type_id;
     type = get_type_representation(type);
     bool pointer_element = is_array_type(type.kind) || get_reference_type(ast) != RefNone;
@@ -193,7 +193,7 @@ static ASTNode* get_index_base(ASTNode* ast, size_t* offset)
 
     while (is_inline_index(base)) {
         *offset += get_index_byte_offset(base);
-        base = base->index.array;
+        base = base->index.target;
     }
 
     return base;
@@ -219,7 +219,7 @@ static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* of
 
 static void compile_runtime_index_load(Compiler* compiler, ASTNode* ast, int destination)
 {
-    Operand buffer = compile_expression(compiler, ast->index.array, false);
+    Operand buffer = compile_expression(compiler, ast->index.target, false);
     buffer = materialize_operand(compiler, buffer);
 
     Operand offset = compile_runtime_index_offset(compiler, ast, buffer);
@@ -291,7 +291,7 @@ static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type 
 
 Operand compile_index(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeTuple) {
         return compile_tuple_index(compiler, ast, false);
@@ -327,7 +327,7 @@ Operand compile_index_address(Compiler* compiler, ASTNode* ast)
 
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeTuple) {
         compile_tuple_index_assignment(compiler, ast);

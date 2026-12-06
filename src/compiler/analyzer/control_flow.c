@@ -154,7 +154,7 @@ static void analyze_for_binding(Analyzer* analyzer, ASTNode* binding, Type type)
 static void collect_for_origins(ASTNode* array, Vector* origins)
 {
     if (array->type == ASTIndex) {
-        collect_for_origins(array->index.array, origins);
+        collect_for_origins(array->index.target, origins);
 
         return;
     }

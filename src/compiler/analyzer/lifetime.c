@@ -216,7 +216,7 @@ static bool visit_slice_uses(ASTNode* ast, VisitId visit, void* context)
 
 static bool visit_index_uses(ASTNode* ast, VisitId visit, void* context)
 {
-    if (visit_node_uses(ast->index.array, visit, context)) {
+    if (visit_node_uses(ast->index.target, visit, context)) {
         return true;
     }
 

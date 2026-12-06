@@ -133,7 +133,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
         case ASTIndexAssignment:
             ast->index.reference_origins.count = 0;
 
-            clear_node_analysis(ast->index.array, functions);
+            clear_node_analysis(ast->index.target, functions);
             clear_node_analysis(ast->index.index, functions);
             clear_node_analysis(ast->index.value, functions);
             break;

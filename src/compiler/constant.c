@@ -649,7 +649,7 @@ static const ASTNode* get_constant_tuple_element(const ASTNode* ast)
         return NULL;
     }
 
-    const ASTNode* tuple = get_constant_tuple_initializer(ast->index.array);
+    const ASTNode* tuple = get_constant_tuple_initializer(ast->index.target);
 
     if (!tuple || ast->index.position >= tuple->tuple.elements.count) {
         return NULL;
@@ -701,7 +701,7 @@ static const ASTNode* get_constant_tuple_initializer(const ASTNode* ast)
 
 static bool evaluate_tuple_index(const ASTNode* ast, ConstantValue* value)
 {
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
 
     if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
         return false;

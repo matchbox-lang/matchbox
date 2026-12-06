@@ -140,8 +140,8 @@ static void validate_prefix_global_access(Analyzer* analyzer, ASTNode* ast)
 
 static void validate_global_aggregate_projection(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* owner = get_root_binding(ast->index.array);
-    Type type = get_node_representation(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
+    Type type = get_node_representation(ast->index.target);
     Scope* scope = get_scope(owner);
 
     if (!owner || type.kind != TypeTuple || !is_top_level_scope(scope)) {
@@ -160,7 +160,7 @@ static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
     validate_global_aggregate_projection(analyzer, ast);
 
     bool previous = analyzer->aggregate_projection;
-    ASTNode* source = ast->index.array;
+    ASTNode* source = ast->index.target;
 
     analyzer->aggregate_projection = source->type == ASTVariable || source->type == ASTIndex;
     validate_node_global_access(analyzer, source);
@@ -172,10 +172,10 @@ static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    ASTNode* owner = ast->index.array;
+    ASTNode* owner = ast->index.target;
 
     while (owner->type == ASTIndex) {
-        owner = owner->index.array;
+        owner = owner->index.target;
     }
 
     if (owner->type == ASTVariable) {

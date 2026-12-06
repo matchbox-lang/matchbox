@@ -301,30 +301,30 @@ static bool is_owned_projection(ASTNode* ast)
         return true;
     }
 
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
 
     if (!ast->index.constant || type_base.kind != TypeTuple) {
         return false;
     }
 
-    return is_owned_projection(ast->index.array);
+    return is_owned_projection(ast->index.target);
 }
 
 static bool can_consume_aggregate_element(ASTNode* ast, ASTNode* owner)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind != TypeTuple || !owner || !ast->index.constant) {
         return false;
     }
 
-    return is_owned_projection(ast->index.array);
+    return is_owned_projection(ast->index.target);
 }
 
 void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* owner = get_root_binding(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
     Type owner_type = get_node_representation(owner);
     bool destructured_array = owner && is_variable_definition(owner) && get_reference_type(owner) == RefNone;
 
@@ -860,15 +860,15 @@ void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNo
 
 void restore_aggregate_element(ASTNode* ast)
 {
-    Type source = get_node_representation(ast->index.array);
+    Type source = get_node_representation(ast->index.target);
 
     if (source.kind != TypeTuple || ast->index.operator.type != TokenEqual) {
         return;
     }
 
-    ASTNode* owner = get_root_binding(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
 
-    if (!is_owned_projection(ast->index.array)) {
+    if (!is_owned_projection(ast->index.target)) {
         return;
     }
 
@@ -899,9 +899,9 @@ void update_ownership_states(Analyzer* analyzer, Vector* states)
 
 void validate_aggregate_projection(ASTNode* ast)
 {
-    ASTNode* owner = get_root_binding(ast->index.array);
+    ASTNode* owner = get_root_binding(ast->index.target);
 
-    if (!owner || !is_owned_projection(ast->index.array)) {
+    if (!owner || !is_owned_projection(ast->index.target)) {
         return;
     }
 

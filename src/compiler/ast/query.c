@@ -137,13 +137,13 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
         return 0;
     }
 
-    Type type = get_node_data_type(ast->index.array);
+    Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
     if (type_base.kind != TypeTuple) {
         return 0;
     }
 
-    size_t offset = get_ownership_binding_offset(ast->index.array);
+    size_t offset = get_ownership_binding_offset(ast->index.target);
     size_t element = type_base.tuple->elements[ast->index.position].leaf_offset;
 
     return offset + element;
@@ -152,7 +152,7 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
 ASTNode* get_root_binding(const ASTNode* ast)
 {
     if (ast->type == ASTIndex) {
-        return get_root_binding(ast->index.array);
+        return get_root_binding(ast->index.target);
     }
 
     if (ast->type == ASTVariable) {

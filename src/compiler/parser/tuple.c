@@ -16,7 +16,7 @@ bool parse_tuple_element_type(Parser* parser, TupleElement* element)
 ASTNode* parse_tuple_field(Parser* parser, ASTNode* source)
 {
     ASTNode* ast = create_ast_node(ASTIndex);
-    ast->index.array = source;
+    ast->index.target = source;
 
     consume(parser, TokenDot);
 

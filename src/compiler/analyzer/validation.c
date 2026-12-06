@@ -122,7 +122,7 @@ static void validate_match(const ASTNode* ast, bool check_zero)
 
 static void validate_index(const ASTNode* ast, bool check_zero)
 {
-    validate_node(ast->index.array, check_zero);
+    validate_node(ast->index.target, check_zero);
     validate_node(ast->index.index, check_zero);
     validate_node(ast->index.value, check_zero);
     validate_zero_divisor(ast->index.value, ast->index.operator, ast->index.type_id, check_zero);

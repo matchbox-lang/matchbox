@@ -183,14 +183,14 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
 
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 {
-    Type source_type = get_node_representation(ast->index.array);
+    Type source_type = get_node_representation(ast->index.target);
     TupleStorageElement element = get_tuple_storage_element(source_type, ast->index.position);
     Type type = element.type;
     type = get_type_representation(type);
     size_t slots = get_reference_slot_count(element.type, element.reference);
     int reg = allocate_registers(compiler, slots);
 
-    Operand tuple = compile_expression(compiler, ast->index.array, false);
+    Operand tuple = compile_expression(compiler, ast->index.target, false);
     Operand value = make_typed_operand(tuple.reg + element.offset, false, type);
     value.slots = slots;
 
@@ -211,7 +211,7 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type type = get_node_representation(ast->index.array);
+    Type type = get_node_representation(ast->index.target);
     size_t offset = get_tuple_element_offset(type.tuple, ast->index.position) * sizeof(Value);
     Operand buffer;
     bool mutation = get_reference_type(ast) == RefExclusive && ast->index.operator.type != TokenEqual;
@@ -220,7 +220,7 @@ void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
         buffer = compile_tuple_index(compiler, ast, true);
         offset = 0;
     } else {
-        buffer = compile_tuple_address(compiler, ast->index.array);
+        buffer = compile_tuple_address(compiler, ast->index.target);
     }
     
     Operand value = compile_tuple_assignment_value(compiler, ast);

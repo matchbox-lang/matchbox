@@ -83,9 +83,9 @@ static bool parse_array_elements(Parser* parser, ASTNode* ast)
 
 static ASTNode* parse_slice(Parser* parser, ASTNode* index)
 {
-    ASTNode* slice = create_slice_node(index->index.token, index->index.array, index->index.index);
+    ASTNode* slice = create_slice_node(index->index.token, index->index.target, index->index.index);
 
-    index->index.array = NULL;
+    index->index.target = NULL;
     index->index.index = NULL;
 
     free_ast_node(index);
@@ -168,7 +168,7 @@ bool parse_dimensions(Parser* parser, Type* type)
 ASTNode* parse_index(Parser* parser, ASTNode* array)
 {
     ASTNode* ast = create_ast_node(ASTIndex);
-    ast->index.array = array;
+    ast->index.target = array;
     ast->index.token = parser->current_token;
 
     consume(parser, TokenLsquare);

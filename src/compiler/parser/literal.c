@@ -47,7 +47,7 @@ TypeKind infer_integer_literal_type(uint64_t value, bool negative)
 
 ASTNode* parse_binary_literal_node(Parser* parser, Token token)
 {
-    uint64_t value = parse_binary_literal(token);
+    uint64_t value = decode_binary_literal(token);
 
     return finish_integer_literal_node(parser, token, value);
 }
@@ -81,7 +81,7 @@ ASTNode* parse_character_literal(Parser* parser)
 
 ASTNode* parse_float_literal_node(Parser* parser, Token token)
 {
-    double value = parse_float_literal(token);
+    double value = decode_float_literal(token);
     Type type_id = {.kind = infer_float_literal_type(value)};
     ASTNode* ast = create_float_node(token, value, type_id);
 
@@ -92,21 +92,21 @@ ASTNode* parse_float_literal_node(Parser* parser, Token token)
 
 ASTNode* parse_hexadecimal_literal_node(Parser* parser, Token token)
 {
-    uint64_t value = parse_hexadecimal_literal(token);
+    uint64_t value = decode_hexadecimal_literal(token);
 
     return finish_integer_literal_node(parser, token, value);
 }
 
 ASTNode* parse_integer_literal_node(Parser* parser, Token token)
 {
-    uint64_t value = parse_decimal_literal(token);
+    uint64_t value = decode_decimal_literal(token);
 
     return finish_integer_literal_node(parser, token, value);
 }
 
 ASTNode* parse_octal_literal_node(Parser* parser, Token token)
 {
-    uint64_t value = parse_octal_literal(token);
+    uint64_t value = decode_octal_literal(token);
 
     return finish_integer_literal_node(parser, token, value);
 }

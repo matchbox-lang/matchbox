@@ -158,7 +158,7 @@ static void strip_underscores(char* str, size_t* length)
     *destination = '\0';
 }
 
-static uint64_t parse_integer_literal_in_base(Token token, size_t offset, int base)
+static uint64_t decode_integer_literal_in_base(Token token, size_t offset, int base)
 {
     size_t length = token.length - offset;
     char* tmp = copy_string_literal(token.chars + offset, length);
@@ -177,6 +177,40 @@ static uint64_t parse_integer_literal_in_base(Token token, size_t offset, int ba
     return value;
 }
 
+uint64_t decode_binary_literal(Token token)
+{
+    return decode_integer_literal_in_base(token, 2, 2);
+}
+
+uint64_t decode_decimal_literal(Token token)
+{
+    return decode_integer_literal_in_base(token, 0, 10);
+}
+
+double decode_float_literal(Token token)
+{
+    size_t length = token.length;
+    char* tmp = copy_string_literal(token.chars, length);
+
+    strip_underscores(tmp, &length);
+
+    errno = 0;
+    double value = strtod(tmp, NULL);
+
+    if (errno == ERANGE) {
+        float_outside_supported_range_error(token);
+    }
+
+    free_memory(tmp);
+
+    return value;
+}
+
+uint64_t decode_hexadecimal_literal(Token token)
+{
+    return decode_integer_literal_in_base(token, 2, 16);
+}
+
 bool decode_literal_scalar(const char* chars, size_t length, DecodedScalar* scalar)
 {
     if (length == 0) {
@@ -188,6 +222,11 @@ bool decode_literal_scalar(const char* chars, size_t length, DecodedScalar* scal
     }
 
     return decode_utf8(chars, length, scalar);
+}
+
+uint64_t decode_octal_literal(Token token)
+{
+    return decode_integer_literal_in_base(token, 2, 8);
 }
 
 bool decode_string_contents(const char* chars, size_t length, char* bytes, size_t* count)
@@ -209,43 +248,4 @@ bool decode_string_contents(const char* chars, size_t length, char* bytes, size_
     }
 
     return true;
-}
-
-uint64_t parse_binary_literal(Token token)
-{
-    return parse_integer_literal_in_base(token, 2, 2);
-}
-
-uint64_t parse_decimal_literal(Token token)
-{
-    return parse_integer_literal_in_base(token, 0, 10);
-}
-
-double parse_float_literal(Token token)
-{
-    size_t length = token.length;
-    char* tmp = copy_string_literal(token.chars, length);
-
-    strip_underscores(tmp, &length);
-
-    errno = 0;
-    double value = strtod(tmp, NULL);
-
-    if (errno == ERANGE) {
-        float_outside_supported_range_error(token);
-    }
-
-    free_memory(tmp);
-
-    return value;
-}
-
-uint64_t parse_hexadecimal_literal(Token token)
-{
-    return parse_integer_literal_in_base(token, 2, 16);
-}
-
-uint64_t parse_octal_literal(Token token)
-{
-    return parse_integer_literal_in_base(token, 2, 8);
 }

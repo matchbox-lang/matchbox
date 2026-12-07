@@ -61,8 +61,12 @@ void consume_type(Parser* parser)
     consume(parser, parser->current_token.type);
 }
 
-static bool is_initializer_type_syntax_token(TokenType type)
+static bool is_initializer_type_token(TokenType type)
 {
+    if (is_type_token(type)) {
+        return true;
+    }
+
     switch (type) {
         case TokenAmpersand:
         case TokenCircumflex:
@@ -77,15 +81,6 @@ static bool is_initializer_type_syntax_token(TokenType type)
         default:
             return false;
     }
-}
-
-static bool is_initializer_type_token(TokenType type)
-{
-    if (is_type_token(type)) {
-        return true;
-    }
-
-    return is_initializer_type_syntax_token(type);
 }
 
 static bool scan_initializer_type_token(ParenthesizedInitializerScan* scan)

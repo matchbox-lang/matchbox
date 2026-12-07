@@ -1,6 +1,5 @@
 #include "compiler/compiler.h"
 #include "common/errors.h"
-#include "common/memory.h"
 #include "common/vector.h"
 #include "compiler/analyzer/analyzer.h"
 #include "compiler/analyzer/recovery.h"

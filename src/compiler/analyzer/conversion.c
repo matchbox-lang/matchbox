@@ -11,7 +11,6 @@
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/diagnostics.h"
-#include "runtime/string_object.h"
 #include <float.h>
 
 static _Noreturn void float_literal_out_of_range_error(Token token, Type type)

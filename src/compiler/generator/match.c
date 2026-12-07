@@ -1,5 +1,4 @@
 #include "compiler/generator/match.h"
-#include "common/math.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/control_flow.h"
@@ -10,9 +9,7 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
-#include "compiler/generator/variable.h"
 #include "runtime/code_object.h"
 #include <stddef.h>
 #include <stdint.h>

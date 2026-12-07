@@ -6,7 +6,6 @@
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"

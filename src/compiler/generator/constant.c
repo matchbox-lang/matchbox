@@ -8,7 +8,6 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"

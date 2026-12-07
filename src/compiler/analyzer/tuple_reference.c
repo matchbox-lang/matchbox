@@ -2,7 +2,6 @@
 #include "common/memory.h"
 #include "common/string_view.h"
 #include "compiler/ast/predicate.h"
-#include "compiler/ast/reference.h"
 
 typedef struct TupleReferenceState
 {

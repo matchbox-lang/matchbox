@@ -13,7 +13,6 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
-#include "compiler/ast/reference.h"
 #include "compiler/constant.h"
 #include "compiler/diagnostics.h"
 #include "runtime/string_object.h"

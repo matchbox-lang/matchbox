@@ -1,5 +1,4 @@
 #include "compiler/parser/control_flow.h"
-#include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/parser/expression.h"

@@ -6,7 +6,6 @@
 #include "common/memory.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
-#include "compiler/ast/generic.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"

@@ -1,5 +1,4 @@
 #include "compiler/generator/variable.h"
-#include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"

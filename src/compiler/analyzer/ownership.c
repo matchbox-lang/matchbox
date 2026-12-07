@@ -6,7 +6,6 @@
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/control_flow.h"
-#include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/lifetime.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple.h"

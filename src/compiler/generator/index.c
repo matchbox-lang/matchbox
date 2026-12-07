@@ -1,7 +1,6 @@
 #include "compiler/generator/index.h"
 #include "builtin/builtin.h"
 #include "common/array_type.h"
-#include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"

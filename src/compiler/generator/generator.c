@@ -1,6 +1,5 @@
 #include "compiler/generator/generator.h"
 #include "builtin/builtin.h"
-#include "common/array_type.h"
 #include "common/errors.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"

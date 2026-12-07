@@ -3,7 +3,6 @@
 #include "common/vector.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
-#include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/binding.h"

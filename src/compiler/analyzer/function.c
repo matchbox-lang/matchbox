@@ -1,5 +1,4 @@
 #include "compiler/analyzer/function.h"
-#include "common/array_type.h"
 #include "common/nominal_type.h"
 #include "common/slice.h"
 #include "common/tuple_type.h"

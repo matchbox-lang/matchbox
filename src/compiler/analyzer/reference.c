@@ -1,7 +1,5 @@
 #include "compiler/analyzer/reference.h"
-#include "common/array_type.h"
 #include "common/slice.h"
-#include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/ownership.h"

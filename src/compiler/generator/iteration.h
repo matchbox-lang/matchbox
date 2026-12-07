@@ -1,7 +1,8 @@
 #ifndef GENERATOR_ITERATION_H
 #define GENERATOR_ITERATION_H
 
-#include "compiler/generator/operand.h"
+typedef struct ASTNode ASTNode;
+typedef struct Compiler Compiler;
 
 void compile_for(Compiler* compiler, ASTNode* ast);
 

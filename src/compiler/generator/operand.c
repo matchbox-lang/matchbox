@@ -3,8 +3,6 @@
 #include "common/math.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
-#include "compiler/ast/query.h"
-#include "compiler/ast/reference.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/type_layout.h"

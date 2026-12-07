@@ -1,6 +1,5 @@
 #include "compiler/generator/emitter.h"
 #include "common/errors.h"
-#include "compiler/generator/generator.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"

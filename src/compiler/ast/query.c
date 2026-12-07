@@ -1,11 +1,9 @@
 #include "compiler/ast/query.h"
 #include "builtin/builtin.h"
-#include "common/array_type.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
-#include "compiler/ast/reference.h"
 
 static Type get_builtin_return_type(const ASTNode* ast)
 {

@@ -3,7 +3,6 @@
 #include "common/memory.h"
 #include "common/nominal_type.h"
 #include "common/tuple_type.h"
-#include "compiler/analyzer/array.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/ast/generic.h"
 #include "compiler/ast/query.h"

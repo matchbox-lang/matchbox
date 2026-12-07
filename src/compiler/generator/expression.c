@@ -1,5 +1,4 @@
 #include "compiler/generator/expression.h"
-#include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"

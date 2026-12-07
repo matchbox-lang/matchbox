@@ -1,7 +1,9 @@
 #ifndef AST_NAMED_TYPE_H
 #define AST_NAMED_TYPE_H
 
-#include "compiler/ast/ast.h"
+#include "compiler/lexer/token.h"
+#include "compiler/generic_bindings.h"
+#include <stdbool.h>
 
 struct NamedType
 {

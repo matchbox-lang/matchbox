@@ -156,7 +156,6 @@ static size_t resolve_declared_array_count(Analyzer* analyzer, Type type, size_t
 static void resolve_dimension_counts(Analyzer* analyzer, Type type, Vector* counts)
 {
     Type type_base = get_type_representation(type);
-
     Vector* dimensions = type_base.array->dimensions;
 
     init_vector(counts);
@@ -171,7 +170,6 @@ static void resolve_dimension_counts(Analyzer* analyzer, Type type, Vector* coun
 static Type resolve_dimension_types(Analyzer* analyzer, Type type, Vector* counts)
 {
     Type type_base = get_type_representation(type);
-
     Type resolved_type = type_base.array->element_type;
     Type resolved_type_base = get_type_representation(resolved_type);
 
@@ -267,7 +265,6 @@ static Type resolve_array_initializer_type(Analyzer* analyzer, ASTNode* ast, siz
 static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected)
 {
     Type expected_base = get_type_representation(expected);
-
     size_t count = ast->array.elements.count;
     size_t start = 0;
 
@@ -338,7 +335,6 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
 {
     Type right_base = get_type_representation(right);
     Type left_base = get_type_representation(left);
-
     bool equality = is_equality_token(operator.type);
     bool broadcast = is_array_type(left_base.kind) != is_array_type(right_base.kind);
     bool same_shape = broadcast || array_shapes_equal(left, right);

@@ -9,7 +9,7 @@
 #include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
 
-typedef struct ParenthesizedInitializerScan
+typedef struct InitializerCandidate
 {
     Lexer lexer;
     Token token;
@@ -17,7 +17,7 @@ typedef struct ParenthesizedInitializerScan
     size_t depth;
     size_t brackets;
     bool has_type;
-} ParenthesizedInitializerScan;
+} InitializerCandidate;
 
 static _Noreturn void expected_type_error(Token token)
 {
@@ -83,79 +83,79 @@ static bool is_initializer_type_token(TokenType type)
     }
 }
 
-static bool scan_initializer_type_token(ParenthesizedInitializerScan* scan)
+static bool match_initializer_type_token(InitializerCandidate* candidate)
 {
-    bool valid = is_initializer_type_token(scan->token.type);
+    bool valid = is_initializer_type_token(candidate->token.type);
 
-    if (!scan->brackets && !valid) {
+    if (!candidate->brackets && !valid) {
         return false;
     }
 
-    scan->previous = scan->token;
-    scan->brackets += scan->token.type == TokenLsquare;
-    scan->brackets -= scan->token.type == TokenRsquare;
-    scan->depth += scan->token.type == TokenLparen;
-    scan->depth -= scan->token.type == TokenRparen;
-    scan->token = scan_token(&scan->lexer);
-    bool type_token = is_type_token(scan->previous.type);
-    bool element_end = scan->token.type == TokenComma || scan->token.type == TokenRparen;
+    candidate->previous = candidate->token;
+    candidate->brackets += candidate->token.type == TokenLsquare;
+    candidate->brackets -= candidate->token.type == TokenRsquare;
+    candidate->depth += candidate->token.type == TokenLparen;
+    candidate->depth -= candidate->token.type == TokenRparen;
+    candidate->token = scan_token(&candidate->lexer);
+    bool type_token = is_type_token(candidate->previous.type);
+    bool element_end = candidate->token.type == TokenComma || candidate->token.type == TokenRparen;
     bool typed_element = type_token && element_end;
-    scan->has_type = scan->has_type || typed_element;
+    candidate->has_type = candidate->has_type || typed_element;
 
     return true;
 }
 
-static bool has_initializer_type_token(const ParenthesizedInitializerScan* scan)
+static bool has_initializer_type_token(const InitializerCandidate* candidate)
 {
-    bool incomplete = scan->token.type == TokenEof || scan->token.type == TokenIncompleteInput;
+    bool incomplete = candidate->token.type == TokenEof || candidate->token.type == TokenIncompleteInput;
 
-    return scan->depth && !incomplete;
+    return candidate->depth && !incomplete;
 }
 
-static bool scan_initializer_type(ParenthesizedInitializerScan* scan)
+static bool check_initializer_type_prefix(InitializerCandidate* candidate)
 {
     bool valid = true;
 
-    while (valid && has_initializer_type_token(scan)) {
-        valid = scan_initializer_type_token(scan);
+    while (valid && has_initializer_type_token(candidate)) {
+        valid = match_initializer_type_token(candidate);
     }
 
     return valid;
 }
 
-static bool has_initializer_arguments(const ParenthesizedInitializerScan* scan)
+static bool has_initializer_arguments(const InitializerCandidate* candidate)
 {
-    if (scan->depth) {
-        return scan->has_type;
+    if (candidate->depth) {
+        return candidate->has_type;
     }
 
-    bool incomplete = scan->token.type == TokenEof || scan->token.type == TokenIncompleteInput;
+    bool incomplete = candidate->token.type == TokenEof || candidate->token.type == TokenIncompleteInput;
 
     if (incomplete) {
-        return scan->has_type;
+        return candidate->has_type;
     }
 
-    bool adjacent = scan->has_type || scan->token.line == scan->previous.line;
+    bool adjacent = candidate->has_type || candidate->token.line == candidate->previous.line;
 
-    return adjacent && scan->token.type == TokenLparen;
+    return adjacent && candidate->token.type == TokenLparen;
 }
 
 bool is_parenthesized_initializer(Parser* parser)
 {
-    ParenthesizedInitializerScan scan = {
+    InitializerCandidate candidate = {
         .lexer = parser->lexer,
         .previous = parser->current_token,
         .depth = 1
     };
 
-    scan.token = scan_token(&scan.lexer);
-    bool valid = scan_initializer_type(&scan);
+    candidate.token = scan_token(&candidate.lexer);
+    bool valid = check_initializer_type_prefix(&candidate);
 
     if (!valid) {
         return false;
     }
 
-    return has_initializer_arguments(&scan);
+    return has_initializer_arguments(&candidate);
 }
 
 static void finish_grouped_type(Parser* parser, ReferenceType inner_reference, ReferenceType* reference)

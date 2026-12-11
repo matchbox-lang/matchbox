@@ -14,7 +14,7 @@ Matchbox currently provides a compiler pipeline, bytecode VM, and a small standa
 
 - Windows
 
-The current build uses `make` and `gcc`. On Windows, use an environment that provides those tools, such as MSYS2/MinGW, Git Bash with GCC, or WSL.
+The current build uses `make` and `gcc`. On Windows, use an environment that provides those tools, such as MSYS2 with MinGW-w64 GCC, Git Bash with GCC, or WSL.
 
 ## Installation
 

@@ -3,10 +3,8 @@
 #include "vm/vm.h"
 #include <string.h>
 
-void builtin_copy_array(VM* vm, const FunctionObject* function, Value* frame)
+void builtin_copy_array(VM* vm, const FunctionObject*, Value* frame)
 {
-    (void)function;
-
     const void* source = AS_POINTER(frame[0]);
     size_t size = AS_UNSIGNED(frame[1]);
     ArrayObject* array = create_array_object(size);
@@ -17,10 +15,8 @@ void builtin_copy_array(VM* vm, const FunctionObject* function, Value* frame)
     frame[-2] = POINTER_VALUE(array->data);
 }
 
-void builtin_create_array(VM* vm, const FunctionObject* function, Value* frame)
+void builtin_create_array(VM* vm, const FunctionObject*, Value* frame)
 {
-    (void)function;
-
     size_t size = AS_UNSIGNED(frame[0]);
     ArrayObject* array = create_array_object(size);
 

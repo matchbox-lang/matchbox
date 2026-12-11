@@ -17,10 +17,8 @@ static void validate_missing_argument_expression(Token token)
     }
 }
 
-static bool parse_argument_list_item(Parser* parser, Vector* args, ASTNode* function)
+static bool parse_argument_list_item(Parser* parser, Vector* args, ASTNode*)
 {
-    (void)function;
-
     ASTNode* expr = parse_expression(parser);
 
     if (!expr) {

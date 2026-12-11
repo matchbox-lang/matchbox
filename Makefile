@@ -1,23 +1,11 @@
-# Toolchain and flags
-CC := gcc
-AR := gcc-ar
-
+# Build flags
 CPPFLAGS += -I$(INCLUDE_DIR) -I$(SRC_DIR)
 CFLAGS += -Wall -Wextra
 LDFLAGS ?=
 LDLIBS += -lm
 
-# Directories and cleanup
-ifeq ($(OS),Windows_NT)
-MKDIR = if not exist "$1" mkdir "$1"
-RMDIR = if exist "$1" rmdir /S /Q "$1"
-else
-MKDIR = mkdir -p "$1"
-RMDIR = rm -rf "$1"
-endif
-
 # Paths and sources
-BUILD_DIR := build
+BUILD_DIR ?= build
 INCLUDE_DIR := include
 SRC_DIR := src
 EXE := $(BUILD_DIR)/matchbox.exe
@@ -32,9 +20,10 @@ SRCS := $(sort $(SRCS))
 LIBRARY_SRCS := $(filter-out $(SRC_DIR)/main.c $(SRC_DIR)/cli/%.c,$(SRCS))
 
 # Build options
+LTO_FLAGS ?= -flto=auto
 DEBUG_CFLAGS := $(CFLAGS) -O0 -g
-RELEASE_CFLAGS := $(CFLAGS) -Os -flto -ffunction-sections -fdata-sections
-RELEASE_LDFLAGS := $(LDFLAGS) -Os -flto -Wl,--gc-sections -s
+RELEASE_CFLAGS := $(CFLAGS) -Os $(LTO_FLAGS) -ffunction-sections -fdata-sections
+RELEASE_LDFLAGS := $(LDFLAGS) -Os $(LTO_FLAGS) -Wl,--gc-sections -s
 
 DEBUG_OBJ_DIR := $(BUILD_DIR)/debug
 DEBUG_OBJECTS := $(patsubst $(SRC_DIR)/%.c, $(DEBUG_OBJ_DIR)/%.o, $(SRCS))
@@ -90,10 +79,10 @@ $(RELEASE_LIBRARY_OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(RELEASE_LIBRARY_OBJ_DIRS)
 	$(CC) $(CPPFLAGS) $(RELEASE_CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD_DIR) $(OBJ_DIRS):
-	$(call MKDIR,$@)
+	mkdir -p "$@"
 
 clean:
-	$(call RMDIR,$(BUILD_DIR))
+	$(RM) -r -- "$(BUILD_DIR)"
 
 .PHONY: all clean debug release lib lib-debug lib-release
 

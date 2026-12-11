@@ -37,10 +37,8 @@ static size_t input_line_length(const char* line, int count)
     return length;
 }
 
-void builtin_input(VM* vm, const FunctionObject* function, Value* frame)
+void builtin_input(VM* vm, const FunctionObject*, Value* frame)
 {
-    (void)function;
-
     char* line = NULL;
     size_t capacity = 0;
 
@@ -63,10 +61,8 @@ void builtin_input(VM* vm, const FunctionObject* function, Value* frame)
     frame[-2] = POINTER_VALUE(string);
 }
 
-void builtin_print(VM* vm, const FunctionObject* function, Value* frame)
+void builtin_print(VM*, const FunctionObject* function, Value* frame)
 {
-    (void)vm;
-
     Writer writer;
 
     init_output_writer(&writer, stdout);

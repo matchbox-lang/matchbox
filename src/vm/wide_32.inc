@@ -1,11 +1,11 @@
 #define READ_U64(values, index) \
-    ((values)[(index)].unsigned_value \
-        | ((uint64_t)(values)[(index) + 1].unsigned_value << 32))
+    (AS_UNSIGNED((values)[(index)]) \
+        | ((uint64_t)AS_UNSIGNED((values)[(index) + 1]) << 32))
 
 #define WRITE_U64(values, index, value) { \
     uint64_t wide_value = (value); \
-    (values)[(index)].unsigned_value = wide_value; \
-    (values)[(index) + 1].unsigned_value = wide_value >> 32; \
+    (values)[(index)] = UNSIGNED_VALUE((uint32_t)wide_value); \
+    (values)[(index) + 1] = UNSIGNED_VALUE((uint32_t)(wide_value >> 32)); \
 }
 
 #define READ_F64(values, index, result) { \

@@ -2,7 +2,6 @@
 #include "common/memory.h"
 #include "runtime/function_object.h"
 #include "vm/opcode.h"
-#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -162,7 +161,7 @@ static int64_t read_constant(const ModuleObject* module, Opcode opcode, size_t p
         return read_i64(module->constants.data, position);
     }
 
-    return module->constants.data[position].signed_value;
+    return AS_SIGNED(module->constants.data[position]);
 }
 
 static void track_constant(const ModuleObject* module, const OptimizationWord* word, KnownConstant* known)

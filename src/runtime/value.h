@@ -6,12 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BOOL_VALUE(value) ((Value){.bool_value = value})
-#define SIGNED_VALUE(value) ((Value){.signed_value = value})
-#define UNSIGNED_VALUE(value) ((Value){.unsigned_value = value})
-#define F32_VALUE(value) ((Value){.f32_value = value})
-#define F64_VALUE(value) ((Value){.f64_value = value})
-#define POINTER_VALUE(ptr) ((Value){.pointer_value = ptr})
+#define BOOL_VALUE(value) ((Value){.boolean = value})
+#define SIGNED_VALUE(value) ((Value){.signed_integer = value})
+#define UNSIGNED_VALUE(value) ((Value){.unsigned_integer = value})
+#define F32_VALUE(value) ((Value){.f32 = value})
+#define F64_VALUE(value) ((Value){.f64 = value})
+#define POINTER_VALUE(ptr) ((Value){.pointer = ptr})
 
 #define I8_VALUE(value) SIGNED_VALUE((int8_t)(value))
 #define I16_VALUE(value) SIGNED_VALUE((int16_t)(value))
@@ -20,12 +20,12 @@
 #define U16_VALUE(value) UNSIGNED_VALUE((uint16_t)(value))
 #define U32_VALUE(value) UNSIGNED_VALUE((uint32_t)(value))
 
-#define AS_BOOL(value) ((value).bool_value)
-#define AS_SIGNED(value) ((value).signed_value)
-#define AS_UNSIGNED(value) ((value).unsigned_value)
-#define AS_F32(value) ((value).f32_value)
-#define AS_F64(value) ((value).f64_value)
-#define AS_POINTER(value) ((value).pointer_value)
+#define AS_BOOL(value) ((value).boolean)
+#define AS_SIGNED(value) ((value).signed_integer)
+#define AS_UNSIGNED(value) ((value).unsigned_integer)
+#define AS_F32(value) ((value).f32)
+#define AS_F64(value) ((value).f64)
+#define AS_POINTER(value) ((value).pointer)
 
 #define AS_I8(value) ((int8_t)AS_SIGNED(value))
 #define AS_I16(value) ((int16_t)AS_SIGNED(value))
@@ -37,21 +37,21 @@
 #if UINTPTR_MAX == UINT32_MAX
 typedef union Value
 {
-    bool bool_value;
-    int32_t signed_value;
-    uint32_t unsigned_value;
-    float f32_value;
-    void* pointer_value;
+    bool boolean;
+    int32_t signed_integer;
+    uint32_t unsigned_integer;
+    float f32;
+    void* pointer;
 } Value;
 #elif UINTPTR_MAX == UINT64_MAX
 typedef union Value
 {
-    bool bool_value;
-    int64_t signed_value;
-    uint64_t unsigned_value;
-    float f32_value;
-    double f64_value;
-    void* pointer_value;
+    bool boolean;
+    int64_t signed_integer;
+    uint64_t unsigned_integer;
+    float f32;
+    double f64;
+    void* pointer;
 } Value;
 #else
 #error Unsupported pointer width

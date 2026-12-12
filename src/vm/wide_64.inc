@@ -81,106 +81,106 @@ case OpNegF64:
     vm->fp[a] = F64_VALUE(-AS_F64(vm->fp[b]));
     break;
 case OpAddI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value + vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) + AS_UNSIGNED(vm->fp[c]));
     break;
 case OpAddiI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value + (int8_t)c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) + (int8_t)c);
     break;
 case OpSubI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value - vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) - AS_UNSIGNED(vm->fp[c]));
     break;
 case OpSubiI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value - (int8_t)c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) - (int8_t)c);
     break;
 case OpMulI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value * vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) * AS_UNSIGNED(vm->fp[c]));
     break;
 case OpMuliI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value * (int8_t)c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) * (int8_t)c);
     break;
 case OpIdivI64: {
-    if (!vm->fp[c].signed_value) {
+    if (!AS_SIGNED(vm->fp[c])) {
         division_by_zero_error();
     }
 
-    if (vm->fp[b].signed_value == INT64_MIN && vm->fp[c].signed_value == -1) {
+    if (AS_SIGNED(vm->fp[b]) == INT64_MIN && AS_SIGNED(vm->fp[c]) == -1) {
         vm->fp[a] = SIGNED_VALUE(INT64_MIN);
         break;
     }
 
-    vm->fp[a] = SIGNED_VALUE(vm->fp[b].signed_value / vm->fp[c].signed_value);
+    vm->fp[a] = SIGNED_VALUE(AS_SIGNED(vm->fp[b]) / AS_SIGNED(vm->fp[c]));
     break;
 }
 case OpIdivU64: {
-    if (!vm->fp[c].unsigned_value) {
+    if (!AS_UNSIGNED(vm->fp[c])) {
         division_by_zero_error();
     }
 
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value / vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) / AS_UNSIGNED(vm->fp[c]));
     break;
 }
 case OpRemI64: {
-    if (!vm->fp[c].signed_value) {
+    if (!AS_SIGNED(vm->fp[c])) {
         division_by_zero_error();
     }
 
-    if (vm->fp[b].signed_value == INT64_MIN && vm->fp[c].signed_value == -1) {
+    if (AS_SIGNED(vm->fp[b]) == INT64_MIN && AS_SIGNED(vm->fp[c]) == -1) {
         vm->fp[a] = SIGNED_VALUE(0);
         break;
     }
 
-    vm->fp[a] = SIGNED_VALUE(vm->fp[b].signed_value % vm->fp[c].signed_value);
+    vm->fp[a] = SIGNED_VALUE(AS_SIGNED(vm->fp[b]) % AS_SIGNED(vm->fp[c]));
     break;
 }
 case OpRemU64: {
-    if (!vm->fp[c].unsigned_value) {
+    if (!AS_UNSIGNED(vm->fp[c])) {
         division_by_zero_error();
     }
 
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value % vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) % AS_UNSIGNED(vm->fp[c]));
     break;
 }
 case OpBandI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value & vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) & AS_UNSIGNED(vm->fp[c]));
     break;
 case OpBandiI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value & c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) & c);
     break;
 case OpBorI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value | vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) | AS_UNSIGNED(vm->fp[c]));
     break;
 case OpBoriI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value | c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) | c);
     break;
 case OpBxorI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value ^ vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) ^ AS_UNSIGNED(vm->fp[c]));
     break;
 case OpBxoriI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value ^ c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) ^ c);
     break;
 case OpBnotI64:
-    vm->fp[a] = UNSIGNED_VALUE(~vm->fp[b].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(~AS_UNSIGNED(vm->fp[b]));
     break;
 case OpLslI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value << vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) << AS_UNSIGNED(vm->fp[c]));
     break;
 case OpLsliI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value << c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) << c);
     break;
 case OpLsrI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value >> vm->fp[c].unsigned_value);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) >> AS_UNSIGNED(vm->fp[c]));
     break;
 case OpLsriI64:
-    vm->fp[a] = UNSIGNED_VALUE(vm->fp[b].unsigned_value >> c);
+    vm->fp[a] = UNSIGNED_VALUE(AS_UNSIGNED(vm->fp[b]) >> c);
     break;
 case OpAsrI64:
-    vm->fp[a] = SIGNED_VALUE(vm->fp[b].signed_value >> vm->fp[c].signed_value);
+    vm->fp[a] = SIGNED_VALUE(AS_SIGNED(vm->fp[b]) >> AS_SIGNED(vm->fp[c]));
     break;
 case OpAsriI64:
-    vm->fp[a] = SIGNED_VALUE(vm->fp[b].signed_value >> c);
+    vm->fp[a] = SIGNED_VALUE(AS_SIGNED(vm->fp[b]) >> c);
     break;
 case OpNegI64:
-    vm->fp[a] = SIGNED_VALUE(-vm->fp[b].signed_value);
+    vm->fp[a] = SIGNED_VALUE(-AS_SIGNED(vm->fp[b]));
     break;
 case OpCmpI64: {
     int64_t left = AS_SIGNED(vm->fp[b]);

@@ -703,10 +703,7 @@ Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
         return result;
     }
 
-    size_t slots = get_value_slot_count(type);
-    result.pair = type.kind == TypeTuple;
-
-    return dereference_operand(compiler, result, slots);
+    return dereference_operand(compiler, result, type);
 }
 
 void compile_function_definition(Compiler* compiler, ASTNode* ast)

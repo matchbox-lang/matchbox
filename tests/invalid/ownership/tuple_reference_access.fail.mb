@@ -1,0 +1,8 @@
+var total = 100
+
+func read_total(pair: (^i32, bool)) {
+    print(total)
+    print(pair[0])
+}
+
+read_total((^total, true))

@@ -1,0 +1,24 @@
+var total = 100
+var other = 200
+var values = [1, 2, 3]
+
+func bump(value: ^i32) {
+    value += 1
+}
+
+func change(value: ^i32) {
+    bump(value)
+    assert(other == 200)
+}
+
+func read_values(view: &i32[]) {
+    assert(view[0] == 1)
+    assert(values[0] == 1)
+}
+
+test "global argument access" {
+    change(^total)
+    assert(total == 101)
+
+    read_values(values[0..1])
+}

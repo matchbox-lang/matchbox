@@ -167,3 +167,16 @@ void store_memory_value_at_offset(Compiler* compiler, Operand buffer, Operand va
 
     emit_instruction(compiler, store, value.reg, buffer.reg, offset.reg);
 }
+
+void store_reference_value(Compiler* compiler, Operand reference, Operand value, Type type)
+{
+    Type representation = get_type_representation(type);
+
+    if (is_array_type(representation.kind)) {
+        emit_instruction(compiler, OpStr, value.reg, reference.reg, 0);
+
+        return;
+    }
+
+    store_memory_value(compiler, reference, value, 0, type);
+}

@@ -221,11 +221,7 @@ Operand compile_prefix(Compiler* compiler, ASTNode* ast)
     if (get_reference_type(ast) != RefNone) {
         Type type = get_node_representation(ast);
         Operand reference = compile_reference_expression(compiler, ast);
-        size_t slots = get_value_slot_count(type);
-        
-        reference.pair = type.kind == TypeTuple;
-
-        return dereference_operand(compiler, reference, slots);
+        return dereference_operand(compiler, reference, type);
     }
 
     Type type = get_node_representation(ast);

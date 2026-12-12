@@ -1,0 +1,8 @@
+var reference: ^i32
+
+if true {
+    let values = [10, 20, 30]
+    reference = ^values[0]
+}
+
+print(reference)

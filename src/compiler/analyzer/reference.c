@@ -14,30 +14,27 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-static void validate_slice_lifetime(ASTNode* destination, ASTNode* origin)
+static void validate_reference_lifetime(ASTNode* destination, ASTNode* origin)
 {
     Type type = get_node_representation(destination);
     Scope* scope = get_scope(destination);
 
-    if (!is_slice_type(type.kind) || !scope || !origin) {
+    if (!is_binding_node(destination) || !scope || !origin) {
         return;
     }
 
     origin = get_reference_origin_or_self(origin);
     Scope* storage = get_scope(origin);
 
-    if (storage && storage->level > scope->level) {
+    if (!storage || storage->level <= scope->level) {
+        return;
+    }
+
+    if (is_slice_type(type.kind)) {
         semantic_error("Slice cannot outlive its underlying storage", destination->binding.token);
     }
-}
 
-static ASTNode* get_reference_variable(ASTNode* ast)
-{
-    if (!is_identifier(ast->prefix.expr)) {
-        semantic_error("References require a binding", ast->prefix.operator);
-    }
-
-    return ast->prefix.expr;
+    semantic_error("Reference cannot outlive its underlying storage", destination->binding.token);
 }
 
 static ASTNode* find_reference_symbol(Analyzer* analyzer, ASTNode* variable)
@@ -62,18 +59,59 @@ static ASTNode* find_reference_symbol(Analyzer* analyzer, ASTNode* variable)
     return symbol;
 }
 
-static void validate_reference_access(ASTNode* ast, ASTNode* variable, ASTNode* symbol)
+static void validate_reference_access(ASTNode* ast, ASTNode* symbol, Token token)
 {
     ReferenceType requested = get_reference_type(ast);
     ReferenceType existing = get_reference_type(symbol);
 
-    validate_constant_mutation(symbol, requested, variable->identifier.token);
+    validate_constant_mutation(symbol, requested, token);
 
     if (existing != RefNone) {
         semantic_error("Cannot create a reference to another reference", ast->prefix.operator);
     }
 
-    validate_reference_binding_access(symbol, requested, variable->identifier.token);
+    validate_reference_binding_access(symbol, requested, token);
+}
+
+static ASTNode* analyze_reference_target(Analyzer* analyzer, ASTNode* expression, Token token)
+{
+    if (is_identifier(expression)) {
+        ASTNode* symbol = find_reference_symbol(analyzer, expression);
+        expression->identifier.scope = analyzer->current_scope;
+        expression->identifier.symbol = symbol;
+
+        track_variable_read(symbol);
+
+        return symbol;
+    }
+
+    if (expression->type != ASTIndex) {
+        semantic_error("References require a binding", token);
+    }
+
+    analyze_node(analyzer, expression);
+
+    ASTNode* target = expression;
+
+    while (target->type == ASTIndex && get_reference_type(target) == RefNone) {
+        target = target->index.target;
+    }
+
+    if (target->type == ASTIndex) {
+        semantic_error("Cannot create a reference to another reference", token);
+    }
+
+    if (!is_identifier(target)) {
+        semantic_error("References require a binding", token);
+    }
+
+    Type type = get_node_representation(expression);
+
+    if (is_contiguous_type(type.kind)) {
+        semantic_error("Reference to an indexed array or slice requires a slice expression", token);
+    }
+
+    return target->identifier.symbol;
 }
 
 static void resolve_string_reference_type(Analyzer* analyzer, ASTNode* ast)
@@ -283,23 +321,21 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     Type expected = ast->prefix.type_id;
     ast->prefix.type_id = (Type){.kind = TypeUnknown};
 
-    ASTNode* variable = get_reference_variable(ast);
-    ASTNode* symbol = find_reference_symbol(analyzer, variable);
+    ASTNode* expression = ast->prefix.expr;
+    Token token = is_identifier(expression) ? expression->identifier.token : ast->prefix.operator;
+    ASTNode* symbol = analyze_reference_target(analyzer, expression, token);
 
-    validate_constant_binding(analyzer, symbol, variable->identifier.token);
-    validate_constant_reference(analyzer, symbol, variable->identifier.token);
-    validate_reference_access(ast, variable, symbol);
+    validate_constant_binding(analyzer, symbol, token);
+    validate_constant_reference(analyzer, symbol, token);
+    validate_reference_access(ast, symbol, token);
     mark_address_taken(symbol);
 
-    variable->identifier.scope = analyzer->current_scope;
-    variable->identifier.symbol = symbol;
     Vector* origins = get_reference_origins(ast);
-    
+
     add_reference_origin(origins, symbol);
-    track_variable_read(symbol);
     resolve_string_reference_type(analyzer, ast);
 
-    apply_nominal_reference_type(ast, expected, variable->identifier.token);
+    apply_nominal_reference_type(ast, expected, token);
 }
 
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
@@ -417,7 +453,7 @@ void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destinat
     set_tuple_binding_references(analyzer, destination, expression);
 
     for (size_t i = 0; i < origins->count; i++) {
-        validate_slice_lifetime(destination, origins->data[i]);
+        validate_reference_lifetime(destination, origins->data[i]);
     }
 }
 

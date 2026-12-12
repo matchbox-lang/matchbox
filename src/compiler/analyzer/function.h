@@ -7,6 +7,7 @@ typedef struct FunctionPath
 {
     ASTNode* function;
     struct FunctionPath* previous;
+    ASTNode* call;
 } FunctionPath;
 
 void analyze_function(Analyzer* analyzer, ASTNode* ast);

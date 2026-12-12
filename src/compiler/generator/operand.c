@@ -4,7 +4,9 @@
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/generator/emitter.h"
+#include "compiler/generator/expression.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/type_layout.h"
 #include "runtime/string_object.h"
 #include "runtime/value.h"
@@ -76,29 +78,35 @@ void check_register_count(Compiler* compiler, int count)
     function_register_index_overflow_error(function->function_definition.id->chars);
 }
 
-Operand dereference_operand(Compiler* compiler, Operand operand, size_t slots)
+Operand dereference_operand(Compiler* compiler, Operand operand, Type type)
 {
-    if (operand.pair || slots > 2) {
+    type = get_type_representation(type);
+    size_t slots = get_value_slot_count(type);
+
+    if (type.kind == TypeTuple) {
         return dereference_cells(compiler, operand, slots);
     }
 
-    Opcode opcode = slots == 2 ? OpLdr64 : OpLdr;
+    size_t additional_slots = operand.temporary ? slots - 1 : slots;
+    int reg = allocate_registers(compiler, additional_slots);
 
-    if (!operand.temporary) {
-        int reg = allocate_registers(compiler, slots);
-
-        emit_instruction(compiler, opcode, reg, operand.reg, 0);
-
-        return slots == 2 ? make_wide_operand(reg, true) : make_operand(reg, true);
+    if (operand.temporary) {
+        reg = operand.reg;
     }
 
-    if (slots == 2) {
-        allocate_register(compiler);
+    if (is_array_type(type.kind)) {
+        emit_instruction(compiler, OpLdr, reg, operand.reg, 0);
+
+        return make_operand(reg, true);
     }
 
-    emit_instruction(compiler, opcode, operand.reg, operand.reg, 0);
+    Opcode load = get_memory_load_opcode(type);
 
-    return slots == 2 ? make_wide_operand(operand.reg, true) : operand;
+    emit_memory_access(compiler, load, reg, operand.reg, 0);
+
+    Operand result = {reg, true, slots, false};
+
+    return normalize_integer_operand(compiler, result, type);
 }
 
 _Noreturn void function_register_index_overflow_error(const char* name)

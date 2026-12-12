@@ -200,9 +200,7 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
     value.temporary = true;
 
     if (!reference && element.reference != RefNone && !is_slice_type(type.kind)) {
-        size_t count = get_value_slot_count(type);
-
-        return dereference_operand(compiler, value, count);
+        return dereference_operand(compiler, value, type);
     }
 
     return value;
@@ -224,10 +222,8 @@ void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
     
     Operand value = compile_tuple_assignment_value(compiler, ast);
 
-    if (mutation && ast->index.type_id.kind != TypeTuple) {
-        Opcode store = value.slots == 2 ? OpStr64 : OpStr;
-
-        emit_instruction(compiler, store, value.reg, buffer.reg, 0);
+    if (mutation) {
+        store_reference_value(compiler, buffer, value, ast->index.type_id);
     } else {
         store_tuple_slots(compiler, buffer, value, offset);
     }

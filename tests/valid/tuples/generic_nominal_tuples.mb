@@ -11,8 +11,8 @@ test "generic nominal tuples" {
     let nested = Nested[u64](box)
     let value: u64 = 7
     let reference: Ref = &value
-    let borrowed = Box[Ref](reference)
+    let reference_box = Box[Ref](reference)
 
     assert(unbox(nested.value) == 42)
-    assert(borrowed.value == 7)
+    assert(reference_box.value == 7)
 }

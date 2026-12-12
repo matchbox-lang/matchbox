@@ -181,8 +181,8 @@ static void validate_declared_slice_type(ASTNode* ast, Type source, Type source_
     Type declared = ast->slice.type_id;
     Type declared_base = get_type_representation(declared);
     bool nominal_view = source.kind == TypeNominal || declared.kind == TypeNominal;
-    bool borrow = ast->slice.token.type == TokenAmpersand || ast->slice.token.type == TokenCircumflex;
-    bool implicit_view = !borrow && !ast->slice.start && !ast->slice.end && is_slice_type(source_base.kind);
+    bool explicit_reference = ast->slice.token.type == TokenAmpersand || ast->slice.token.type == TokenCircumflex;
+    bool implicit_view = !explicit_reference && !ast->slice.start && !ast->slice.end && is_slice_type(source_base.kind);
 
     if (nominal_view && implicit_view && !types_equal(source, declared)) {
         semantic_error("Slice nominal type does not match", ast->slice.token);

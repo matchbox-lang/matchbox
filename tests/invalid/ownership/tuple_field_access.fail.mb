@@ -1,0 +1,8 @@
+var point = (coords: [1, 2], y: 3)
+
+func read_point(view: ^i32[]) {
+    print(point.y)
+    print(view[0])
+}
+
+read_point(point.coords[0..1])

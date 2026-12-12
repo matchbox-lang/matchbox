@@ -11,6 +11,7 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
@@ -172,9 +173,9 @@ static void store_assignment_value(Compiler* compiler, ASTNode* symbol, Operand 
     }
 
     Operand reference = load_variable(compiler, symbol);
-    Opcode opcode = value.slots == 2 ? OpStr64 : OpStr;
+    Type type = get_node_representation(symbol);
 
-    emit_instruction(compiler, opcode, value.reg, reference.reg, 0);
+    store_reference_value(compiler, reference, value, type);
     release_operand(compiler, value);
     release_operand(compiler, reference);
 }
@@ -402,11 +403,7 @@ Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
         return value;
     }
 
-    size_t slots = get_value_slot_count(type);
-
-    value.pair = type.kind == TypeTuple;
-
-    return dereference_operand(compiler, value, slots);
+    return dereference_operand(compiler, value, type);
 }
 
 Operand reference_variable(Compiler* compiler, ASTNode* ast)

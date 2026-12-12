@@ -503,7 +503,7 @@ static void prepare_function_parameters(Analyzer* analyzer, ASTNode* ast)
 
 static void analyze_function_body(Analyzer* analyzer, ASTNode* ast)
 {
-    FunctionPath path = {ast, analyzer->function_path};
+    FunctionPath path = {ast, analyzer->function_path, NULL};
     analyzer->function_path = &path;
 
     analyze_expression_nodes(analyzer, &ast->function_definition.body->compound.statements);
@@ -776,7 +776,8 @@ static void analyze_resolved_function_call(Analyzer* analyzer, ASTNode* ast, AST
     validate_function_call(ast, symbol, ast->function_call.token);
     validate_call_argument_access(analyzer, ast, symbol, ast->function_call.token);
     validate_argument_accesses(analyzer, ast, symbol);
-    validate_function_global_access(analyzer, symbol, true);
+    track_global_argument_accesses(analyzer, ast);
+    validate_function_global_access(analyzer, ast, true);
     set_call_reference_origins(analyzer, ast, symbol);
 }
 

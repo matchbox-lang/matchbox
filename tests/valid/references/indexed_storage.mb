@@ -1,0 +1,33 @@
+let arr = [10, 20, 30]
+let other = [40, 50, 60]
+
+func change(value: ^i32) {
+    assert(arr[0] == 10)
+    assert(value == 40)
+    value += 2
+}
+
+test "array element reference" {
+    change(^other[0])
+
+    assert(other[0] == 42)
+    assert(other[1] == 50)
+}
+
+test "indexed references preserve adjacent storage" {
+    var bytes: i8[3] = [1, -2, 3]
+    var position: usize = 1
+    var point = (x: 10, y: 20)
+    let item = ^bytes[position]
+    let field = ^point.x
+
+    assert(item == -2)
+    item += 5
+    field += 2
+
+    assert(bytes[0] == 1)
+    assert(bytes[1] == 3)
+    assert(bytes[2] == 3)
+    assert(point.x == 12)
+    assert(point.y == 20)
+}

@@ -3,7 +3,6 @@
 #include "compiler/ast/query.h"
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/generator.h"
-#include "compiler/generator/type_layout.h"
 
 static Operand compile_reference_conversion(Compiler* compiler, ASTNode* ast)
 {
@@ -14,10 +13,7 @@ static Operand compile_reference_conversion(Compiler* compiler, ASTNode* ast)
         return reference;
     }
 
-    size_t slots = get_value_slot_count(type);
-    reference.pair = type.kind == TypeTuple;
-
-    return dereference_operand(compiler, reference, slots);
+    return dereference_operand(compiler, reference, type);
 }
 
 Operand compile_constructor_call(Compiler* compiler, ASTNode* ast)

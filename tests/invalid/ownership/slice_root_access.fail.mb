@@ -1,0 +1,8 @@
+var values = [1, 2, 3]
+
+func write_values(view: &i32[]) {
+    values[2] = 4
+    print(view[0])
+}
+
+write_values(values[0..1])

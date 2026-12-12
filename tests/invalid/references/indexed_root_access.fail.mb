@@ -1,0 +1,8 @@
+let values = [10, 20, 30]
+
+func change(value: ^i32) {
+    print(values[0])
+    print(value)
+}
+
+change(^values[1])

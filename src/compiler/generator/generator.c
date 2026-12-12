@@ -248,6 +248,15 @@ static Operand compile_temporary_reference(Compiler* compiler, ASTNode* ast)
     return make_operand(value.reg, true);
 }
 
+static Operand compile_prefix_reference(Compiler* compiler, ASTNode* expression)
+{
+    if (expression->type == ASTIndex) {
+        return compile_index_address(compiler, expression);
+    }
+
+    return reference_variable(compiler, expression->identifier.symbol);
+}
+
 static Operand compile_reference_call(Compiler* compiler, ASTNode* ast)
 {
     uint16_t position = get_function_position(compiler, ast->function_call.symbol);
@@ -286,7 +295,7 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
     }
 
     if (ast->type == ASTPrefix) {
-        return reference_variable(compiler, ast->prefix.expr->identifier.symbol);
+        return compile_prefix_reference(compiler, ast->prefix.expr);
     }
 
     if (ast->type == ASTIdentifier) {

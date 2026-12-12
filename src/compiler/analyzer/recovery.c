@@ -175,6 +175,8 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->function_call.scope = NULL;
             ast->function_call.symbol = NULL;
             ast->function_call.reference_origins.count = 0;
+            ast->function_call.exclusive_argument_origins.count = 0;
+            ast->function_call.shared_argument_origins.count = 0;
             clear_analysis_vector(&ast->function_call.args, functions);
             break;
         case ASTBuiltinCall:

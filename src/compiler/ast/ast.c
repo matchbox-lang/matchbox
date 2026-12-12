@@ -156,6 +156,8 @@ void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType ref
     free_string_object(ast->function_call.id);
     free_vector(&ast->function_call.args);
     free_vector(&ast->function_call.reference_origins);
+    free_vector(&ast->function_call.exclusive_argument_origins);
+    free_vector(&ast->function_call.shared_argument_origins);
 
     ast->type = ASTConstructorCall;
     ast->constructor_call.expr = expression;
@@ -182,6 +184,8 @@ void convert_tuple_initializer(ASTNode* ast, Type type)
 
     free_type_argument_vector(&ast->function_call.type_args);
     free_vector(&ast->function_call.reference_origins);
+    free_vector(&ast->function_call.exclusive_argument_origins);
+    free_vector(&ast->function_call.shared_argument_origins);
     free_string_object(ast->function_call.id);
 
     ast->type = ASTTuple;
@@ -249,6 +253,8 @@ ASTNode* create_ast_node(ASTNodeType type)
             init_vector(&ast->function_call.args);
             init_vector(&ast->function_call.type_args);
             init_vector(&ast->function_call.reference_origins);
+            init_vector(&ast->function_call.exclusive_argument_origins);
+            init_vector(&ast->function_call.shared_argument_origins);
             break;
         case ASTFunctionDefinition:
             init_vector(&ast->function_definition.params);
@@ -651,6 +657,8 @@ void free_ast_node(ASTNode* ast)
             free_string_object(ast->function_call.id);
             free_ast_node_vector(&ast->function_call.args);
             free_vector(&ast->function_call.reference_origins);
+            free_vector(&ast->function_call.exclusive_argument_origins);
+            free_vector(&ast->function_call.shared_argument_origins);
             break;
         case ASTFunctionDefinition:
             free_function_generics(ast->function_definition.generics);

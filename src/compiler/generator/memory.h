@@ -9,5 +9,6 @@ void emit_memory_access(Compiler* compiler, Opcode opcode, int value, int buffer
 Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Type type);
 void store_memory_value(Compiler* compiler, Operand buffer, Operand value, size_t offset, Type type);
 void store_memory_value_at_offset(Compiler* compiler, Operand buffer, Operand value, Operand offset, Type type);
+void store_reference_value(Compiler* compiler, Operand reference, Operand value, Type type);
 
 #endif

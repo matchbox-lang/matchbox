@@ -99,6 +99,8 @@ static void convert_builtin_call(ASTNode* ast, const Builtin* builtin)
 
     free_type_argument_vector(&ast->function_call.type_args);
     free_vector(&ast->function_call.reference_origins);
+    free_vector(&ast->function_call.exclusive_argument_origins);
+    free_vector(&ast->function_call.shared_argument_origins);
     free_string_object(ast->function_call.id);
 
     ast->type = ASTBuiltinCall;

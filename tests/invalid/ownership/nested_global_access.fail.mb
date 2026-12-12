@@ -1,0 +1,12 @@
+var total = 100
+
+func read_total() {
+    print(total)
+}
+
+func change(value: ^i32) {
+    read_total()
+    value += 1
+}
+
+change(^total)

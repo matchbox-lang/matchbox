@@ -16,7 +16,7 @@ typedef struct Operand
 int allocate_register(Compiler* compiler);
 int allocate_registers(Compiler* compiler, size_t count);
 void check_register_count(Compiler* compiler, int count);
-Operand dereference_operand(Compiler* compiler, Operand operand, size_t slots);
+Operand dereference_operand(Compiler* compiler, Operand operand, Type type);
 _Noreturn void function_register_index_overflow_error(const char* name);
 ASTNode* get_current_function_definition(Compiler* compiler);
 bool is_compiling_top_level(Compiler* compiler);

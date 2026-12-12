@@ -79,5 +79,5 @@ ASTNode* resolve_builtin_constant(TypeKind kind, Token name)
     Type literal_type = {.kind = kind};
     ASTNode* literal = create_constant_node(builtin_constants[index].value, literal_type, name);
 
-    return create_conversion_node(name, literal, literal_type);
+    return create_builtin_constant_node(literal);
 }

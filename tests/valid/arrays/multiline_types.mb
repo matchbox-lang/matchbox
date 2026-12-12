@@ -9,14 +9,14 @@ test "multiline array dimensions" {
     assert(values[1][1] == 4)
 }
 
-test "continued inferred array dimension" {
+test "multiline inferred array dimension" {
     let values: i32[
     ] = [3, 7]
 
     assert(values == [3, 7])
 }
 
-test "continued array constructor" {
+test "multiline array constructor" {
     let values = i32[
         2
     ]

@@ -232,7 +232,7 @@ void register_type_declarations(Analyzer* analyzer, Vector* nodes, size_t start)
     }
 }
 
-Type resolve_named_conversion_type(Analyzer* analyzer, ASTNode* ast)
+Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast)
 {
     StringView id = get_string_view(ast->function_call.id);
     ASTNode* declaration = get_symbol(analyzer->current_scope, id);
@@ -250,7 +250,7 @@ Type resolve_named_conversion_type(Analyzer* analyzer, ASTNode* ast)
     resolve_type_declaration(analyzer, declaration);
 
     if (declaration->type_declaration.reference_type != RefNone && !declaration->type_declaration.nominal) {
-        semantic_token_error("Explicit type conversions require a value type: ", ast->function_call.token);
+        semantic_token_error("Constructor calls require a value type: ", ast->function_call.token);
     }
 
     return substitute_type_arguments(analyzer, declaration->type_declaration.type_id, arguments);

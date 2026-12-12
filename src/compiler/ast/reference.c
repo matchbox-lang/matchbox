@@ -145,8 +145,8 @@ Vector* get_reference_origins(ASTNode* ast)
     }
 
     switch (ast->type) {
-        case ASTConversion:
-            return get_reference_origins(ast->conversion.expr);
+        case ASTConstructorCall:
+            return get_reference_origins(ast->constructor_call.expr);
         case ASTIndex:
             return &ast->index.reference_origins;
         case ASTSlice:
@@ -203,8 +203,8 @@ ReferenceType get_reference_type(const ASTNode* ast)
         case ASTIndex:
         case ASTIndexAssignment:
             return get_index_reference_type(ast);
-        case ASTConversion:
-            return ast->conversion.reference_type;
+        case ASTConstructorCall:
+            return ast->constructor_call.reference_type;
         case ASTSlice:
             return ast->slice.reference_type;
         case ASTConditional:

@@ -18,7 +18,7 @@ func convert_negative(value: f64) -> i32 {
     return i32(value)
 }
 
-test "explicit float integer" {
+test "integer constructors from floats" {
     convert(25.9)
     convert_wide(4294967295.0)
 

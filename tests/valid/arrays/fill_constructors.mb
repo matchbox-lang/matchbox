@@ -12,7 +12,7 @@ func check_widening(signed: i8, unsigned: u8, integer: i32, floating: f32) {
     assert(wide_floats[1] == 1.5)
 }
 
-test "fill conversions" {
+test "fill constructors" {
     check_widening(-25, 255, 1000, 1.5)
 
     let minimum = i8[2](-128)

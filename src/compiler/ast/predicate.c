@@ -26,9 +26,10 @@ bool is_expression_statement(const ASTNode* ast)
         case ASTBinary:
         case ASTBoolean:
         case ASTBuiltinCall:
+        case ASTBuiltinConstant:
         case ASTCharacter:
         case ASTConditional:
-        case ASTConversion:
+        case ASTConstructorCall:
         case ASTFloat:
         case ASTFunctionCall:
         case ASTInteger:

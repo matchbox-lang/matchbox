@@ -16,7 +16,7 @@ func narrow(value: i64, expected_signed: i64[3], expected_unsigned: u64[4]) {
     assert(wide_unsigned == expected_unsigned[3])
 }
 
-test "explicit integer narrowing" {
+test "integer constructor narrowing" {
     narrow(511, [-1, 511, 511], [255, 511, 511, 511])
     narrow(-129, [127, -129, -129], [127, 65407, 4294967167, 18446744073709551487])
     narrow(32768, [0, -32768, 32768], [0, 32768, 32768, 32768])

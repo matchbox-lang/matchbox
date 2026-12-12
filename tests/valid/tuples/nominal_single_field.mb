@@ -5,7 +5,7 @@ func extract(values: i32[1]) -> u64 {
     return u64(values[0])
 }
 
-test "single field nominal conversions" {
+test "single field nominal constructors" {
     let values = [3]
     let id = Id(extract(values))
     let raw = Raw(id)

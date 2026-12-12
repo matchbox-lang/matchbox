@@ -33,11 +33,12 @@ typedef enum ASTNodeType
     ASTBoolean,
     ASTBreak,
     ASTBuiltinCall,
+    ASTBuiltinConstant,
     ASTCharacter,
     ASTCompound,
     ASTConditional,
+    ASTConstructorCall,
     ASTContinue,
-    ASTConversion,
     ASTFloat,
     ASTFor,
     ASTFunctionCall,
@@ -129,6 +130,10 @@ typedef struct ASTNode
         } builtin_call;
 
         struct {
+            ASTNode* literal;
+        } builtin_constant;
+
+        struct {
             uint32_t value;
             Token token;
             Type type_id;
@@ -156,7 +161,7 @@ typedef struct ASTNode
             Token token;
             Type type_id;
             ReferenceType reference_type;
-        } conversion;
+        } constructor_call;
 
         struct {
             double value;
@@ -325,7 +330,7 @@ typedef struct ASTNode
 
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
-void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference_type);
+void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type);
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin);
 void convert_tuple_initializer(ASTNode* ast, Type type);
 ASTNode* create_array_node(Token token, Type type, bool flat);
@@ -334,10 +339,10 @@ ASTNode* create_ast_node(ASTNodeType type);
 ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type);
 ASTNode* create_binary_node(ASTNode* left_expr, ASTNode* right_expr, Token token);
 ASTNode* create_boolean_node(Token token, bool value);
+ASTNode* create_builtin_constant_node(ASTNode* literal);
 ASTNode* create_character_node(Token token, uint32_t value);
 ASTNode* create_compound_node(Scope* scope);
 ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_branch, ASTNode* else_branch);
-ASTNode* create_conversion_node(Token token, ASTNode* expr, Type type_id);
 ASTNode* create_float_node(Token token, double value, Type type_id);
 ASTNode* create_for_node(Token token);
 ASTNode* create_function_call_node(Token token);

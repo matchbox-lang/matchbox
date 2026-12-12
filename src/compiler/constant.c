@@ -305,9 +305,9 @@ static bool fold_boolean_value(TokenType operator, int64_t left, int64_t right, 
     return true;
 }
 
-static bool evaluate_conversion(const ASTNode* ast, ConstantValue* value)
+static bool evaluate_constructor_call(const ASTNode* ast, ConstantValue* value)
 {
-    const ASTNode* expression = ast->conversion.expr;
+    const ASTNode* expression = ast->constructor_call.expr;
     bool constant = evaluate_constant(expression, value);
 
     if (!constant) {
@@ -315,9 +315,9 @@ static bool evaluate_conversion(const ASTNode* ast, ConstantValue* value)
     }
 
     Type source = get_node_data_type(expression);
-    Type destination = ast->conversion.type_id;
+    Type destination = ast->constructor_call.type_id;
     Type destination_base = get_type_representation(destination);
-    Token token = ast->conversion.token;
+    Token token = ast->constructor_call.token;
     bool scalar = value->integer <= UINT32_MAX && is_unicode_scalar((uint32_t)value->integer);
 
     if (destination_base.kind == TypeChar && !scalar) {
@@ -575,8 +575,8 @@ static bool has_local_constant_variables(const ASTNode* ast)
         return has_local_constant_variables(ast->prefix.expr);
     }
 
-    if (ast->type == ASTConversion) {
-        return has_local_constant_variables(ast->conversion.expr);
+    if (ast->type == ASTConstructorCall) {
+        return has_local_constant_variables(ast->constructor_call.expr);
     }
 
     return true;
@@ -699,7 +699,7 @@ static const ASTNode* get_constant_tuple_initializer(const ASTNode* ast)
     return ast;
 }
 
-static bool evaluate_tuple_index(const ASTNode* ast, ConstantValue* value)
+static bool evaluate_index(const ASTNode* ast, ConstantValue* value)
 {
     Type type = get_node_representation(ast->index.target);
 
@@ -813,7 +813,7 @@ static bool evaluate_count_prefix(const ASTNode* ast, uint64_t* value)
     return fold_count_prefix_value(ast->prefix.operator.type, value);
 }
 
-static bool evaluate_count_conversion(const ASTNode* ast, uint64_t* value)
+static bool evaluate_count_constructor_call(const ASTNode* ast, uint64_t* value)
 {
     ConstantValue constant = {0};
     bool evaluated = evaluate_constant(ast, &constant);
@@ -824,7 +824,7 @@ static bool evaluate_count_conversion(const ASTNode* ast, uint64_t* value)
         return true;
     }
 
-    return evaluate_integer_constant(ast->conversion.expr, value);
+    return evaluate_integer_constant(ast->constructor_call.expr, value);
 }
 
 static bool evaluate_count_expression(const ASTNode* ast, uint64_t* value)
@@ -837,8 +837,8 @@ static bool evaluate_count_expression(const ASTNode* ast, uint64_t* value)
         return evaluate_count_binary(ast, value);
     }
 
-    if (ast->type == ASTConversion) {
-        return evaluate_count_conversion(ast, value);
+    if (ast->type == ASTConstructorCall) {
+        return evaluate_count_constructor_call(ast, value);
     }
 
     if (ast->type == ASTPrefix) {
@@ -881,9 +881,11 @@ bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
 
     switch (ast->type) {
         case ASTIndex:
-            return evaluate_tuple_index(ast, value);
+            return evaluate_index(ast, value);
         case ASTBuiltinCall:
             return evaluate_builtin_call(ast, value);
+        case ASTBuiltinConstant:
+            return evaluate_constant(ast->builtin_constant.literal, value);
         case ASTInteger:
             value->integer = normalize_integer_constant(ast->integer_literal.value, type);
             value->floating = integer_constant_to_float(value->integer, type, (Type){.kind = TypeF64});
@@ -901,8 +903,8 @@ bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
             return evaluate_prefix(ast, value);
         case ASTBinary:
             return evaluate_binary(ast, value);
-        case ASTConversion:
-            return evaluate_conversion(ast, value);
+        case ASTConstructorCall:
+            return evaluate_constructor_call(ast, value);
         case ASTIdentifier:
             return evaluate_variable(ast, value);
         case ASTConditional:

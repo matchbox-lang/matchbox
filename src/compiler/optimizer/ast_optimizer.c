@@ -332,7 +332,7 @@ static void optimize_builtin_call(ASTNode* ast)
     replace_ast_node(ast, expression);
 }
 
-static void fold_explicit_conversion(ASTNode* ast)
+static void fold_constructor_call(ASTNode* ast)
 {
     ConstantValue value = {0};
     bool constant = evaluate_constant(ast, &value);
@@ -341,15 +341,15 @@ static void fold_explicit_conversion(ASTNode* ast)
         return;
     }
 
-    ASTNode* replacement = create_constant_node(value, ast->conversion.type_id, ast->conversion.token);
-    ASTNode* expression = ast->conversion.expr;
+    ASTNode* replacement = create_constant_node(value, ast->constructor_call.type_id, ast->constructor_call.token);
+    ASTNode* expression = ast->constructor_call.expr;
 
     free_ast_node(expression);
 
-    ast->conversion.expr = replacement;
+    ast->constructor_call.expr = replacement;
 }
 
-static bool can_remove_conversion(ASTNode* expression, Type destination)
+static bool can_remove_constructor_call(ASTNode* expression, Type destination)
 {
     switch (expression->type) {
         case ASTInteger:
@@ -365,13 +365,13 @@ static bool can_remove_conversion(ASTNode* expression, Type destination)
     return types_equal(source, destination);
 }
 
-static void optimize_conversion(ASTNode* ast)
+static void optimize_constructor_call(ASTNode* ast)
 {
-    optimize_node(ast->conversion.expr);
-    fold_explicit_conversion(ast);
+    optimize_node(ast->constructor_call.expr);
+    fold_constructor_call(ast);
 
-    ASTNode* expression = ast->conversion.expr;
-    if (!can_remove_conversion(expression, ast->conversion.type_id)) {
+    ASTNode* expression = ast->constructor_call.expr;
+    if (!can_remove_constructor_call(expression, ast->constructor_call.type_id)) {
         return;
     }
 
@@ -546,8 +546,11 @@ static void optimize_node(ASTNode* ast)
         case ASTConditional:
             optimize_conditional(ast, true);
             break;
-        case ASTConversion:
-            optimize_conversion(ast);
+        case ASTBuiltinConstant:
+            replace_ast_node(ast, ast->builtin_constant.literal);
+            break;
+        case ASTConstructorCall:
+            optimize_constructor_call(ast);
             break;
         case ASTFunctionCall:
             optimize_nodes(&ast->function_call.args);
@@ -761,8 +764,8 @@ static void mark_called_functions(ASTNode* ast)
             mark_called_functions(ast->conditional.then_branch);
             mark_called_functions(ast->conditional.else_branch);
             break;
-        case ASTConversion:
-            mark_called_functions(ast->conversion.expr);
+        case ASTConstructorCall:
+            mark_called_functions(ast->constructor_call.expr);
             break;
         case ASTFunctionCall:
             mark_called_function(ast);

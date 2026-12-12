@@ -18,11 +18,11 @@ func convert(value: u8) {
     assert(float64 == 200.0)
 }
 
-test "integer conversion targets" {
+test "integer constructors" {
     convert(200)
 }
 
-test "integer literal conversions" {
+test "integer literal constructors" {
     let identity = i32(-97)
     let widened = i64(-97)
     let maximum = u64(18446744073709551615)
@@ -32,7 +32,7 @@ test "integer literal conversions" {
     assert(maximum == 18446744073709551615)
 }
 
-test "integer constant conversions" {
+test "integer constant constructors" {
     let difference = i64(0 - 1)
     let negated_difference = i64(-(0 - 1))
     let narrowed_constant = u8(257)

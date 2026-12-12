@@ -146,7 +146,7 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
     push_vector_item(&ast->tuple.elements, element);
 }
 
-void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference_type)
+void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type)
 {
     ASTNode* expression = ast->function_call.args.data[0];
     Token token = ast->function_call.token;
@@ -156,11 +156,11 @@ void convert_call_to_conversion(ASTNode* ast, Type type, ReferenceType reference
     free_vector(&ast->function_call.args);
     free_vector(&ast->function_call.reference_origins);
 
-    ast->type = ASTConversion;
-    ast->conversion.expr = expression;
-    ast->conversion.token = token;
-    ast->conversion.type_id = type;
-    ast->conversion.reference_type = reference_type;
+    ast->type = ASTConstructorCall;
+    ast->constructor_call.expr = expression;
+    ast->constructor_call.token = token;
+    ast->constructor_call.type_id = type;
+    ast->constructor_call.reference_type = reference_type;
 }
 
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin)
@@ -313,6 +313,14 @@ ASTNode* create_boolean_node(Token token, bool value)
     return ast;
 }
 
+ASTNode* create_builtin_constant_node(ASTNode* literal)
+{
+    ASTNode* ast = create_ast_node(ASTBuiltinConstant);
+    ast->builtin_constant.literal = literal;
+
+    return ast;
+}
+
 ASTNode* create_character_node(Token token, uint32_t value)
 {
     ASTNode* ast = create_ast_node(ASTCharacter);
@@ -341,17 +349,6 @@ ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_
     ast->conditional.type_id = (Type){.kind = TypeVoid};
     ast->conditional.reference_type = RefNone;
     ast->conditional.expression = true;
-
-    return ast;
-}
-
-ASTNode* create_conversion_node(Token token, ASTNode* expr, Type type_id)
-{
-    ASTNode* ast = create_ast_node(ASTConversion);
-    ast->conversion.expr = expr;
-    ast->conversion.token = token;
-    ast->conversion.type_id = type_id;
-    ast->conversion.reference_type = RefNone;
 
     return ast;
 }
@@ -621,8 +618,8 @@ void free_ast_node(ASTNode* ast)
             free_ast_node(ast->index.value);
             free_vector(&ast->index.reference_origins);
             break;
-        case ASTConversion:
-            free_ast_node(ast->conversion.expr);
+        case ASTConstructorCall:
+            free_ast_node(ast->constructor_call.expr);
             break;
         case ASTAssignment:
             free_ast_node(ast->assignment.expr);
@@ -633,6 +630,9 @@ void free_ast_node(ASTNode* ast)
             break;
         case ASTBuiltinCall:
             free_ast_node_vector(&ast->builtin_call.args);
+            break;
+        case ASTBuiltinConstant:
+            free_ast_node(ast->builtin_constant.literal);
             break;
         case ASTCompound:
             free_scope(ast->compound.scope);

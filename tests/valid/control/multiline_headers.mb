@@ -1,4 +1,4 @@
-test "continued conditional header" {
+test "multiline conditional header" {
     var value = 0
 
     if true
@@ -9,7 +9,7 @@ test "continued conditional header" {
     assert(value == 7)
 }
 
-test "continued while header" {
+test "multiline while header" {
     var count = 0
 
     while count < 1
@@ -20,7 +20,7 @@ test "continued while header" {
     assert(count == 1)
 }
 
-test "continued typed for header" {
+test "multiline typed for header" {
     var total = 0
 
     for value:

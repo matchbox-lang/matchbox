@@ -65,13 +65,13 @@ static void validate_binary(const ASTNode* ast, bool check_zero)
     validate_zero_divisor(ast->binary.right_expr, ast->binary.operator, ast->binary.operand_type, check_zero);
 }
 
-static void validate_conversion(const ASTNode* ast, bool check_zero)
+static void validate_constructor_call(const ASTNode* ast, bool check_zero)
 {
-    validate_node(ast->conversion.expr, check_zero);
+    validate_node(ast->constructor_call.expr, check_zero);
 
     ConstantValue value = {0};
     bool constant = evaluate_constant(ast, &value);
-    Type source = get_node_data_type(ast->conversion.expr);
+    Type source = get_node_data_type(ast->constructor_call.expr);
     Type source_base = get_type_representation(source);
 
     Type destination = get_node_representation(ast);
@@ -81,9 +81,9 @@ static void validate_conversion(const ASTNode* ast, bool check_zero)
         return;
     }
 
-    Token token = ast->conversion.token;
+    Token token = ast->constructor_call.token;
 
-    fatal_source_error(token.line, token.column, "Integer-to-char conversion requires a constant or u8 source");
+    fatal_source_error(token.line, token.column, "The char constructor requires a constant integer or a u8 argument");
 }
 
 static void validate_assignment(const ASTNode* ast, bool check_zero)
@@ -166,8 +166,8 @@ static void validate_node(const ASTNode* ast, bool check_zero)
         case ASTConditional:
             validate_conditional(ast, check_zero);
             break;
-        case ASTConversion:
-            validate_conversion(ast, check_zero);
+        case ASTConstructorCall:
+            validate_constructor_call(ast, check_zero);
             break;
         case ASTFunctionCall:
             validate_nodes(&ast->function_call.args, 0, check_zero);

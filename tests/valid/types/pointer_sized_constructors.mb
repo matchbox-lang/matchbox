@@ -49,11 +49,11 @@ func widen(value: u32) {
     }
 }
 
-test "pointer sized conversion arguments" {
+test "pointer sized constructor arguments" {
     convert(-123, 200, -123, 200, 12.75, true)
 }
 
-test "pointer sized literal conversions" {
+test "pointer sized literal constructors" {
     let signed = isize(-123)
     let unsigned = usize(200)
     let floating = isize(12.75)

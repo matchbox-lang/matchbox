@@ -9,7 +9,7 @@ func convert[T](value: T) -> i64 {
     return Local(value)
 }
 
-test "type alias conversions" {
+test "type alias constructors" {
     const NARROWED = Integer(4294967297)
     
     let value = Integer(100)
@@ -24,7 +24,7 @@ test "type alias conversions" {
     assert(converted == 100)
 }
 
-test "local alias conversion target" {
+test "local alias constructor" {
     alias Integer = f64
 
     let value = Integer(2.5)

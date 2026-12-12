@@ -247,9 +247,8 @@ static Operand emit_conversion_operand(Compiler* compiler, Operand operand, Type
     return make_operand(result, true);
 }
 
-static Operand compile_character_conversion(Compiler* compiler, ASTNode* ast, Type source, Type destination)
+static Operand compile_character_conversion(Compiler* compiler, ASTNode* expression, Type source, Type destination)
 {
-    ASTNode* expression = ast->conversion.expr;
     Operand operand = compile_expression(compiler, expression, false);
 
     if (destination.kind == TypeChar) {
@@ -304,30 +303,9 @@ Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type dest
     return convert_operand(compiler, operand, source, destination);
 }
 
-static Operand compile_reference_conversion(Compiler* compiler, ASTNode* ast)
+Operand compile_explicitly_converted_expression(Compiler* compiler, ASTNode* expression, Type destination)
 {
-    Type type = get_node_representation(ast);
-    Operand reference = compile_reference_expression(compiler, ast->conversion.expr);
-
-    if (is_slice_type(type.kind)) {
-        return reference;
-    }
-
-    size_t slots = get_value_slot_count(type);
-    reference.pair = type.kind == TypeTuple;
-
-    return dereference_operand(compiler, reference, slots);
-}
-
-Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
-{
-    if (ast->conversion.reference_type != RefNone) {
-        return compile_reference_conversion(compiler, ast);
-    }
-
-    ASTNode* expression = ast->conversion.expr;
     Type source = get_node_representation(expression);
-    Type destination = ast->conversion.type_id;
     destination = get_type_representation(destination);
 
     if (types_equal(source, destination) || can_implicitly_widen_kind(source.kind, destination.kind)) {
@@ -339,7 +317,7 @@ Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast)
     }
 
     if (source.kind == TypeChar || destination.kind == TypeChar) {
-        return compile_character_conversion(compiler, ast, source, destination);
+        return compile_character_conversion(compiler, expression, source, destination);
     }
 
     Operand operand = compile_expression(compiler, expression, false);

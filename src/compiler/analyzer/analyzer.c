@@ -2,8 +2,8 @@
 #include "common/vector.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/builtin.h"
+#include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
-#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/index.h"
@@ -121,8 +121,8 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
         case ASTConditional:
             analyze_conditional(analyzer, ast);
             break;
-        case ASTConversion:
-            analyze_conversion(analyzer, ast);
+        case ASTConstructorCall:
+            analyze_constructor_call(analyzer, ast);
             break;
         case ASTFunctionCall:
             analyze_function_call(analyzer, ast);

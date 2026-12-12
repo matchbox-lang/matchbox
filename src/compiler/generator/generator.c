@@ -8,8 +8,8 @@
 #include "compiler/ast/reference.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
+#include "compiler/generator/constructor.h"
 #include "compiler/generator/control_flow.h"
-#include "compiler/generator/conversion.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
@@ -115,8 +115,10 @@ static Operand compile_value_expression(Compiler* compiler, ASTNode* ast)
             return compile_conditional(compiler, ast, false);
         case ASTMatch:
             return compile_match(compiler, ast, false);
-        case ASTConversion:
-            return compile_explicit_conversion(compiler, ast);
+        case ASTConstructorCall:
+            return compile_constructor_call(compiler, ast);
+        case ASTBuiltinConstant:
+            return compile_value_expression(compiler, ast->builtin_constant.literal);
         case ASTFloat:
             return compile_float(compiler, ast);
         case ASTInteger:
@@ -259,8 +261,8 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
 
-    if (ast->type == ASTConversion && get_reference_type(ast) != RefNone) {
-        return compile_reference_expression(compiler, ast->conversion.expr);
+    if (ast->type == ASTConstructorCall && get_reference_type(ast) != RefNone) {
+        return compile_reference_expression(compiler, ast->constructor_call.expr);
     }
 
     if (ast->type == ASTIndex && get_reference_type(ast) != RefNone) {

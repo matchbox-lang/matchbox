@@ -4,6 +4,7 @@
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/builtin.h"
+#include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/generic.h"
@@ -624,10 +625,10 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
         return destination;
     }
 
-    return resolve_named_conversion_type(analyzer, ast);
+    return resolve_named_constructor_type(analyzer, ast);
 }
 
-static void apply_aggregate_conversion_type(ASTNode* argument, Type destination, Type destination_base,
+static void apply_aggregate_constructor_argument_type(ASTNode* argument, Type destination, Type destination_base,
     bool single_field)
 {
     if (destination_base.kind == TypeArray) {
@@ -641,17 +642,17 @@ static void apply_aggregate_conversion_type(ASTNode* argument, Type destination,
     }
 }
 
-static void complete_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
+static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
     Type destination)
 {
     size_t leaves = count_type_leaves(source);
 
     consume_owned_value(analyzer, argument);
     copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
-    analyze_type_conversion(ast, destination);
+    analyze_type_constructor(ast, destination);
 }
 
-static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type destination)
+static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, Type destination)
 {
     Type destination_base = get_type_representation(destination);
 
@@ -663,7 +664,7 @@ static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type 
 
     ASTNode* argument = ast->function_call.args.data[0];
 
-    apply_aggregate_conversion_type(argument, destination, destination_base, single_field);
+    apply_aggregate_constructor_argument_type(argument, destination, destination_base, single_field);
     analyze_node(analyzer, argument);
 
     Type source = get_node_data_type(argument);
@@ -685,12 +686,12 @@ static bool analyze_aggregate_conversion(Analyzer* analyzer, ASTNode* ast, Type 
         return false;
     }
 
-    complete_aggregate_conversion(analyzer, ast, argument, source, destination);
+    complete_aggregate_constructor_call(analyzer, ast, argument, source, destination);
 
     return true;
 }
 
-static void prepare_nominal_slice_conversion(Analyzer* analyzer, ASTNode* ast, Type destination)
+static void prepare_nominal_slice_constructor_argument(Analyzer* analyzer, ASTNode* ast, Type destination)
 {
     Type type = get_type_representation(destination);
     bool nominal_slice = destination.kind == TypeNominal && is_slice_type(type.kind);
@@ -718,13 +719,13 @@ static void analyze_value_constructor(Analyzer* analyzer, ASTNode* ast, Type des
         return;
     }
 
-    infer_conversion_literal(ast, destination);
+    infer_constructor_literal(ast, destination);
     analyze_expression_nodes(analyzer, &ast->function_call.args);
-    prepare_nominal_slice_conversion(analyzer, ast, destination);
-    analyze_type_conversion(ast, destination);
+    prepare_nominal_slice_constructor_argument(analyzer, ast, destination);
+    analyze_type_constructor(ast, destination);
 }
 
-static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
+static bool try_analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 {
     Type destination = resolve_constructor_type(analyzer, ast);
     Type destination_base = get_type_representation(destination);
@@ -733,7 +734,7 @@ static bool analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
         return false;
     }
 
-    if (analyze_aggregate_conversion(analyzer, ast, destination)) {
+    if (analyze_aggregate_constructor_call(analyzer, ast, destination)) {
         return true;
     }
 
@@ -914,7 +915,7 @@ void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
 
     resolve_call_type_arguments(analyzer, ast);
 
-    bool constructor = analyze_constructor_call(analyzer, ast);
+    bool constructor = try_analyze_constructor_call(analyzer, ast);
 
     if (constructor) {
         return;

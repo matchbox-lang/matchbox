@@ -83,8 +83,8 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->slice.type_id;
         case ASTIndex:
             return ast->index.type_id;
-        case ASTConversion:
-            return ast->conversion.type_id;
+        case ASTConstructorCall:
+            return ast->constructor_call.type_id;
         case ASTBinary:
             return ast->binary.type_id;
         case ASTConditional:
@@ -93,6 +93,8 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->boolean_literal.type_id;
         case ASTBuiltinCall:
             return get_builtin_return_type(ast);
+        case ASTBuiltinConstant:
+            return get_node_data_type(ast->builtin_constant.literal);
         case ASTCharacter:
             return ast->character_literal.type_id;
         case ASTFloat:

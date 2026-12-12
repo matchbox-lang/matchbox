@@ -14,7 +14,7 @@ test "multiline binding annotations" {
     assert(mutable == 11)
 }
 
-test "continued reference annotation" {
+test "multiline reference annotation" {
     let origin = 7
     let reference:
         &
@@ -23,7 +23,7 @@ test "continued reference annotation" {
     assert(reference == 7)
 }
 
-test "continued type conversion" {
+test "multiline constructor call" {
     let value = i64
         (7)
 

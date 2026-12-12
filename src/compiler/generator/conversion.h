@@ -4,7 +4,7 @@
 #include "compiler/generator/operand.h"
 
 Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type destination, bool reference);
-Operand compile_explicit_conversion(Compiler* compiler, ASTNode* ast);
+Operand compile_explicitly_converted_expression(Compiler* compiler, ASTNode* expression, Type destination);
 Operand convert_operand(Compiler* compiler, Operand operand, Type source, Type destination);
 
 #endif

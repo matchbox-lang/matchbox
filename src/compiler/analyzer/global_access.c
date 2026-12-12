@@ -288,8 +288,8 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
         case ASTMatch:
             validate_match_global_access(analyzer, ast);
             break;
-        case ASTConversion:
-            validate_node_global_access(analyzer, ast->conversion.expr);
+        case ASTConstructorCall:
+            validate_node_global_access(analyzer, ast->constructor_call.expr);
             break;
         case ASTFunctionCall:
             validate_call_argument_access(analyzer, ast, ast->function_call.symbol, ast->function_call.token);

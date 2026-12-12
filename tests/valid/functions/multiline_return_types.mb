@@ -24,7 +24,7 @@ test "multiline scalar and reference returns" {
     assert(reference == 9)
 }
 
-test "continued array return dimensions" {
+test "multiline array return dimensions" {
     let values = make()
 
     assert(values == [3, 7])

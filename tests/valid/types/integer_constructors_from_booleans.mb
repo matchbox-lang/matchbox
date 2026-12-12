@@ -18,7 +18,7 @@ func convert(value: bool, expected: u8) {
     assert(unsigned64 == expected)
 }
 
-test "explicit boolean integer" {
+test "integer constructors from booleans" {
     convert(true, 1)
     convert(false, 0)
 

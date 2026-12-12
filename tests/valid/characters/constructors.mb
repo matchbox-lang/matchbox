@@ -6,7 +6,7 @@ func convert(value: u8) -> char {
     return char(value)
 }
 
-test "explicit conversions" {
+test "char constructors" {
     let letter = convert(97)
     let identity = char(letter)
     let number = i32(letter)

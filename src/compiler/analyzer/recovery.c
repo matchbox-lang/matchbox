@@ -210,8 +210,8 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->prefix.reference_origins.count = 0;
             clear_node_analysis(ast->prefix.expr, functions);
             break;
-        case ASTConversion:
-            clear_node_analysis(ast->conversion.expr, functions);
+        case ASTConstructorCall:
+            clear_node_analysis(ast->constructor_call.expr, functions);
             break;
         case ASTReturn:
             clear_node_analysis(ast->return_statement.expr, functions);

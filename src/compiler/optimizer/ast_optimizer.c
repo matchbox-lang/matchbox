@@ -113,24 +113,24 @@ static void fold_binary(ASTNode* ast)
 
 static void propagate_literal_let(ASTNode* ast)
 {
-    ASTNode* symbol = ast->variable.symbol;
+    ASTNode* symbol = ast->identifier.symbol;
 
-    if (!symbol || symbol->type != ASTVariableDefinition) {
+    if (!symbol || symbol->type != ASTBinding) {
         return;
     }
 
-    if (symbol->variable_definition.binding_type == BindingMutable || symbol->variable_definition.address_taken
-        || symbol->variable_definition.reference_type != RefNone) {
+    if (symbol->binding.binding_type == BindingMutable || symbol->binding.address_taken
+        || symbol->binding.reference_type != RefNone) {
         return;
     }
     
-    Scope* definition_scope = symbol->variable_definition.scope;
-    if (definition_scope->function_scope != ast->variable.scope->function_scope) {
+    Scope* definition_scope = symbol->binding.scope;
+    if (definition_scope->function_scope != ast->identifier.scope->function_scope) {
         return;
     }
 
-    ASTNode* initializer = symbol->variable_definition.expr;
-    Type type = symbol->variable_definition.type_id;
+    ASTNode* initializer = symbol->binding.expr;
+    Type type = symbol->binding.type_id;
 
     if (!initializer) {
         return;
@@ -143,12 +143,12 @@ static void propagate_literal_let(ASTNode* ast)
     }
 
     ASTNode* replacement = copy_literal_node(initializer);
-    Token token = ast->variable.token;
+    Token token = ast->identifier.token;
 
     set_literal_token(replacement, token);
-    free_string_object(ast->variable.id);
+    free_string_object(ast->identifier.id);
 
-    symbol->variable_definition.read_count--;
+    symbol->binding.read_count--;
     replace_ast_node(ast, replacement);
 }
 
@@ -490,7 +490,7 @@ static void optimize_prefix(ASTNode* ast)
 
 static void optimize_slice(ASTNode* ast)
 {
-    if (ast->slice.expr->type != ASTVariable) {
+    if (ast->slice.expr->type != ASTIdentifier) {
         optimize_node(ast->slice.expr);
     }
 
@@ -570,11 +570,11 @@ static void optimize_node(ASTNode* ast)
         case ASTReturn:
             optimize_node(ast->return_statement.expr);
             break;
-        case ASTVariable:
+        case ASTIdentifier:
             propagate_literal_let(ast);
             break;
-        case ASTVariableDefinition:
-            optimize_node(ast->variable_definition.expr);
+        case ASTBinding:
+            optimize_node(ast->binding.expr);
             break;
         default:
             break;
@@ -583,24 +583,24 @@ static void optimize_node(ASTNode* ast)
 
 static void remove_unread_initializer_reads(ASTNode* ast)
 {
-    if (!has_no_value_reads(ast) || ast->variable_definition.discarded_reads_analyzed) {
+    if (!has_no_value_reads(ast) || ast->binding.discarded_reads_analyzed) {
         return;
     }
 
-    ast->variable_definition.discarded_reads_analyzed = true;
+    ast->binding.discarded_reads_analyzed = true;
 
-    remove_discarded_expression_reads(ast->variable_definition.expr);
+    remove_discarded_expression_reads(ast->binding.expr);
 }
 
 static void remove_discarded_variable_read(ASTNode* ast)
 {
-    ASTNode* symbol = ast->variable.symbol;
+    ASTNode* symbol = ast->identifier.symbol;
 
-    if (!is_variable_definition(symbol)) {
+    if (!is_binding_node(symbol)) {
         return;
     }
 
-    symbol->variable_definition.discarded_read_count++;
+    symbol->binding.discarded_read_count++;
 
     remove_unread_initializer_reads(symbol);
 }
@@ -608,7 +608,7 @@ static void remove_discarded_variable_read(ASTNode* ast)
 static void remove_discarded_expression_reads(ASTNode* ast)
 {
     switch (ast->type) {
-        case ASTVariable:
+        case ASTIdentifier:
             remove_discarded_variable_read(ast);
             break;
         case ASTPrefix:
@@ -646,7 +646,7 @@ static void remove_discarded_statement_reads(ASTNode* ast)
         return;
     }
 
-    if (ast->type == ASTVariableDefinition) {
+    if (ast->type == ASTBinding) {
         remove_unread_initializer_reads(ast);
 
         return;
@@ -779,8 +779,8 @@ static void mark_called_functions(ASTNode* ast)
         case ASTReturn:
             mark_called_functions(ast->return_statement.expr);
             break;
-        case ASTVariableDefinition:
-            mark_called_functions(ast->variable_definition.expr);
+        case ASTBinding:
+            mark_called_functions(ast->binding.expr);
             break;
         default:
             break;

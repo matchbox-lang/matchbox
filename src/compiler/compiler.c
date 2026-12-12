@@ -143,7 +143,7 @@ static void retain_test_statement(Compiler* compiler, ASTNode* ast, size_t* reta
 {
     switch (ast->type) {
         case ASTFunctionDefinition:
-        case ASTVariableDefinition:
+        case ASTBinding:
         case ASTTestBlock:
             compiler->ast->compound.statements.data[(*retained)++] = ast;
 

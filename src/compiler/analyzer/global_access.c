@@ -57,9 +57,9 @@ static void validate_function_binding_moves(Analyzer* analyzer, ASTNode* functio
 
 static void validate_function_binding_initialization(ASTNode* function, ASTNode* symbol, bool recursive)
 {
-    bool initialized = symbol->variable_definition.binding_state != BindingUninitialized;
+    bool initialized = symbol->binding.binding_state != BindingUninitialized;
 
-    if (symbol->variable_definition.binding_type != BindingMutable && (recursive || initialized)) {
+    if (symbol->binding.binding_type != BindingMutable && (recursive || initialized)) {
         semantic_error("Function may reinitialize a fixed binding", function->function_definition.token);
     }
 }
@@ -158,7 +158,7 @@ static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
     bool previous = analyzer->aggregate_projection;
     ASTNode* source = ast->index.target;
 
-    analyzer->aggregate_projection = source->type == ASTVariable || source->type == ASTIndex;
+    analyzer->aggregate_projection = source->type == ASTIdentifier || source->type == ASTIndex;
     validate_node_global_access(analyzer, source);
     analyzer->aggregate_projection = false;
     validate_node_global_access(analyzer, ast->index.index);
@@ -174,8 +174,8 @@ static void validate_index_global_access(Analyzer* analyzer, ASTNode* ast)
         owner = owner->index.target;
     }
 
-    if (owner->type == ASTVariable) {
-        ASTNode* origin = get_reference_origin_or_self(owner->variable.symbol);
+    if (owner->type == ASTIdentifier) {
+        ASTNode* origin = get_reference_origin_or_self(owner->identifier.symbol);
 
         validate_global_binding_access(analyzer, origin, RefExclusive, ast->index.token);
     }
@@ -219,19 +219,19 @@ static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* orig
 
 static void validate_variable_global_access(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* origin = get_reference_origin_or_self(ast->variable.symbol);
+    ASTNode* origin = get_reference_origin_or_self(ast->identifier.symbol);
 
-    validate_whole_tuple_global_access(analyzer, origin, ast->variable.token);
-    validate_global_binding_access(analyzer, origin, RefShared, ast->variable.token);
+    validate_whole_tuple_global_access(analyzer, origin, ast->identifier.token);
+    validate_global_binding_access(analyzer, origin, RefShared, ast->identifier.token);
 }
 
 static void validate_initializer_global_access(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* expression = ast->variable_definition.expr;
+    ASTNode* expression = ast->binding.expr;
     bool previous = analyzer->aggregate_projection;
-    bool projection = expression->type == ASTVariable || expression->type == ASTIndex;
+    bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
 
-    analyzer->aggregate_projection = ast->variable_definition.destructure_count && projection;
+    analyzer->aggregate_projection = ast->binding.destructure_count && projection;
     validate_node_global_access(analyzer, expression);
     validate_destructuring_source(analyzer, ast);
     analyzer->aggregate_projection = previous;
@@ -302,10 +302,10 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
         case ASTReturn:
             validate_node_global_access(analyzer, ast->return_statement.expr);
             break;
-        case ASTVariable:
+        case ASTIdentifier:
             validate_variable_global_access(analyzer, ast);
             break;
-        case ASTVariableDefinition:
+        case ASTBinding:
             validate_initializer_global_access(analyzer, ast);
             break;
         default:

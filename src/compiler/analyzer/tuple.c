@@ -134,8 +134,8 @@ static void validate_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefe
 
     Token token = ast->tuple.token;
 
-    if (is_variable_definition(ast)) {
-        token = ast->variable_definition.token;
+    if (is_binding_node(ast)) {
+        token = ast->binding.token;
     }
 
     semantic_error("Conflicting references in tuple", token);
@@ -143,8 +143,8 @@ static void validate_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefe
 
 static void transfer_tuple_reference_variable(Analyzer* analyzer, ASTNode* expression)
 {
-    ASTNode* source = expression->variable.symbol;
-    bool active = is_variable_definition(source) && source->variable_definition.reference_access_active;
+    ASTNode* source = expression->identifier.symbol;
+    bool active = is_binding_node(source) && source->binding.reference_access_active;
 
     if (active) {
         release_reference_access(analyzer, source);
@@ -159,7 +159,7 @@ static void transfer_tuple_reference(Analyzer* analyzer, ASTNode* expression, Re
         return;
     }
 
-    if (expression->type == ASTVariable) {
+    if (expression->type == ASTIdentifier) {
         transfer_tuple_reference_variable(analyzer, expression);
 
         return;
@@ -176,10 +176,10 @@ static void activate_tuple_element_access(ASTNode* binding, TupleReference* acce
     Scope* scope = get_scope(binding);
 
     if (origin_scope && scope && origin_scope->level > scope->level) {
-        semantic_error("Tuple reference cannot outlive its underlying storage", binding->variable_definition.token);
+        semantic_error("Tuple reference cannot outlive its underlying storage", binding->binding.token);
     }
 
-    validate_reference_binding_access(access->origin, access->reference, binding->variable_definition.token);
+    validate_reference_binding_access(access->origin, access->reference, binding->binding.token);
 
     if (access->reference == RefShared) {
         (*get_shared_access_count(access->origin))++;
@@ -332,7 +332,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
 
     Type owner_type = get_node_representation(owner);
 
-    if (!is_variable_definition(owner) || owner_type.kind != TypeTuple || get_reference_type(owner) != RefNone) {
+    if (!is_binding_node(owner) || owner_type.kind != TypeTuple || get_reference_type(owner) != RefNone) {
         semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
     }
 
@@ -343,7 +343,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     size_t leaves = count_tuple_element_leaves(element);
     element.leaf_offset = offset;
 
-    if (owner->variable_definition.reference_access_active) {
+    if (owner->binding.reference_access_active) {
         release_reference_access(analyzer, owner);
     }
 
@@ -400,7 +400,7 @@ void activate_tuple_access(Analyzer* analyzer, ASTNode* binding)
         activate_tuple_element_access(binding, binding_tuple_references->data[i]);
     }
 
-    binding->variable_definition.reference_access_active = true;
+    binding->binding.reference_access_active = true;
 }
 
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
@@ -605,7 +605,7 @@ void release_tuple_access(Analyzer* analyzer, ASTNode* binding)
         release_tuple_element_access(binding_tuple_references->data[i]);
     }
 
-    binding->variable_definition.reference_access_active = false;
+    binding->binding.reference_access_active = false;
 }
 
 void resolve_tuple_type(Analyzer* analyzer, Type* type)

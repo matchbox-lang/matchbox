@@ -50,8 +50,8 @@ static bool visit_scoped_statement_uses(ASTNode* ast, ScopedUses* scope)
 {
     bool found = visit_node_uses(ast, visit_unshadowed_use, scope);
 
-    if (ast->type == ASTVariableDefinition) {
-        push_vector_item(&scope->shadowed, ast->variable_definition.id);
+    if (ast->type == ASTBinding) {
+        push_vector_item(&scope->shadowed, ast->binding.id);
     }
 
     return found;
@@ -136,7 +136,7 @@ static bool visit_match_arm_uses(MatchArm* arm, VisitId visit, void* context)
         return visit_match_body_uses(arm, visit, context);
     }
 
-    void* ids[] = {arm->binding->variable_definition.id};
+    void* ids[] = {arm->binding->binding.id};
     ScopedUses scope = {.visit = visit, .context = context, .shadowed = {.data = ids, .count = 1}};
 
     return visit_match_body_uses(arm, visit_unshadowed_use, &scope);
@@ -176,10 +176,10 @@ static void add_for_shadowed_bindings(ASTNode* ast, ScopedUses* scope)
     ASTNode* value = ast->for_statement.value;
 
     if (index) {
-        push_vector_item(&scope->shadowed, index->variable_definition.id);
+        push_vector_item(&scope->shadowed, index->binding.id);
     }
 
-    push_vector_item(&scope->shadowed, value->variable_definition.id);
+    push_vector_item(&scope->shadowed, value->binding.id);
 }
 
 static bool visit_for_uses(ASTNode* ast, VisitId visit, void* context)
@@ -303,13 +303,13 @@ static bool visit_node_uses(ASTNode* ast, VisitId visit, void* context)
             return visit_node_uses(ast->prefix.expr, visit, context);
         case ASTReturn:
             return visit_node_uses(ast->return_statement.expr, visit, context);
-        case ASTVariable: {
-            StringView id = get_string_view(ast->variable.id);
+        case ASTIdentifier: {
+            StringView id = get_string_view(ast->identifier.id);
 
             return visit(id, context);
         }
-        case ASTVariableDefinition:
-            return visit_node_uses(ast->variable_definition.expr, visit, context);
+        case ASTBinding:
+            return visit_node_uses(ast->binding.expr, visit, context);
         default:
             return false;
     }
@@ -367,7 +367,7 @@ bool branch_uses_reference(ASTNode* branch, StringObject* id, ASTNode* binding)
 
     StringView view = get_string_view(id);
 
-    if (binding && matches_shadowed_id(binding->variable_definition.id, view)) {
+    if (binding && matches_shadowed_id(binding->binding.id, view)) {
         return false;
     }
 
@@ -431,11 +431,11 @@ void init_reference_lifetimes(ReferenceLifetimes* lifetimes, Vector* nodes, size
 
 void schedule_reference_release(ReferenceLifetimes* lifetimes, ASTNode* ast, size_t position)
 {
-    if (!is_variable_definition(ast) || !ast->variable_definition.reference_access_active) {
+    if (!is_binding_node(ast) || !ast->binding.reference_access_active) {
         return;
     }
 
-    StringView id = get_string_view(ast->variable_definition.id);
+    StringView id = get_string_view(ast->binding.id);
     ReferenceUse* use = get_table_at(&lifetimes->last_uses, id);
 
     if (use) {

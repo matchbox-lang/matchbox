@@ -66,8 +66,8 @@ BindingState get_binding_state(const ASTNode* ast)
         return BindingUninitialized;
     }
 
-    if (ast->type == ASTVariableDefinition) {
-        return ast->variable_definition.binding_state;
+    if (ast->type == ASTBinding) {
+        return ast->binding.binding_state;
     }
 
     return ast->type == ASTParameter ? BindingInitialized : BindingUninitialized;
@@ -79,18 +79,18 @@ Vector* get_tuple_moves(ASTNode* binding)
         return &binding->parameter.tuple_moves;
     }
 
-    return &binding->variable_definition.tuple_moves;
+    return &binding->binding.tuple_moves;
 }
 
 bool has_no_value_reads(ASTNode* ast)
 {
-    return ast->variable_definition.read_count == ast->variable_definition.discarded_read_count;
+    return ast->binding.read_count == ast->binding.discarded_read_count;
 }
 
 void initialize_variable(ASTNode* ast)
 {
-    if (is_variable_definition(ast)) {
-        ast->variable_definition.binding_state = BindingInitialized;
+    if (is_binding_node(ast)) {
+        ast->binding.binding_state = BindingInitialized;
     }
 }
 
@@ -107,16 +107,16 @@ bool is_moved(ASTNode* symbol)
         return symbol->parameter.moved;
     }
 
-    return symbol->variable_definition.moved;
+    return symbol->binding.moved;
 }
 
 void mark_address_taken(ASTNode* symbol)
 {
-    if (!symbol || !is_variable_definition(symbol)) {
+    if (!symbol || !is_binding_node(symbol)) {
         return;
     }
 
-    symbol->variable_definition.address_taken = true;
+    symbol->binding.address_taken = true;
 }
 
 void merge_tuple_moves(Vector* destination, const Vector* source)
@@ -139,13 +139,13 @@ void record_tuple_move(ASTNode* binding, size_t start, size_t leaves)
 
 bool requires_variable_initializer(const ASTNode* ast)
 {
-    BindingType binding_type = ast->variable_definition.binding_type;
+    BindingType binding_type = ast->binding.binding_type;
 
     if (binding_type == BindingConstant) {
         return true;
     }
 
-    TypeKind kind = ast->variable_definition.type_id.kind;
+    TypeKind kind = ast->binding.type_id.kind;
 
     return binding_type == BindingFixed && kind == TypeUnknown;
 }
@@ -158,16 +158,16 @@ void set_moved_state(ASTNode* symbol, bool moved)
         return;
     }
 
-    symbol->variable_definition.moved = moved;
+    symbol->binding.moved = moved;
 }
 
 void track_variable_read(ASTNode* symbol)
 {
-    if (!is_variable_definition(symbol)) {
+    if (!is_binding_node(symbol)) {
         return;
     }
 
-    symbol->variable_definition.read_count++;
+    symbol->binding.read_count++;
 }
 
 bool tuple_moves_include(const Vector* destination, const Vector* source)

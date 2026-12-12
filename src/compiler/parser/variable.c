@@ -31,15 +31,15 @@ static bool parse_variable_initializer(Parser* parser, ASTNode* ast)
 {
     if (parser->current_token.type == TokenEqual) {
         consume(parser, TokenEqual);
-        ast->variable_definition.expr = parse_expression(parser);
+        ast->binding.expr = parse_expression(parser);
 
-        return ast->variable_definition.expr != NULL;
+        return ast->binding.expr != NULL;
     }
 
-    ast->variable_definition.expr = create_ast_node(ASTNone);
+    ast->binding.expr = create_ast_node(ASTNone);
 
-    if (ast->variable_definition.type_id.kind == TypeUnknown) {
-        ast->variable_definition.type_id = (Type){.kind = TypeI32};
+    if (ast->binding.type_id.kind == TypeUnknown) {
+        ast->binding.type_id = (Type){.kind = TypeI32};
     }
 
     return true;
@@ -77,7 +77,7 @@ static ASTNode* parse_variable_binding(Parser* parser, Token keyword)
     }
 
     StringObject* id = copy_string_object(token.chars, token.length);
-    ASTNode* ast = create_variable_definition_node(token, id, binding_type);
+    ASTNode* ast = create_binding_node(token, id, binding_type);
 
     return ast;
 }
@@ -88,7 +88,7 @@ static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requ
         return false;
     }
 
-    return requires_initializer || has_inferred_dimensions(ast->variable_definition.type_id);
+    return requires_initializer || has_inferred_dimensions(ast->binding.type_id);
 }
 
 static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword)
@@ -113,8 +113,8 @@ static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword
         return NULL;
     }
 
-    if (ast->variable_definition.binding_type == BindingConstant) {
-        ast->variable_definition.expr = create_prefix_node(keyword, ast->variable_definition.expr);
+    if (ast->binding.binding_type == BindingConstant) {
+        ast->binding.expr = create_prefix_node(keyword, ast->binding.expr);
     }
 
     return ast;
@@ -134,7 +134,7 @@ static ASTNode* parse_destructuring_name(Parser* parser, ASTNode* group, Token k
 
     StringObject* id = copy_string_object(token.chars, token.length);
     BindingType binding_type = get_binding_type(keyword.type);
-    ASTNode* binding = create_variable_definition_node(token, id, binding_type);
+    ASTNode* binding = create_binding_node(token, id, binding_type);
 
     push_vector_item(&group->compound.statements, binding);
 
@@ -160,7 +160,7 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     }
 
     char name[80];
-    Token token = first->variable_definition.token;
+    Token token = first->binding.token;
     size_t index = parser->destructuring_count++;
 
     snprintf(name, sizeof(name), "$destructure_%" PRIu64, (uint64_t)index);
@@ -169,9 +169,9 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     StringObject* id = copy_string_object(name, length);
     token.chars = id->chars;
     token.length = id->length;
-    BindingType binding_type = first->variable_definition.binding_type;
+    BindingType binding_type = first->binding.binding_type;
     BindingType source_type = binding_type == BindingConstant ? BindingConstant : BindingFixed;
-    ASTNode* source = create_variable_definition_node(token, id, source_type);
+    ASTNode* source = create_binding_node(token, id, source_type);
     source = parse_variable_value(parser, source, keyword);
 
     if (!source) {
@@ -183,6 +183,21 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     initialize_destructuring(group, source);
 
     return group;
+}
+
+ASTNode* parse_binding(Parser* parser)
+{
+    Token keyword = parser->current_token;
+    ASTNode* ast = parse_variable_binding(parser, keyword);
+    if (!ast) {
+        return NULL;
+    }
+
+    if (parser->current_token.type == TokenComma) {
+        return parse_destructuring(parser, ast, keyword);
+    }
+
+    return parse_variable_value(parser, ast, keyword);
 }
 
 ASTNode* parse_constant_statement(Parser* parser)
@@ -197,7 +212,7 @@ ASTNode* parse_constant_statement(Parser* parser)
     Token next = scan_token(&lexer);
 
     if (next.type == TokenEqual || next.type == TokenColon || next.type == TokenComma) {
-        return parse_variable_definition(parser);
+        return parse_binding(parser);
     }
 
     return parse_expression(parser);
@@ -215,22 +230,7 @@ ASTNode* parse_identifier(Parser* parser)
         return parse_function_call(parser);
     }
 
-    return create_variable_node(parser->previous_token);
-}
-
-ASTNode* parse_variable_definition(Parser* parser)
-{
-    Token keyword = parser->current_token;
-    ASTNode* ast = parse_variable_binding(parser, keyword);
-    if (!ast) {
-        return NULL;
-    }
-
-    if (parser->current_token.type == TokenComma) {
-        return parse_destructuring(parser, ast, keyword);
-    }
-
-    return parse_variable_value(parser, ast, keyword);
+    return create_identifier_node(parser->previous_token);
 }
 
 bool parse_variable_type(Parser* parser, ASTNode* ast)
@@ -238,7 +238,7 @@ bool parse_variable_type(Parser* parser, ASTNode* ast)
     if (parser->current_token.type == TokenColon) {
         consume(parser, TokenColon);
 
-        return parse_declared_type(parser, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
+        return parse_declared_type(parser, &ast->binding.type_id, &ast->binding.reference_type);
     }
 
     if (is_end_of_file(parser)) {

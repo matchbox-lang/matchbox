@@ -229,7 +229,7 @@ static void consume_conversion_reference(ASTNode* expression)
 {
     ReferenceType reference = get_reference_type(expression);
 
-    if (reference == RefExclusive && expression->type == ASTVariable) {
+    if (reference == RefExclusive && expression->type == ASTIdentifier) {
         transfer_exclusive_reference(expression);
     }
 }

@@ -98,13 +98,13 @@ static void free_function_generics(GenericFunction* generics)
 
 static void wrap_destructured_constant(ASTNode* binding, Token token)
 {
-    if (binding->variable_definition.binding_type != BindingConstant) {
+    if (binding->binding.binding_type != BindingConstant) {
         return;
     }
 
     token.type = TokenKeywordConst;
-    ASTNode* expression = binding->variable_definition.expr;
-    binding->variable_definition.expr = create_prefix_node(token, expression);
+    ASTNode* expression = binding->binding.expr;
+    binding->binding.expr = create_prefix_node(token, expression);
 }
 
 static bool parameter_signatures_equal(ASTNode* left, ASTNode* right)
@@ -263,13 +263,27 @@ ASTNode* create_ast_node(ASTNodeType type)
         case ASTPrefix:
             init_vector(&ast->prefix.reference_origins);
             break;
-        case ASTVariableDefinition:
-            init_vector(&ast->variable_definition.reference_origins);
-            init_vector(&ast->variable_definition.tuple_moves);
+        case ASTBinding:
+            init_vector(&ast->binding.reference_origins);
+            init_vector(&ast->binding.tuple_moves);
             break;
         default:
             break;
     }
+
+    return ast;
+}
+
+ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type)
+{
+    ASTNode* ast = create_ast_node(ASTBinding);
+    ast->binding.scope = NULL;
+    ast->binding.id = id;
+    ast->binding.token = token;
+    ast->binding.binding_type = binding_type;
+    ast->binding.type_id = (Type){.kind = TypeUnknown};
+    ast->binding.reference_type = RefNone;
+    ast->binding.expr = NULL;
 
     return ast;
 }
@@ -382,6 +396,17 @@ ASTNode* create_function_definition_node(Token token, StringObject* id)
     ast->function_definition.return_reference_origin = NULL;
     ast->function_definition.has_explicit_return_type = false;
     ast->function_definition.body = NULL;
+
+    return ast;
+}
+
+ASTNode* create_identifier_node(Token token)
+{
+    ASTNode* ast = create_ast_node(ASTIdentifier);
+    ast->identifier.scope = NULL;
+    ast->identifier.id = copy_string_object(token.chars, token.length);
+    ast->identifier.token = token;
+    ast->identifier.symbol = NULL;
 
     return ast;
 }
@@ -544,31 +569,6 @@ ASTNode* create_typed_character_node(Token token, uint32_t value, Type type)
     return ast;
 }
 
-ASTNode* create_variable_definition_node(Token token, StringObject* id, BindingType binding_type)
-{
-    ASTNode* ast = create_ast_node(ASTVariableDefinition);
-    ast->variable_definition.scope = NULL;
-    ast->variable_definition.id = id;
-    ast->variable_definition.token = token;
-    ast->variable_definition.binding_type = binding_type;
-    ast->variable_definition.type_id = (Type){.kind = TypeUnknown};
-    ast->variable_definition.reference_type = RefNone;
-    ast->variable_definition.expr = NULL;
-
-    return ast;
-}
-
-ASTNode* create_variable_node(Token token)
-{
-    ASTNode* ast = create_ast_node(ASTVariable);
-    ast->variable.scope = NULL;
-    ast->variable.id = copy_string_object(token.chars, token.length);
-    ast->variable.token = token;
-    ast->variable.symbol = NULL;
-
-    return ast;
-}
-
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body)
 {
     ASTNode* ast = create_ast_node(ASTWhile);
@@ -704,15 +704,15 @@ void free_ast_node(ASTNode* ast)
         case ASTStringInterpolation:
             free_ast_node_vector(&ast->string_interpolation.parts);
             break;
-        case ASTVariableDefinition:
-            free_type_dimensions(ast->variable_definition.type_id);
-            free_string_object(ast->variable_definition.id);
-            free_ast_node(ast->variable_definition.expr);
-            free_vector(&ast->variable_definition.reference_origins);
-            free_vector(&ast->variable_definition.tuple_moves);
+        case ASTBinding:
+            free_type_dimensions(ast->binding.type_id);
+            free_string_object(ast->binding.id);
+            free_ast_node(ast->binding.expr);
+            free_vector(&ast->binding.reference_origins);
+            free_vector(&ast->binding.tuple_moves);
             break;
-        case ASTVariable:
-            free_string_object(ast->variable.id);
+        case ASTIdentifier:
+            free_string_object(ast->identifier.id);
             break;
         default:
             break;
@@ -813,7 +813,7 @@ StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
 
 static bool initialize_destructured_wildcard(ASTNode* group, ASTNode* binding)
 {
-    Token token = binding->variable_definition.token;
+    Token token = binding->binding.token;
     bool wildcard = token.length == 1 && token.chars[0] == '_';
 
     if (!wildcard) {
@@ -835,15 +835,15 @@ static void initialize_destructured_binding(ASTNode* group, ASTNode* source, AST
         return;
     }
 
-    Token binding_token = binding->variable_definition.token;
-    Token token = source->variable_definition.token;
+    Token binding_token = binding->binding.token;
+    Token token = source->binding.token;
     Type index_type = {.kind = TypeUsize};
     ASTNode* index = create_ast_node(ASTIndex);
 
     index->index.token = binding_token;
-    index->index.target = create_variable_node(token);
+    index->index.target = create_identifier_node(token);
     index->index.index = create_integer_node(token, position, index_type);
-    binding->variable_definition.expr = index;
+    binding->binding.expr = index;
     wrap_destructured_constant(binding, token);
     push_vector_item(&group->compound.statements, binding);
 }
@@ -853,7 +853,7 @@ void initialize_destructuring(ASTNode* group, ASTNode* source)
     Vector bindings = group->compound.statements;
     size_t count = bindings.count;
 
-    source->variable_definition.destructure_count = count;
+    source->binding.destructure_count = count;
     group->compound.statements = (Vector){0};
     group->compound.destructuring = true;
     

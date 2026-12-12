@@ -194,7 +194,7 @@ static void analyze_match_arm(Analyzer* analyzer, ASTNode* ast, MatchArm* arm, V
     analyze_match_pattern(analyzer, ast, arm);
 
     if (arm->binding) {
-        arm->binding->variable_definition.type_id = get_node_data_type(ast->match.subject);
+        arm->binding->binding.type_id = get_node_data_type(ast->match.subject);
     }
 
     Scope* previous_scope = enter_branch_scope(analyzer, arm->branch, arm->binding);

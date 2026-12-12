@@ -153,7 +153,7 @@ ASTNode* parse_statement(Parser* parser)
             return parse_constant_statement(parser);
         case TokenKeywordLet:
         case TokenKeywordVar:
-            return parse_variable_definition(parser);
+            return parse_binding(parser);
         case TokenKeywordReturn:
             return parse_return_statement(parser);
         case TokenKeywordFor:

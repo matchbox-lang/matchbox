@@ -200,8 +200,8 @@ void free_tuple_reference_vector(Vector* references)
 
 const Vector* get_tuple_references(Analyzer* analyzer, ASTNode* ast)
 {
-    if (ast->type == ASTVariable) {
-        ast = ast->variable.symbol;
+    if (ast->type == ASTIdentifier) {
+        ast = ast->identifier.symbol;
     }
 
     TupleReferenceState* state = find_tuple_reference_state(analyzer, ast);

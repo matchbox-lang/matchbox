@@ -145,11 +145,11 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
         case ASTReturn:
             analyze_return(analyzer, ast);
             break;
-        case ASTVariableDefinition:
-            analyze_variable_definition(analyzer, ast);
+        case ASTBinding:
+            analyze_binding(analyzer, ast);
             break;
-        case ASTVariable:
-            analyze_variable(analyzer, ast);
+        case ASTIdentifier:
+            analyze_identifier(analyzer, ast);
             break;
         default:
             break;

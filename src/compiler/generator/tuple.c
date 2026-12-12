@@ -132,8 +132,8 @@ Operand compile_tuple_address(Compiler* compiler, ASTNode* ast)
         return compile_reference_expression(compiler, ast);
     }
 
-    if (ast->type == ASTVariable) {
-        return reference_variable(compiler, ast->variable.symbol);
+    if (ast->type == ASTIdentifier) {
+        return reference_variable(compiler, ast->identifier.symbol);
     }
 
     return compile_index_address(compiler, ast);

@@ -38,8 +38,7 @@ static void apply_function_possible_initializations(ASTNode* function)
 
     for (size_t i = 0; i < bindings->count; i++) {
         ASTNode* symbol = bindings->data[i];
-        symbol->variable_definition.binding_state =
-            MAX(symbol->variable_definition.binding_state, BindingPossiblyInitialized);
+        symbol->binding.binding_state = MAX(symbol->binding.binding_state, BindingPossiblyInitialized);
     }
 }
 
@@ -91,7 +90,7 @@ static bool apply_aggregate_move_effects(Analyzer* analyzer, ASTNode* symbol, co
 
 static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionEffects* effects)
 {
-    bool active = is_variable_definition(symbol) && symbol->variable_definition.reference_access_active;
+    bool active = is_binding_node(symbol) && symbol->binding.reference_access_active;
 
     if (active) {
         release_reference_access(analyzer, symbol);
@@ -138,7 +137,7 @@ static void apply_tuple_reference_effect(Analyzer* analyzer, const TupleReferenc
 
     ASTNode* symbol = effect->symbol;
 
-    if (symbol->variable_definition.reference_access_active) {
+    if (symbol->binding.reference_access_active) {
         release_reference_access(analyzer, symbol);
     }
 
@@ -179,15 +178,15 @@ static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
     set_exclusive_access(symbol, state->exclusive_access_active);
     set_moved_state(symbol, state->moved);
 
-    if (!is_variable_definition(symbol)) {
+    if (!is_binding_node(symbol)) {
         return;
     }
 
     Vector* origins = get_reference_origins(symbol);
 
     copy_reference_origins(origins, &state->reference_origins);
-    symbol->variable_definition.binding_state = state->binding_state;
-    symbol->variable_definition.reference_access_active = state->reference_access_active;
+    symbol->binding.binding_state = state->binding_state;
+    symbol->binding.reference_access_active = state->reference_access_active;
 }
 
 void apply_ownership_states(Analyzer* analyzer, Vector* states)
@@ -214,8 +213,8 @@ static void update_ownership_state(Analyzer* analyzer, OwnershipState* state)
     state->exclusive_access_active = has_exclusive_access(symbol);
     state->binding_state = get_binding_state(symbol);
     state->moved = is_moved(symbol);
-    state->reference_access_active = is_variable_definition(symbol)
-        && symbol->variable_definition.reference_access_active;
+    state->reference_access_active = is_binding_node(symbol)
+        && symbol->binding.reference_access_active;
 }
 
 static void capture_symbol_ownership(Analyzer* analyzer, Vector* states, ASTNode* symbol)
@@ -264,7 +263,7 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
         semantic_error("Cannot move an element while its owner has active references", token);
     }
 
-    bool active = is_variable_definition(owner) && owner->variable_definition.reference_access_active;
+    bool active = is_binding_node(owner) && owner->binding.reference_access_active;
 
     if (active) {
         release_reference_access(analyzer, owner);
@@ -325,9 +324,9 @@ void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* owner = get_root_binding(ast->index.target);
     Type owner_type = get_node_representation(owner);
-    bool destructured_array = owner && is_variable_definition(owner) && get_reference_type(owner) == RefNone;
+    bool destructured_array = owner && is_binding_node(owner) && get_reference_type(owner) == RefNone;
 
-    destructured_array = destructured_array && owner->variable_definition.destructure_count;
+    destructured_array = destructured_array && owner->binding.destructure_count;
     destructured_array = destructured_array && is_array_type(owner_type.kind);
 
     if (destructured_array) {
@@ -391,7 +390,7 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
     size_t offset = get_ownership_binding_offset(expression);
     size_t position = element.leaf_offset;
     size_t leaves = count_type_leaves(element.type);
-    Token token = binding->variable_definition.token;
+    Token token = binding->binding.token;
 
     if (element.reference != RefNone) {
         leaves = count_tuple_element_leaves(element);
@@ -408,16 +407,16 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
 
 bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
-    if (!binding->variable_definition.destructure_count || !is_aggregate_value(expression)) {
+    if (!binding->binding.destructure_count || !is_aggregate_value(expression)) {
         return false;
     }
 
     Type type = get_node_representation(expression);
-    size_t count = binding->variable_definition.destructure_count;
+    size_t count = binding->binding.destructure_count;
     size_t actual_count = type.kind == TypeTuple ? type.tuple->count : type.array->count;
 
     if (count != actual_count) {
-        semantic_error("Destructuring element count does not match", binding->variable_definition.token);
+        semantic_error("Destructuring element count does not match", binding->binding.token);
     }
 
     set_reference_origins_from_expression(analyzer, binding, expression);
@@ -445,23 +444,23 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
 
 static bool should_release_owned_reference_access(ASTNode* symbol, const Vector* references)
 {
-    if (!references->count || !is_variable_definition(symbol)) {
+    if (!references->count || !is_binding_node(symbol)) {
         return false;
     }
 
-    return symbol->variable_definition.reference_access_active;
+    return symbol->binding.reference_access_active;
 }
 
 static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* symbol = ast->variable.symbol;
+    ASTNode* symbol = ast->identifier.symbol;
     const Vector* symbol_tuple_references = get_tuple_references(analyzer, symbol);
     bool moved = is_moved(symbol);
     bool exclusive = has_exclusive_access(symbol);
     size_t shared = *get_shared_access_count(symbol);
 
     if (moved || exclusive || shared) {
-        semantic_error("Cannot move an unavailable binding", ast->variable.token);
+        semantic_error("Cannot move an unavailable binding", ast->identifier.token);
     }
 
     Type type = get_node_representation(symbol);
@@ -492,7 +491,7 @@ void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
         consume_aggregate_element(analyzer, ast);
     }
 
-    if (ast->type == ASTVariable) {
+    if (ast->type == ASTIdentifier) {
         consume_owned_variable(analyzer, ast);
     }
 }
@@ -724,7 +723,7 @@ static void record_function_binding_initialization(ASTNode* function, OwnershipS
 {
     ASTNode* symbol = state->symbol;
     bool initialized = is_initialized(symbol);
-    bool possible = symbol->variable_definition.binding_state != BindingUninitialized;
+    bool possible = symbol->binding.binding_state != BindingUninitialized;
     bool uninitialized_return = false;
 
     FunctionEffects* effects = function->function_definition.effects;
@@ -734,7 +733,7 @@ static void record_function_binding_initialization(ASTNode* function, OwnershipS
 
     bool initializes = state->binding_state != BindingInitialized && initialized && !uninitialized_return;
     bool possibly_initializes = state->binding_state == BindingUninitialized && possible;
-    symbol->variable_definition.binding_state = state->binding_state;
+    symbol->binding.binding_state = state->binding_state;
 
     if (!initializes && !possibly_initializes) {
         return;
@@ -844,11 +843,11 @@ void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNo
         OwnershipState* state = get_vector_at(states, i);
         ASTNode* symbol = state->symbol;
 
-        if (!is_variable_definition(symbol) || !symbol->variable_definition.reference_access_active) {
+        if (!is_binding_node(symbol) || !symbol->binding.reference_access_active) {
             continue;
         }
 
-        StringObject* id = symbol->variable_definition.id;
+        StringObject* id = symbol->binding.id;
         if (branch_uses_reference(branch, id, binding) || continuation_uses_reference(analyzer, id)) {
             continue;
         }
@@ -929,12 +928,12 @@ static void validate_selected_destructured_field(Analyzer* analyzer, ASTNode* bi
         return;
     }
 
-    validate_destructured_field(binding->variable_definition.expr, index, binding->variable_definition.token);
+    validate_destructured_field(binding->binding.expr, index, binding->binding.token);
 }
 
 void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding)
 {
-    ASTNode* expression = binding->variable_definition.expr;
+    ASTNode* expression = binding->binding.expr;
     ASTNode* owner = get_root_binding(expression);
     Type type = get_node_representation(expression);
 
@@ -942,7 +941,7 @@ void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding)
         return;
     }
 
-    for (size_t i = 0; i < binding->variable_definition.destructure_count; i++) {
+    for (size_t i = 0; i < binding->binding.destructure_count; i++) {
         validate_selected_destructured_field(analyzer, binding, i);
     }
 }
@@ -951,11 +950,11 @@ static bool requires_loop_initialization_check(OwnershipState* entry)
 {
     ASTNode* symbol = entry->symbol;
 
-    if (!is_variable_definition(symbol)) {
+    if (!is_binding_node(symbol)) {
         return false;
     }
 
-    return symbol->variable_definition.binding_type != BindingMutable && entry->binding_state == BindingUninitialized;
+    return symbol->binding.binding_type != BindingMutable && entry->binding_state == BindingUninitialized;
 }
 
 static void validate_loop_initialization(OwnershipState* entry, Token token)
@@ -966,7 +965,7 @@ static void validate_loop_initialization(OwnershipState* entry, Token token)
         return;
     }
 
-    if (symbol->variable_definition.binding_state != BindingUninitialized) {
+    if (symbol->binding.binding_state != BindingUninitialized) {
         semantic_error("Cannot initialize fixed outer binding across iterations", token);
     }
 }

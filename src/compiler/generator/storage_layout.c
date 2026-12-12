@@ -36,7 +36,7 @@ static SymbolStorage* add_symbol_storage(StorageLayout* layout, const ASTNode* s
 
 static void assign_global_position(StorageLayout* layout, ASTNode* node, size_t* position)
 {
-    if (!is_variable_definition(node)) {
+    if (!is_binding_node(node)) {
         return;
     }
 

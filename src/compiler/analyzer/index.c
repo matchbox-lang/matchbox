@@ -36,7 +36,7 @@ static void analyze_index_source(Analyzer* analyzer, ASTNode* ast)
 {
     bool previous = analyzer->aggregate_projection;
 
-    analyzer->aggregate_projection = ast->type == ASTVariable || ast->type == ASTIndex;
+    analyzer->aggregate_projection = ast->type == ASTIdentifier || ast->type == ASTIndex;
     analyze_node(analyzer, ast);
     analyzer->aggregate_projection = previous;
 
@@ -147,7 +147,7 @@ static void validate_index_mutation(ASTNode* ast)
 
     ASTNode* owner = get_root_binding(ast->index.target);
     ReferenceType reference = get_reference_type(owner);
-    bool constant = is_variable_definition(owner) && owner->variable_definition.binding_type == BindingConstant;
+    bool constant = is_binding_node(owner) && owner->binding.binding_type == BindingConstant;
     bool has_shared_access = owner && *get_shared_access_count(owner);
     ReferenceType source_reference = get_reference_type(ast->index.target);
 

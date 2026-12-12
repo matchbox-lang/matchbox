@@ -216,7 +216,7 @@ static bool requires_reserved_argument(Vector* args, Vector* params, size_t posi
         return false;
     }
 
-    return argument->type != ASTVariable;
+    return argument->type != ASTIdentifier;
 }
 
 static bool requires_reserved_arguments(Vector* args, Vector* params)

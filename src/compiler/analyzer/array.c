@@ -222,11 +222,11 @@ static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)
         return is_array_type(type_base.kind);
     }
 
-    if (element->type != ASTVariable) {
+    if (element->type != ASTIdentifier) {
         return false;
     }
 
-    StringView id = get_string_view(element->variable.id);
+    StringView id = get_string_view(element->identifier.id);
     ASTNode* symbol = find_symbol(analyzer, id);
     Type type = get_node_data_type(symbol);
     Type type_base = get_type_representation(type);
@@ -393,7 +393,7 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
 
 bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
 {
-    Type type = ast->variable_definition.type_id;
+    Type type = ast->binding.type_id;
     Type type_base = get_type_representation(type);
 
     if (type_base.kind != TypeArray || !type_base.array->dimensions) {
@@ -411,8 +411,8 @@ bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
         return false;
     }
 
-    ASTNode* initializer = ast->variable_definition.expr;
-    Token token = ast->variable_definition.token;
+    ASTNode* initializer = ast->binding.expr;
+    Token token = ast->binding.token;
 
     if (!initializer || is_none(initializer)) {
         semantic_error("Cannot infer array length without an initializer", token);

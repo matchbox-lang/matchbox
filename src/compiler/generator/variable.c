@@ -112,7 +112,7 @@ static Operand load_local_variable(Compiler* compiler, ASTNode* ast)
 
 static Operand load_variable(Compiler* compiler, ASTNode* ast)
 {
-    if (is_top_level_scope(ast->variable_definition.scope)) {
+    if (is_top_level_scope(ast->binding.scope)) {
         return load_global_variable(compiler, ast);
     }
 
@@ -154,7 +154,7 @@ static void store_local_variable(Compiler* compiler, ASTNode* ast, Operand value
 
 static void store_variable(Compiler* compiler, ASTNode* ast, Operand value)
 {
-    if (is_top_level_scope(ast->variable_definition.scope)) {
+    if (is_top_level_scope(ast->binding.scope)) {
         store_global_variable(compiler, ast, value);
     } else {
         store_local_variable(compiler, ast, value);
@@ -277,16 +277,15 @@ static Operand compile_zero_value(Compiler* compiler, Type type, size_t slots)
     return make_operand(emit_ldi(compiler, 0), true);
 }
 
-static bool compile_unused_variable_definition(
-    Compiler* compiler, ASTNode* ast, size_t slots, bool unused, bool preserve)
+static bool compile_unused_binding(Compiler* compiler, ASTNode* ast, size_t slots, bool unused, bool preserve)
 {
     if (!unused || preserve) {
         return false;
     }
 
-    compile_expression(compiler, ast->variable_definition.expr, true);
+    compile_expression(compiler, ast->binding.expr, true);
 
-    if (is_top_level_scope(ast->variable_definition.scope)) {
+    if (is_top_level_scope(ast->binding.scope)) {
         return true;
     }
 
@@ -297,7 +296,7 @@ static bool compile_unused_variable_definition(
 
 static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand value)
 {
-    if (!is_top_level_scope(ast->variable_definition.scope)) {
+    if (!is_top_level_scope(ast->binding.scope)) {
         return;
     }
 
@@ -318,43 +317,30 @@ void compile_assignment(Compiler* compiler, ASTNode* ast)
     compile_assignment_operator(compiler, ast);
 }
 
-Operand compile_variable(Compiler* compiler, ASTNode* ast)
-{
-    ASTNode* symbol = ast->variable.symbol;
-
-    if (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant) {
-        Type type = get_node_representation(symbol);
-
-        return compile_converted_expression(compiler, symbol->variable_definition.expr, type, false);
-    }
-
-    return load_variable_value(compiler, symbol);
-}
-
 static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, size_t slots)
 {
     Type type = get_node_representation(ast);
 
-    if (is_none(ast->variable_definition.expr)) {
+    if (is_none(ast->binding.expr)) {
         return compile_zero_value(compiler, type, slots);
     }
 
     bool reference = get_reference_type(ast) != RefNone;
 
-    return compile_converted_expression(compiler, ast->variable_definition.expr, type, reference);
+    return compile_converted_expression(compiler, ast->binding.expr, type, reference);
 }
 
-void compile_variable_definition(Compiler* compiler, ASTNode* ast)
+void compile_binding(Compiler* compiler, ASTNode* ast)
 {
     set_register_position(&compiler->layout, ast, compiler->register_count);
 
     size_t slots = get_node_slot_count(ast);
-    bool unused = ast->variable_definition.read_count == ast->variable_definition.discarded_read_count;
-    bool constant_binding = ast->variable_definition.binding_type == BindingConstant;
-    bool constant_value = constant_binding && !ast->variable_definition.address_taken;
+    bool unused = ast->binding.read_count == ast->binding.discarded_read_count;
+    bool constant_binding = ast->binding.binding_type == BindingConstant;
+    bool constant_value = constant_binding && !ast->binding.address_taken;
     bool preserve = compiler->repl_mode && is_compiling_top_level(compiler);
 
-    if (compile_unused_variable_definition(compiler, ast, slots, unused || constant_value, preserve)) {
+    if (compile_unused_binding(compiler, ast, slots, unused || constant_value, preserve)) {
         return;
     }
 
@@ -372,6 +358,19 @@ void compile_variable_definition(Compiler* compiler, ASTNode* ast)
     initialize_global_variable(compiler, ast, value);
 }
 
+Operand compile_identifier(Compiler* compiler, ASTNode* ast)
+{
+    ASTNode* symbol = ast->identifier.symbol;
+
+    if (is_binding_node(symbol) && symbol->binding.binding_type == BindingConstant) {
+        Type type = get_node_representation(symbol);
+
+        return compile_converted_expression(compiler, symbol->binding.expr, type, false);
+    }
+
+    return load_variable_value(compiler, symbol);
+}
+
 int get_local_position(Compiler* compiler, ASTNode* ast)
 {
     int position = get_register_position(&compiler->layout, ast);
@@ -385,13 +384,13 @@ int get_local_position(Compiler* compiler, ASTNode* ast)
 
 bool is_direct_variable(Compiler* compiler, ASTNode* ast)
 {
-    if (!is_variable(ast)) {
+    if (!is_identifier(ast)) {
         return false;
     }
 
-    ASTNode* symbol = ast->variable.symbol;
+    ASTNode* symbol = ast->identifier.symbol;
 
-    return !is_top_level_scope(symbol->variable_definition.scope) || is_compiling_top_level(compiler);
+    return !is_top_level_scope(symbol->binding.scope) || is_compiling_top_level(compiler);
 }
 
 Operand load_variable_value(Compiler* compiler, ASTNode* symbol)

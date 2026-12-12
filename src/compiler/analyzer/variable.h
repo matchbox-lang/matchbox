@@ -5,8 +5,8 @@
 #include "compiler/analyzer/analyzer.h"
 
 void analyze_assignment(Analyzer* analyzer, ASTNode* ast);
-void analyze_variable(Analyzer* analyzer, ASTNode* ast);
-void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast);
+void analyze_binding(Analyzer* analyzer, ASTNode* ast);
+void analyze_identifier(Analyzer* analyzer, ASTNode* ast);
 ASTNode* find_symbol(Analyzer* analyzer, StringView id);
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token);
 void validate_constant_mutation(ASTNode* symbol, ReferenceType type, Token token);

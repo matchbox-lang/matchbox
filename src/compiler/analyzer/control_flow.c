@@ -110,23 +110,23 @@ static void merge_conditional_references(Analyzer* analyzer, ASTNode* ast)
 
 static void resolve_for_binding_type(ASTNode* binding, Type type)
 {
-    Type declared = binding->variable_definition.type_id;
+    Type declared = binding->binding.type_id;
     Type declared_base = get_type_representation(declared);
 
     if (declared_base.kind == TypeUnknown) {
-        binding->variable_definition.type_id = type;
+        binding->binding.type_id = type;
     } else if (!can_assign_type(type, declared, RefNone, RefNone)) {
-        semantic_error("For binding type is incompatible with the element type", binding->variable_definition.token);
+        semantic_error("For binding type is incompatible with the element type", binding->binding.token);
     }
 
-    if (binding->variable_definition.reference_type != RefNone) {
-        semantic_error("For bindings require value types", binding->variable_definition.token);
+    if (binding->binding.reference_type != RefNone) {
+        semantic_error("For bindings require value types", binding->binding.token);
     }
 }
 
 static void define_for_binding(Analyzer* analyzer, ASTNode* binding, StringView id)
 {
-    binding->variable_definition.scope = analyzer->current_scope;
+    binding->binding.scope = analyzer->current_scope;
 
     initialize_variable(binding);
     set_local_symbol(analyzer->current_scope, id, binding);
@@ -138,12 +138,12 @@ static void analyze_for_binding(Analyzer* analyzer, ASTNode* binding, Type type)
         return;
     }
 
-    resolve_type(analyzer, &binding->variable_definition.type_id);
+    resolve_type(analyzer, &binding->binding.type_id);
 
-    StringView id = get_string_view(binding->variable_definition.id);
+    StringView id = get_string_view(binding->binding.id);
 
     if (get_local_symbol(analyzer->current_scope, id)) {
-        redefinition_error("Variable", binding->variable_definition.token);
+        redefinition_error("Variable", binding->binding.token);
     }
 
     resolve_for_binding_type(binding, type);
@@ -162,8 +162,8 @@ static void collect_for_origins(ASTNode* array, Vector* origins)
 
     merge_reference_origins(origins, references);
 
-    if (array->type == ASTVariable) {
-        add_reference_origin(origins, array->variable.symbol);
+    if (array->type == ASTIdentifier) {
+        add_reference_origin(origins, array->identifier.symbol);
     }
 }
 
@@ -201,7 +201,7 @@ static void analyze_for_index(Analyzer* analyzer, ASTNode* index)
     Type type = get_node_representation(index);
 
     if (type.kind != TypeUnknown && type.kind != TypeUsize) {
-        semantic_error("For index binding requires usize", index->variable_definition.token);
+        semantic_error("For index binding requires usize", index->binding.token);
     }
 
     analyze_for_binding(analyzer, index, (Type){.kind = TypeUsize});
@@ -388,9 +388,9 @@ Scope* enter_branch_scope(Analyzer* analyzer, ASTNode* branch, ASTNode* binding)
     analyzer->current_scope = branch->compound.scope;
 
     if (binding) {
-        binding->variable_definition.scope = analyzer->current_scope;
+        binding->binding.scope = analyzer->current_scope;
         
-        StringView id = get_string_view(binding->variable_definition.id);
+        StringView id = get_string_view(binding->binding.id);
 
         initialize_variable(binding);
         set_local_symbol(analyzer->current_scope, id, binding);

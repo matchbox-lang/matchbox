@@ -63,7 +63,7 @@ static ASTNode* parse_match_binding(Parser* parser)
 {
     Token token = parser->current_token;
     StringObject* id = copy_string_object(token.chars, token.length);
-    ASTNode* binding = create_variable_definition_node(token, id, BindingFixed);
+    ASTNode* binding = create_binding_node(token, id, BindingFixed);
 
     consume(parser, TokenIdentifier);
 

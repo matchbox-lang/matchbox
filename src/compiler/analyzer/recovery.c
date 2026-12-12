@@ -18,20 +18,20 @@ static void clear_analysis_vector(Vector* nodes, Vector* functions)
 
 static void clear_variable_analysis(ASTNode* ast, Vector* functions)
 {
-    ast->variable_definition.scope = NULL;
-    ast->variable_definition.binding_state = BindingUninitialized;
-    ast->variable_definition.moved = false;
-    ast->variable_definition.tuple_moves.count = 0;
-    ast->variable_definition.shared_access_count = 0;
-    ast->variable_definition.exclusive_access_active = false;
-    ast->variable_definition.reference_access_active = false;
-    ast->variable_definition.reference_origins.count = 0;
-    ast->variable_definition.read_count = 0;
-    ast->variable_definition.discarded_read_count = 0;
-    ast->variable_definition.discarded_reads_analyzed = false;
-    ast->variable_definition.address_taken = false;
+    ast->binding.scope = NULL;
+    ast->binding.binding_state = BindingUninitialized;
+    ast->binding.moved = false;
+    ast->binding.tuple_moves.count = 0;
+    ast->binding.shared_access_count = 0;
+    ast->binding.exclusive_access_active = false;
+    ast->binding.reference_access_active = false;
+    ast->binding.reference_origins.count = 0;
+    ast->binding.read_count = 0;
+    ast->binding.discarded_read_count = 0;
+    ast->binding.discarded_reads_analyzed = false;
+    ast->binding.address_taken = false;
 
-    clear_node_analysis(ast->variable_definition.expr, functions);
+    clear_node_analysis(ast->binding.expr, functions);
 }
 
 static void retain_specialization(ASTNode* ast, Vector* nodes, size_t* count)
@@ -142,7 +142,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->compound.scope = NULL;
             clear_analysis_vector(&ast->compound.statements, functions);
             break;
-        case ASTVariableDefinition:
+        case ASTBinding:
             clear_variable_analysis(ast, functions);
             break;
         case ASTTestBlock:
@@ -160,9 +160,9 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->parameter.tuple_moves.count = 0;
             clear_node_analysis(ast->parameter.default_value, functions);
             break;
-        case ASTVariable:
-            ast->variable.scope = NULL;
-            ast->variable.symbol = NULL;
+        case ASTIdentifier:
+            ast->identifier.scope = NULL;
+            ast->identifier.symbol = NULL;
             break;
         case ASTAssignment:
             ast->assignment.scope = NULL;

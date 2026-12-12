@@ -82,7 +82,7 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
 {
     Token token = ast->assignment.token;
 
-    if (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant) {
+    if (is_binding_node(symbol) && symbol->binding.binding_type == BindingConstant) {
         semantic_token_error("Cannot reassign constant ", token);
     }
 
@@ -102,9 +102,9 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
     Type type_base = get_type_representation(type);
     bool mutates_array = is_array_type(type_base.kind) && ast->assignment.operator.type != TokenEqual;
 
-    if (!mutates_array && get_reference_type(symbol) == RefNone && is_variable_definition(symbol)
-        && symbol->variable_definition.binding_type != BindingMutable
-        && symbol->variable_definition.binding_state != BindingUninitialized) {
+    if (!mutates_array && get_reference_type(symbol) == RefNone && is_binding_node(symbol)
+        && symbol->binding.binding_type != BindingMutable
+        && symbol->binding.binding_state != BindingUninitialized) {
         semantic_token_error("Cannot reassign fixed binding ", token);
     }
 }
@@ -181,8 +181,8 @@ static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
 
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
-    if (ast->assignment.operator.type == TokenEqual && is_variable_definition(symbol)
-        && is_initialized(symbol) && symbol->variable_definition.reference_access_active) {
+    if (ast->assignment.operator.type == TokenEqual && is_binding_node(symbol)
+        && is_initialized(symbol) && symbol->binding.reference_access_active) {
         release_reference_access(analyzer, symbol);
     }
 
@@ -223,21 +223,21 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
     }
 }
 
-static void initialize_variable_definition(Analyzer* analyzer, ASTNode* ast)
+static void initialize_binding(Analyzer* analyzer, ASTNode* ast)
 {
-    ast->variable_definition.scope = analyzer->current_scope;
-    ast->variable_definition.binding_state = BindingUninitialized;
+    ast->binding.scope = analyzer->current_scope;
+    ast->binding.binding_state = BindingUninitialized;
 }
 
 static bool variable_types_match(ASTNode* ast, Type type, ReferenceType reference_type)
 {
-    ReferenceType declared_reference_type = ast->variable_definition.reference_type;
+    ReferenceType declared_reference_type = ast->binding.reference_type;
 
     if (declared_reference_type != reference_type) {
         return false;
     }
 
-    Type declared_type = ast->variable_definition.type_id;
+    Type declared_type = ast->binding.type_id;
 
     return can_assign_type(type, declared_type, reference_type, declared_reference_type);
 }
@@ -248,14 +248,14 @@ static void validate_variable_type_match(ASTNode* ast, Type type, ReferenceType 
         return;
     }
 
-    Type declared_type = ast->variable_definition.type_id;
-    ReferenceType declared_reference_type = ast->variable_definition.reference_type;
+    Type declared_type = ast->binding.type_id;
+    ReferenceType declared_reference_type = ast->binding.reference_type;
 
     if (declared_reference_type == RefNone && reference_type == RefNone) {
-        implicit_conversion_error(ast->variable_definition.token, type, declared_type);
+        implicit_conversion_error(ast->binding.token, type, declared_type);
     }
 
-    semantic_token_error("Initializer type does not match variable ", ast->variable_definition.token);
+    semantic_token_error("Initializer type does not match variable ", ast->binding.token);
 }
 
 static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
@@ -264,7 +264,7 @@ static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
     Type type_base = get_type_representation(type);
     ReferenceType reference_type = get_reference_type(expression);
 
-    if (ast->variable_definition.type_id.kind != TypeUnknown) {
+    if (ast->binding.type_id.kind != TypeUnknown) {
         validate_variable_type_match(ast, type, reference_type);
 
         return;
@@ -275,17 +275,17 @@ static void resolve_variable_type(ASTNode* ast, ASTNode* expression)
     }
 
     if (type_base.kind == TypeUnknown) {
-        integer_literal_requires_type_error(ast->variable_definition.token);
+        integer_literal_requires_type_error(ast->binding.token);
     }
 
-    ast->variable_definition.type_id = type;
-    ast->variable_definition.reference_type = reference_type;
+    ast->binding.type_id = type;
+    ast->binding.reference_type = reference_type;
 }
 
 static void validate_missing_variable_initializer(ASTNode* ast)
 {
     if (requires_variable_initializer(ast)) {
-        semantic_token_error("Initializer required for binding ", ast->variable_definition.token);
+        semantic_token_error("Initializer required for binding ", ast->binding.token);
     }
 }
 
@@ -304,19 +304,19 @@ static void initialize_deferred_tuple(ASTNode* ast)
 
 static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* expression = ast->variable_definition.expr;
+    ASTNode* expression = ast->binding.expr;
     bool previous = analyzer->aggregate_projection;
-    bool projection = expression->type == ASTVariable || expression->type == ASTIndex;
+    bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
 
-    analyzer->aggregate_projection = ast->variable_definition.destructure_count && projection;
-    apply_declared_type(expression, ast->variable_definition.type_id, ast->variable_definition.reference_type);
+    analyzer->aggregate_projection = ast->binding.destructure_count && projection;
+    apply_declared_type(expression, ast->binding.type_id, ast->binding.reference_type);
     analyze_node(analyzer, expression);
     analyzer->aggregate_projection = previous;
 }
 
 static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
-    ASTNode* expression = ast->variable_definition.expr;
+    ASTNode* expression = ast->binding.expr;
 
     if (is_none(expression)) {
         validate_missing_variable_initializer(ast);
@@ -340,7 +340,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
 
     initialize_variable(ast);
 
-    size_t count = ast->variable_definition.destructure_count;
+    size_t count = ast->binding.destructure_count;
     Type type = get_node_representation(ast);
 
     if (!count) {
@@ -351,7 +351,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     matches = matches || (is_array_type(type.kind) && type.array->count == count);
 
     if (!matches) {
-        semantic_error("Destructuring element count does not match", ast->variable_definition.token);
+        semantic_error("Destructuring element count does not match", ast->binding.token);
     }
 }
 
@@ -360,7 +360,7 @@ static void validate_variable_type(ASTNode* ast)
     Type type = get_node_representation(ast);
 
     if (type.kind == TypeVoid) {
-        semantic_token_error("Invalid type for variable ", ast->variable_definition.token);
+        semantic_token_error("Invalid type for variable ", ast->binding.token);
     }
 }
 
@@ -368,16 +368,16 @@ static void track_variable_reference(Analyzer* analyzer, ASTNode* ast)
 {
     const Vector* ast_tuple_references = get_tuple_references(analyzer, ast);
 
-    if (ast->variable_definition.destructure_count) {
+    if (ast->binding.destructure_count) {
         return;
     }
 
-    if ((ast->variable_definition.reference_type == RefNone && !ast_tuple_references->count)
-        || ast->variable_definition.binding_state != BindingInitialized) {
+    if ((ast->binding.reference_type == RefNone && !ast_tuple_references->count)
+        || ast->binding.binding_state != BindingInitialized) {
         return;
     }
 
-    establish_reference_access(analyzer, ast, ast->variable_definition.expr);
+    establish_reference_access(analyzer, ast, ast->binding.expr);
 }
 
 void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
@@ -416,16 +416,37 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     initialize_variable(symbol);
 }
 
-void analyze_variable(Analyzer* analyzer, ASTNode* ast)
+void analyze_binding(Analyzer* analyzer, ASTNode* ast)
 {
-    StringView id = get_string_view(ast->variable.id);
+    StringView id = get_string_view(ast->binding.id);
+
+    if (get_local_symbol(analyzer->current_scope, id)) {
+        redefinition_error("Variable", ast->binding.token);
+    }
+
+    initialize_binding(analyzer, ast);
+
+    resolve_named_type(analyzer, &ast->binding.type_id, &ast->binding.reference_type);
+
+    bool analyzed = infer_variable_array_count(analyzer, ast);
+
+    resolve_type(analyzer, &ast->binding.type_id);
+    analyze_variable_initializer(analyzer, ast, analyzed);
+    validate_variable_type(ast);
+    set_local_symbol(analyzer->current_scope, id, ast);
+    track_variable_reference(analyzer, ast);
+}
+
+void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
+{
+    StringView id = get_string_view(ast->identifier.id);
     ASTNode* symbol = find_symbol(analyzer, id);
 
     if (!symbol || !is_variable_type(symbol)) {
-        symbol_error(" is undefined", ast->variable.token);
+        symbol_error(" is undefined", ast->identifier.token);
     }
 
-    validate_constant_binding(analyzer, symbol, ast->variable.token);
+    validate_constant_binding(analyzer, symbol, ast->identifier.token);
 
     Type type = get_node_representation(symbol);
     bool tuple_projection = analyzer->aggregate_projection && type.kind == TypeTuple;
@@ -433,44 +454,23 @@ void analyze_variable(Analyzer* analyzer, ASTNode* ast)
     tuple_projection = tuple_projection && get_reference_type(symbol) == RefNone;
 
     if (!is_initialized(symbol) && !tuple_projection) {
-        symbol_error(" is uninitialized", ast->variable.token);
+        symbol_error(" is uninitialized", ast->identifier.token);
     }
 
     Vector* moves = get_tuple_moves(symbol);
 
     if (is_moved(symbol) || (moves->count && !analyzer->aggregate_projection)) {
-        symbol_error(" is moved", ast->variable.token);
+        symbol_error(" is moved", ast->identifier.token);
     }
 
     if (get_reference_type(symbol) == RefNone
         && has_exclusive_access(symbol)) {
-        binding_access_error("Cannot read binding ", ast->variable.token, " while exclusive access is active");
+        binding_access_error("Cannot read binding ", ast->identifier.token, " while exclusive access is active");
     }
 
-    ast->variable.scope = analyzer->current_scope;
-    ast->variable.symbol = symbol;
+    ast->identifier.scope = analyzer->current_scope;
+    ast->identifier.symbol = symbol;
     track_variable_read(symbol);
-}
-
-void analyze_variable_definition(Analyzer* analyzer, ASTNode* ast)
-{
-    StringView id = get_string_view(ast->variable_definition.id);
-
-    if (get_local_symbol(analyzer->current_scope, id)) {
-        redefinition_error("Variable", ast->variable_definition.token);
-    }
-
-    initialize_variable_definition(analyzer, ast);
-
-    resolve_named_type(analyzer, &ast->variable_definition.type_id, &ast->variable_definition.reference_type);
-
-    bool analyzed = infer_variable_array_count(analyzer, ast);
-
-    resolve_type(analyzer, &ast->variable_definition.type_id);
-    analyze_variable_initializer(analyzer, ast, analyzed);
-    validate_variable_type(ast);
-    set_local_symbol(analyzer->current_scope, id, ast);
-    track_variable_reference(analyzer, ast);
 }
 
 ASTNode* find_symbol(Analyzer* analyzer, StringView id)
@@ -486,7 +486,7 @@ ASTNode* find_symbol(Analyzer* analyzer, StringView id)
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)
 {
     if (!analyzer->constant_scope
-        || (is_variable_definition(symbol) && symbol->variable_definition.binding_type == BindingConstant)) {
+        || (is_binding_node(symbol) && symbol->binding.binding_type == BindingConstant)) {
         return;
     }
 
@@ -501,8 +501,8 @@ void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)
 
 void validate_constant_mutation(ASTNode* symbol, ReferenceType type, Token token)
 {
-    if (type == RefExclusive && is_variable_definition(symbol)
-        && symbol->variable_definition.binding_type == BindingConstant) {
+    if (type == RefExclusive && is_binding_node(symbol)
+        && symbol->binding.binding_type == BindingConstant) {
         semantic_token_error("Cannot mutate constant ", token);
     }
 }
@@ -526,8 +526,8 @@ void validate_constant_reference(Analyzer* analyzer, ASTNode* symbol, Token toke
         binding = symbol->parameter.token;
     }
 
-    if (is_variable_definition(symbol)) {
-        binding = symbol->variable_definition.token;
+    if (is_binding_node(symbol)) {
+        binding = symbol->binding.token;
     }
 
     binding.line = token.line;

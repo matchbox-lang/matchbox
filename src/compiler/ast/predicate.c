@@ -2,6 +2,11 @@
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 
+bool is_binding_node(const ASTNode* ast)
+{
+    return ast && ast->type == ASTBinding;
+}
+
 bool is_constant_index(const ASTNode* ast)
 {
     return is_index(ast) && ast->index.constant;
@@ -30,7 +35,7 @@ bool is_expression_statement(const ASTNode* ast)
         case ASTMatch:
         case ASTPrefix:
         case ASTString:
-        case ASTVariable:
+        case ASTIdentifier:
             return true;
         default:
             return false;
@@ -45,6 +50,11 @@ bool is_function_call(const ASTNode* ast)
 bool is_function_definition(const ASTNode* ast)
 {
     return ast && ast->type == ASTFunctionDefinition;
+}
+
+bool is_identifier(const ASTNode* ast)
+{
+    return ast && ast->type == ASTIdentifier;
 }
 
 bool is_index(const ASTNode* ast)
@@ -100,17 +110,7 @@ bool is_tuple_value(const ASTNode* ast)
     return type.kind == TypeTuple && get_reference_type(ast) == RefNone;
 }
 
-bool is_variable(const ASTNode* ast)
-{
-    return ast && ast->type == ASTVariable;
-}
-
-bool is_variable_definition(const ASTNode* ast)
-{
-    return ast && ast->type == ASTVariableDefinition;
-}
-
 bool is_variable_type(const ASTNode* ast)
 {
-    return ast && (ast->type == ASTParameter || ast->type == ASTVariableDefinition);
+    return ast && (ast->type == ASTParameter || ast->type == ASTBinding);
 }

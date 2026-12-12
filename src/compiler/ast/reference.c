@@ -44,8 +44,8 @@ void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type)
     ast->slice.expr = expression;
     ast->slice.type_id = type;
 
-    if (expression->type == ASTVariable) {
-        ast->slice.token = expression->variable.token;
+    if (expression->type == ASTIdentifier) {
+        ast->slice.token = expression->identifier.token;
     }
 
     if (expression->type == ASTFunctionCall) {
@@ -92,11 +92,11 @@ ASTNode* get_argument_reference_origin(ASTNode* argument)
 {
     ASTNode* origin = get_reference_origin_from_expression(argument);
 
-    if (origin || !is_variable(argument)) {
+    if (origin || !is_identifier(argument)) {
         return origin;
     }
 
-    return get_reference_origin_or_self(argument->variable.symbol);
+    return get_reference_origin_or_self(argument->identifier.symbol);
 }
 
 ASTNode* get_reference_origin(const ASTNode* ast)
@@ -110,8 +110,8 @@ ASTNode* get_reference_origin(const ASTNode* ast)
         return origins->data[0];
     }
 
-    if (ast->type == ASTVariable) {
-        return get_reference_origin(ast->variable.symbol);
+    if (ast->type == ASTIdentifier) {
+        return get_reference_origin(ast->identifier.symbol);
     }
 
     return NULL;
@@ -119,8 +119,8 @@ ASTNode* get_reference_origin(const ASTNode* ast)
 
 ASTNode* get_reference_origin_from_expression(ASTNode* ast)
 {
-    if (ast->type == ASTPrefix && is_variable(ast->prefix.expr)) {
-        ASTNode* symbol = ast->prefix.expr->variable.symbol;
+    if (ast->type == ASTPrefix && is_identifier(ast->prefix.expr)) {
+        ASTNode* symbol = ast->prefix.expr->identifier.symbol;
 
         return get_reference_origin_or_self(symbol);
     }
@@ -161,10 +161,10 @@ Vector* get_reference_origins(ASTNode* ast)
             return &ast->parameter.reference_origins;
         case ASTPrefix:
             return &ast->prefix.reference_origins;
-        case ASTVariable:
-            return get_reference_origins(ast->variable.symbol);
-        case ASTVariableDefinition:
-            return &ast->variable_definition.reference_origins;
+        case ASTIdentifier:
+            return get_reference_origins(ast->identifier.symbol);
+        case ASTBinding:
+            return &ast->binding.reference_origins;
         default:
             return NULL;
     }
@@ -219,10 +219,10 @@ ReferenceType get_reference_type(const ASTNode* ast)
             return ast->parameter.reference_type;
         case ASTPrefix:
             return get_prefix_reference_type(ast->prefix.operator.type);
-        case ASTVariable:
-            return get_reference_type(ast->variable.symbol);
-        case ASTVariableDefinition:
-            return ast->variable_definition.reference_type;
+        case ASTIdentifier:
+            return get_reference_type(ast->identifier.symbol);
+        case ASTBinding:
+            return ast->binding.reference_type;
         default:
             return RefNone;
     }
@@ -234,7 +234,7 @@ size_t* get_shared_access_count(ASTNode* symbol)
         return &symbol->parameter.shared_access_count;
     }
 
-    return &symbol->variable_definition.shared_access_count;
+    return &symbol->binding.shared_access_count;
 }
 
 bool has_exclusive_access(ASTNode* symbol)
@@ -243,7 +243,7 @@ bool has_exclusive_access(ASTNode* symbol)
         return symbol->parameter.exclusive_access_active;
     }
 
-    return symbol->variable_definition.exclusive_access_active;
+    return symbol->binding.exclusive_access_active;
 }
 
 void merge_reference_origins(Vector* destination, Vector* source)
@@ -265,7 +265,7 @@ void set_exclusive_access(ASTNode* symbol, bool active)
         return;
     }
 
-    symbol->variable_definition.exclusive_access_active = active;
+    symbol->binding.exclusive_access_active = active;
 }
 
 void set_expression_reference_type(ASTNode* ast, ReferenceType type)

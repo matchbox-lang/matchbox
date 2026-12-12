@@ -60,7 +60,7 @@ static void compile_for_index(Compiler* compiler, ASTNode* index, ForOperands* l
 
     int reg = loop->index.reg;
 
-    if (index->variable_definition.address_taken) {
+    if (index->binding.address_taken) {
         size_t slots = get_node_slot_count(index);
         reg = allocate_registers(compiler, slots);
     }
@@ -166,11 +166,11 @@ static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, 
 
 static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOperands* loop, Type type)
 {
-    if (!binding->variable_definition.read_count && !binding->variable_definition.address_taken) {
+    if (!binding->binding.read_count && !binding->binding.address_taken) {
         return;
     }
 
-    Type destination = binding->variable_definition.type_id;
+    Type destination = binding->binding.type_id;
     Operand value = compile_for_element(compiler, loop, type);
     value = convert_operand(compiler, value, type, destination);
     int reg = get_register_position(&compiler->layout, binding);
@@ -181,7 +181,7 @@ static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOpe
 
 static void compile_for_index_value(Compiler* compiler, ASTNode* index, const ForOperands* loop)
 {
-    if (!index || !index->variable_definition.address_taken) {
+    if (!index || !index->binding.address_taken) {
         return;
     }
 

@@ -83,7 +83,7 @@ static bool compile_discarded_expression(Compiler* compiler, ASTNode* ast)
         case ASTFloat:
         case ASTInteger:
         case ASTString:
-        case ASTVariable:
+        case ASTIdentifier:
             return true;
         case ASTPrefix:
             return compile_discarded_prefix(compiler, ast);
@@ -123,8 +123,8 @@ static Operand compile_value_expression(Compiler* compiler, ASTNode* ast)
             return compile_integer_value(compiler, ast->integer_literal.value, ast->integer_literal.type_id);
         case ASTPrefix:
             return compile_prefix(compiler, ast);
-        case ASTVariable:
-            return compile_variable(compiler, ast);
+        case ASTIdentifier:
+            return compile_identifier(compiler, ast);
         default:
             return no_operand();
     }
@@ -141,7 +141,7 @@ static void compile_test_block(Compiler* compiler, ASTNode* ast)
 
 static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
 {
-    if (ast->type != ASTVariableDefinition) {
+    if (ast->type != ASTBinding) {
         return;
     }
 
@@ -279,16 +279,16 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
         return compile_match(compiler, ast, true);
     }
 
-    if (get_reference_type(ast) == RefNone && ast->type != ASTVariable) {
+    if (get_reference_type(ast) == RefNone && ast->type != ASTIdentifier) {
         return compile_temporary_reference(compiler, ast);
     }
 
     if (ast->type == ASTPrefix) {
-        return reference_variable(compiler, ast->prefix.expr->variable.symbol);
+        return reference_variable(compiler, ast->prefix.expr->identifier.symbol);
     }
 
-    if (ast->type == ASTVariable) {
-        return reference_variable(compiler, ast->variable.symbol);
+    if (ast->type == ASTIdentifier) {
+        return reference_variable(compiler, ast->identifier.symbol);
     }
 
     if (ast->type == ASTFunctionCall) {
@@ -343,8 +343,8 @@ Operand compile_statement(Compiler* compiler, ASTNode* ast, bool discard)
         case ASTReturn:
             compile_return_statement(compiler, ast);
             return no_operand();
-        case ASTVariableDefinition:
-            compile_variable_definition(compiler, ast);
+        case ASTBinding:
+            compile_binding(compiler, ast);
             return no_operand();
         default:
             return compile_expression(compiler, ast, discard);

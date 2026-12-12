@@ -48,22 +48,22 @@ ASTNode* get_index_constant_expression(ASTNode* ast)
         return ast;
     }
 
-    if (ast->type != ASTVariable) {
+    if (ast->type != ASTIdentifier) {
         return NULL;
     }
 
-    ASTNode* symbol = ast->variable.symbol;
+    ASTNode* symbol = ast->identifier.symbol;
 
-    if (!is_variable_definition(symbol)) {
+    if (!is_binding_node(symbol)) {
         return NULL;
     }
 
-    if (symbol->variable_definition.binding_type == BindingMutable || symbol->variable_definition.address_taken
-        || symbol->variable_definition.reference_type != RefNone) {
+    if (symbol->binding.binding_type == BindingMutable || symbol->binding.address_taken
+        || symbol->binding.reference_type != RefNone) {
         return NULL;
     }
 
-    return get_index_constant_expression(symbol->variable_definition.expr);
+    return get_index_constant_expression(symbol->binding.expr);
 }
 
 Type get_node_data_type(const ASTNode* ast)
@@ -103,10 +103,10 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->function_definition.return_type_id;
         case ASTParameter:
             return ast->parameter.type_id;
-        case ASTVariable:
-            return get_node_data_type(ast->variable.symbol);
-        case ASTVariableDefinition:
-            return ast->variable_definition.type_id;
+        case ASTIdentifier:
+            return get_node_data_type(ast->identifier.symbol);
+        case ASTBinding:
+            return ast->binding.type_id;
         case ASTPrefix:
             return get_prefix_data_type(ast);
         case ASTInteger:
@@ -153,8 +153,8 @@ ASTNode* get_root_binding(const ASTNode* ast)
         return get_root_binding(ast->index.target);
     }
 
-    if (ast->type == ASTVariable) {
-        return ast->variable.symbol;
+    if (ast->type == ASTIdentifier) {
+        return ast->identifier.symbol;
     }
 
     return NULL;
@@ -177,10 +177,10 @@ Scope* get_scope(const ASTNode* ast)
             return ast->function_definition.scope;
         case ASTParameter:
             return ast->parameter.scope;
-        case ASTVariable:
-            return ast->variable.scope;
-        case ASTVariableDefinition:
-            return ast->variable_definition.scope;
+        case ASTIdentifier:
+            return ast->identifier.scope;
+        case ASTBinding:
+            return ast->binding.scope;
         default:
             return NULL;
     }

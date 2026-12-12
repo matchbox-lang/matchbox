@@ -7,7 +7,6 @@
 #include "compiler/ast/binding.h"
 #include "compiler/lexer/token.h"
 #include "compiler/generic_bindings.h"
-#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct Builtin Builtin;
@@ -28,15 +27,12 @@ typedef struct MatchArm
 typedef enum ASTNodeType
 {
     ASTArray,
-    ASTTuple,
-    ASTSlice,
-    ASTIndex,
-    ASTIndexAssignment,
     ASTAssignment,
     ASTBinary,
-    ASTBuiltinCall,
+    ASTBinding,
     ASTBoolean,
     ASTBreak,
+    ASTBuiltinCall,
     ASTCharacter,
     ASTCompound,
     ASTConditional,
@@ -46,19 +42,22 @@ typedef enum ASTNodeType
     ASTFor,
     ASTFunctionCall,
     ASTFunctionDefinition,
+    ASTIdentifier,
+    ASTIndex,
+    ASTIndexAssignment,
     ASTInteger,
     ASTMatch,
+    ASTNone,
     ASTParameter,
     ASTPrefix,
     ASTReturn,
+    ASTSlice,
     ASTString,
     ASTStringInterpolation,
     ASTTestBlock,
+    ASTTuple,
     ASTTypeDeclaration,
-    ASTVariable,
-    ASTVariableDefinition,
-    ASTWhile,
-    ASTNone
+    ASTWhile
 } ASTNodeType;
 
 typedef struct ASTNode
@@ -73,64 +72,6 @@ typedef struct ASTNode
             bool flat;
             bool fill;
         } array;
-
-        struct {
-            Token token;
-            Vector elements;
-            Type type_id;
-            Vector field_names;
-            bool initializer;
-        } tuple;
-
-        struct {
-            Token token;
-            ASTNode* expr;
-            ASTNode* start;
-            ASTNode* end;
-            Type type_id;
-            ReferenceType reference_type;
-            Vector reference_origins;
-        } slice;
-
-        struct {
-            Token token;
-            ASTNode* target;
-            ASTNode* index;
-            StringView field_name;
-            ASTNode* value;
-            Token operator;
-            Type type_id;
-            size_t position;
-            bool constant;
-            bool moves_value;
-            Vector reference_origins;
-        } index;
-
-        struct {
-            ASTNode* expr;
-            Token token;
-            Type type_id;
-            ReferenceType reference_type;
-        } conversion;
-
-        struct {
-            Token token;
-            ASTNode* condition;
-            ASTNode* body;
-        } while_statement;
-
-        struct {
-            Token token;
-            ASTNode* array;
-            ASTNode* end;
-            ASTNode* index;
-            ASTNode* value;
-            ASTNode* body;
-        } for_statement;
-
-        struct {
-            Token token;
-        } loop_control;
 
         struct {
             Scope* scope;
@@ -150,21 +91,42 @@ typedef struct ASTNode
         } binary;
 
         struct {
+            Scope* scope;
+            StringObject* id;
+            Token token;
+            size_t destructure_count;
+            BindingType binding_type;
+            BindingState binding_state;
+            Type type_id;
+            ReferenceType reference_type;
+            Vector reference_origins;
+            size_t shared_access_count;
+            bool exclusive_access_active;
+            bool moved;
+            Vector tuple_moves;
+            bool reference_access_active;
+            size_t read_count;
+            size_t discarded_read_count;
+            bool discarded_reads_analyzed;
+            bool address_taken;
+            ASTNode* expr;
+        } binding;
+
+        struct {
             bool value;
             Token token;
             Type type_id;
         } boolean_literal;
 
         struct {
+            Token token;
+        } loop_control;
+
+        struct {
             Vector args;
             const Builtin* builtin;
             Token token;
         } builtin_call;
-
-        struct {
-            Vector parts;
-            Token token;
-        } string_interpolation;
 
         struct {
             uint32_t value;
@@ -190,10 +152,26 @@ typedef struct ASTNode
         } conditional;
 
         struct {
+            ASTNode* expr;
+            Token token;
+            Type type_id;
+            ReferenceType reference_type;
+        } conversion;
+
+        struct {
             double value;
             Token token;
             Type type_id;
         } float_literal;
+
+        struct {
+            Token token;
+            ASTNode* array;
+            ASTNode* end;
+            ASTNode* index;
+            ASTNode* value;
+            ASTNode* body;
+        } for_statement;
 
         struct {
             Scope* scope;
@@ -224,23 +202,25 @@ typedef struct ASTNode
         } function_definition;
 
         struct {
-            Token token;
-            StringObject* id;
-            Type type_id;
-            GenericBindings bindings;
-            ReferenceType reference_type;
             Scope* scope;
-            bool resolving;
-            bool resolved;
-            bool nominal;
-        } type_declaration;
+            StringObject* id;
+            Token token;
+            ASTNode* symbol;
+        } identifier;
 
         struct {
             Token token;
-            Token name;
-            bool skipped;
-            ASTNode* function;
-        } test_block;
+            ASTNode* target;
+            ASTNode* index;
+            StringView field_name;
+            ASTNode* value;
+            Token operator;
+            Type type_id;
+            size_t position;
+            bool constant;
+            bool moves_value;
+            Vector reference_origins;
+        } index;
 
         struct {
             uint64_t value;
@@ -288,39 +268,58 @@ typedef struct ASTNode
         } return_statement;
 
         struct {
+            Token token;
+            ASTNode* expr;
+            ASTNode* start;
+            ASTNode* end;
+            Type type_id;
+            ReferenceType reference_type;
+            Vector reference_origins;
+        } slice;
+
+        struct {
             StringObject* value;
             Token token;
             Type type_id;
         } string_literal;
 
         struct {
-            Scope* scope;
-            StringObject* id;
+            Vector parts;
             Token token;
-            ASTNode* symbol;
-        } variable;
+        } string_interpolation;
 
         struct {
-            Scope* scope;
-            StringObject* id;
             Token token;
-            size_t destructure_count;
-            BindingType binding_type;
-            BindingState binding_state;
+            Token name;
+            bool skipped;
+            ASTNode* function;
+        } test_block;
+
+        struct {
+            Token token;
+            Vector elements;
             Type type_id;
+            Vector field_names;
+            bool initializer;
+        } tuple;
+
+        struct {
+            Token token;
+            StringObject* id;
+            Type type_id;
+            GenericBindings bindings;
             ReferenceType reference_type;
-            Vector reference_origins;
-            size_t shared_access_count;
-            bool exclusive_access_active;
-            bool moved;
-            Vector tuple_moves;
-            bool reference_access_active;
-            size_t read_count;
-            size_t discarded_read_count;
-            bool discarded_reads_analyzed;
-            bool address_taken;
-            ASTNode* expr;
-        } variable_definition;
+            Scope* scope;
+            bool resolving;
+            bool resolved;
+            bool nominal;
+        } type_declaration;
+
+        struct {
+            Token token;
+            ASTNode* condition;
+            ASTNode* body;
+        } while_statement;
     };
 } ASTNode;
 
@@ -332,6 +331,7 @@ void convert_tuple_initializer(ASTNode* ast, Type type);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
+ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type);
 ASTNode* create_binary_node(ASTNode* left_expr, ASTNode* right_expr, Token token);
 ASTNode* create_boolean_node(Token token, bool value);
 ASTNode* create_character_node(Token token, uint32_t value);
@@ -342,6 +342,7 @@ ASTNode* create_float_node(Token token, double value, Type type_id);
 ASTNode* create_for_node(Token token);
 ASTNode* create_function_call_node(Token token);
 ASTNode* create_function_definition_node(Token token, StringObject* id);
+ASTNode* create_identifier_node(Token token);
 ASTNode* create_integer_node(Token token, uint64_t value, Type type_id);
 ASTNode* create_loop_control_node(Token token);
 ASTNode* create_match_node(Token token);
@@ -357,8 +358,6 @@ ASTNode* create_type_declaration_node(Token token, StringObject* id, bool nomina
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type);
 ASTNode* create_typed_boolean_node(Token token, bool value, Type type);
 ASTNode* create_typed_character_node(Token token, uint32_t value, Type type);
-ASTNode* create_variable_definition_node(Token token, StringObject* id, BindingType binding_type);
-ASTNode* create_variable_node(Token token);
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body);
 void finish_function_generics(ASTNode* function);
 void free_ast_node(ASTNode* ast);

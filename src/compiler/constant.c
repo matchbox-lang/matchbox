@@ -438,24 +438,24 @@ static bool evaluate_binary(const ASTNode* ast, ConstantValue* value)
 
 static const ASTNode* get_constant_variable_initializer(const ASTNode* ast)
 {
-    const ASTNode* symbol = ast->variable.symbol;
+    const ASTNode* symbol = ast->identifier.symbol;
 
-    if (!symbol || symbol->type != ASTVariableDefinition) {
+    if (!symbol || symbol->type != ASTBinding) {
         return NULL;
     }
 
-    if (symbol->variable_definition.binding_type == BindingMutable || symbol->variable_definition.address_taken
-        || symbol->variable_definition.reference_type != RefNone) {
+    if (symbol->binding.binding_type == BindingMutable || symbol->binding.address_taken
+        || symbol->binding.reference_type != RefNone) {
         return NULL;
     }
 
-    const Scope* definition_scope = symbol->variable_definition.scope;
+    const Scope* definition_scope = symbol->binding.scope;
 
-    if (definition_scope->function_scope != ast->variable.scope->function_scope) {
+    if (definition_scope->function_scope != ast->identifier.scope->function_scope) {
         return NULL;
     }
 
-    return symbol->variable_definition.expr;
+    return symbol->binding.expr;
 }
 
 static bool evaluate_variable(const ASTNode* ast, ConstantValue* value)
@@ -538,7 +538,7 @@ static bool can_discard_length_elements(const Vector* elements)
 
 static bool can_discard_length_argument(const ASTNode* ast)
 {
-    if (ast->type == ASTVariable || is_literal(ast)) {
+    if (ast->type == ASTIdentifier || is_literal(ast)) {
         return true;
     }
 
@@ -559,7 +559,7 @@ static bool can_discard_length_argument(const ASTNode* ast)
 
 static bool has_local_constant_variables(const ASTNode* ast)
 {
-    if (ast->type == ASTVariable) {
+    if (ast->type == ASTIdentifier) {
         const ASTNode* initializer = get_constant_variable_initializer(ast);
 
         return initializer && has_local_constant_variables(initializer);
@@ -630,7 +630,7 @@ static bool evaluate_string_constant(const ASTNode* ast, StringView* value)
         return true;
     }
 
-    if (ast->type == ASTVariable) {
+    if (ast->type == ASTIdentifier) {
         const ASTNode* initializer = get_constant_variable_initializer(ast);
 
         return evaluate_string_constant(initializer, value);
@@ -660,11 +660,11 @@ static const ASTNode* get_constant_tuple_element(const ASTNode* ast)
 
 static const ASTNode* get_constant_tuple_variable(const ASTNode* ast)
 {
-    const ASTNode* symbol = ast->variable.symbol;
+    const ASTNode* symbol = ast->identifier.symbol;
 
-    if (symbol && symbol->type == ASTVariableDefinition
-        && symbol->variable_definition.binding_type == BindingConstant) {
-        return symbol->variable_definition.expr;
+    if (symbol && symbol->type == ASTBinding
+        && symbol->binding.binding_type == BindingConstant) {
+        return symbol->binding.expr;
     }
 
     return get_constant_variable_initializer(ast);
@@ -676,7 +676,7 @@ static const ASTNode* get_constant_tuple_initializer(const ASTNode* ast)
         return NULL;
     }
 
-    if (ast->type == ASTVariable) {
+    if (ast->type == ASTIdentifier) {
         const ASTNode* initializer = get_constant_tuple_variable(ast);
 
         return get_constant_tuple_initializer(initializer);
@@ -752,18 +752,18 @@ static bool evaluate_builtin_call(const ASTNode* ast, ConstantValue* value)
 
 static bool evaluate_count_variable(const ASTNode* ast, uint64_t* value)
 {
-    const ASTNode* symbol = ast->variable.symbol;
+    const ASTNode* symbol = ast->identifier.symbol;
 
-    if (!symbol || symbol->type != ASTVariableDefinition) {
+    if (!symbol || symbol->type != ASTBinding) {
         return false;
     }
 
-    if (symbol->variable_definition.binding_type == BindingMutable || symbol->variable_definition.address_taken
-        || symbol->variable_definition.reference_type != RefNone) {
+    if (symbol->binding.binding_type == BindingMutable || symbol->binding.address_taken
+        || symbol->binding.reference_type != RefNone) {
         return false;
     }
 
-    return evaluate_integer_constant(symbol->variable_definition.expr, value);
+    return evaluate_integer_constant(symbol->binding.expr, value);
 }
 
 static bool evaluate_count_binary(const ASTNode* ast, uint64_t* value)
@@ -829,7 +829,7 @@ static bool evaluate_count_conversion(const ASTNode* ast, uint64_t* value)
 
 static bool evaluate_count_expression(const ASTNode* ast, uint64_t* value)
 {
-    if (ast->type == ASTVariable) {
+    if (ast->type == ASTIdentifier) {
         return evaluate_count_variable(ast, value);
     }
 
@@ -903,7 +903,7 @@ bool evaluate_constant(const ASTNode* ast, ConstantValue* value)
             return evaluate_binary(ast, value);
         case ASTConversion:
             return evaluate_conversion(ast, value);
-        case ASTVariable:
+        case ASTIdentifier:
             return evaluate_variable(ast, value);
         case ASTConditional:
             return evaluate_conditional(ast, value);

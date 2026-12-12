@@ -98,7 +98,7 @@ bool is_simple_match_value(const ASTNode* ast)
         case ASTCharacter:
         case ASTInteger:
         case ASTFloat:
-        case ASTVariable:
+        case ASTIdentifier:
             return true;
         case ASTBuiltinCall:
             return are_simple_match_values(&ast->builtin_call.args);

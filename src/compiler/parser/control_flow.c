@@ -84,8 +84,8 @@ static ASTNode* parse_for_binding(Parser* parser)
     consume(parser, TokenIdentifier);
 
     StringObject* id = copy_string_object(token.chars, token.length);
-    ASTNode* binding = create_variable_definition_node(token, id, BindingFixed);
-    binding->variable_definition.expr = create_ast_node(ASTNone);
+    ASTNode* binding = create_binding_node(token, id, BindingFixed);
+    binding->binding.expr = create_ast_node(ASTNone);
 
     if (parser->current_token.type == TokenColon && !parse_variable_type(parser, binding)) {
         free_ast_node(binding);

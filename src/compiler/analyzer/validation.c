@@ -195,8 +195,8 @@ static void validate_node(const ASTNode* ast, bool check_zero)
         case ASTReturn:
             validate_node(ast->return_statement.expr, check_zero);
             break;
-        case ASTVariableDefinition:
-            validate_node(ast->variable_definition.expr, check_zero);
+        case ASTBinding:
+            validate_node(ast->binding.expr, check_zero);
             break;
         case ASTFor:
             validate_node(ast->for_statement.array, check_zero);

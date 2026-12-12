@@ -1,0 +1,20 @@
+var base = 10
+
+func offset(value: i64) {
+    return value + base
+}
+
+func apply(value) {
+    return offset(value)
+}
+
+func offset(value: i32) {
+    return value + 100
+}
+
+test "generic declaration scope" {
+    base = 20
+
+    assert(apply(1) == 21)
+    assert(offset(1) == 101)
+}

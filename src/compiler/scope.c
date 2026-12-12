@@ -4,6 +4,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+static void copy_scope_bucket(Scope* destination, const TableItem* item)
+{
+    for (; item; item = item->next) {
+        set_local_symbol(destination, item->key, item->value);
+    }
+}
+
 static Scope* get_function_scope(Scope* scope, Scope* parent)
 {
     if (parent) {
@@ -11,6 +18,23 @@ static Scope* get_function_scope(Scope* scope, Scope* parent)
     }
 
     return scope;
+}
+
+Scope* copy_scope_chain(const Scope* scope)
+{
+    if (!scope) {
+        return NULL;
+    }
+
+    Scope* parent = copy_scope_chain(scope->parent);
+    Scope* copy = create_scope(parent);
+    copy->function_scope = scope->function_scope;
+
+    for (size_t i = 0; i < scope->symbols.capacity; i++) {
+        copy_scope_bucket(copy, scope->symbols.data[i]);
+    }
+
+    return copy;
 }
 
 Scope* create_scope(Scope* parent)
@@ -33,6 +57,26 @@ void free_scope(Scope* scope)
 
     free_table(&scope->symbols);
     free_memory(scope);
+}
+
+void free_scope_chain(Scope* scope)
+{
+    while (scope) {
+        Scope* parent = scope->parent;
+
+        free_scope(scope);
+
+        scope = parent;
+    }
+}
+
+ASTNode* get_global_symbol(const Scope* scope, StringView id)
+{
+    while (scope->parent) {
+        scope = scope->parent;
+    }
+
+    return get_local_symbol(scope, id);
 }
 
 ASTNode* get_local_symbol(const Scope* scope, StringView id)
@@ -62,6 +106,12 @@ ASTNode* get_symbol(const Scope* scope, StringView id)
 bool is_top_level_scope(const Scope* scope)
 {
     return scope->level == 1;
+}
+
+void replace_local_symbol(Scope* scope, StringView id, ASTNode* symbol)
+{
+    delete_table_at(&scope->symbols, id);
+    set_local_symbol(scope, id, symbol);
 }
 
 ASTNode* set_local_symbol(Scope* scope, StringView id, ASTNode* symbol)

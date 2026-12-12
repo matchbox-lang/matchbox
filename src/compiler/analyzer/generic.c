@@ -361,7 +361,11 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
 
     specialization = parse_function_specialization(candidate, &types);
 
+    Scope* previous = analyzer->current_scope;
+
+    analyzer->current_scope = candidate->function_definition.generics->declaration_scope;
     resolve_function_signature(analyzer, specialization);
+    analyzer->current_scope = previous;
 
     return specialization;
 }
@@ -381,8 +385,9 @@ void register_generic_function(Analyzer* analyzer, ASTNode* ast)
     }
 
     free_scope(parameters);
-
-    ast->function_definition.generics->declaration_scope = analyzer->current_scope;
-
     register_function_overload(analyzer->current_scope, ast);
+
+    Scope* declaration_scope = copy_scope_chain(analyzer->current_scope);
+
+    ast->function_definition.generics->declaration_scope = declaration_scope;
 }

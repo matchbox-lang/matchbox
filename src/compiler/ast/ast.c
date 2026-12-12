@@ -93,6 +93,7 @@ static void free_function_generics(GenericFunction* generics)
     free_vector_items(&generics->bindings.names);
     free_type_argument_vector(&generics->bindings.arguments);
     free_ast_node(generics->specializations);
+    free_scope_chain(generics->declaration_scope);
     free_memory(generics);
 }
 

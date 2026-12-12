@@ -14,12 +14,16 @@ typedef struct Scope
     Table symbols;
 } Scope;
 
+Scope* copy_scope_chain(const Scope* scope);
 Scope* create_scope(Scope* parent);
 void free_scope(Scope* scope);
+void free_scope_chain(Scope* scope);
+ASTNode* get_global_symbol(const Scope* scope, StringView id);
 ASTNode* get_local_symbol(const Scope* scope, StringView id);
 size_t get_scope_level(const Scope* scope);
 ASTNode* get_symbol(const Scope* scope, StringView id);
 bool is_top_level_scope(const Scope* scope);
+void replace_local_symbol(Scope* scope, StringView id, ASTNode* symbol);
 ASTNode* set_local_symbol(Scope* scope, StringView id, ASTNode* symbol);
 
 #endif

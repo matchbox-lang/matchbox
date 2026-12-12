@@ -480,7 +480,7 @@ ASTNode* find_symbol(Analyzer* analyzer, StringView id)
         return symbol;
     }
 
-    return get_local_symbol(analyzer->top_level->compound.scope, id);
+    return get_global_symbol(analyzer->current_scope, id);
 }
 
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)

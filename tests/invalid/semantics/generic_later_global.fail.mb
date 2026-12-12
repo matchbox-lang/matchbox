@@ -1,0 +1,9 @@
+func change(value) {
+    print(n)
+    
+    value = 200
+}
+
+var n = 100
+
+change(n)

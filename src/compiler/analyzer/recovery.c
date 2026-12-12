@@ -71,7 +71,8 @@ static void clear_generic_analysis(ASTNode* ast, Vector* functions)
     }
 
     generics->analyzed = false;
-
+    free_scope_chain(generics->declaration_scope);
+    generics->declaration_scope = NULL;
     clear_node_analysis(generics->specializations, functions);
 }
 

@@ -459,7 +459,7 @@ static void validate_overload_signature(ASTNode* ast, ASTNode* previous)
     }
 }
 
-static ASTNode* validate_function_declaration(Analyzer* analyzer, ASTNode* ast)
+static void validate_function_declaration(Analyzer* analyzer, ASTNode* ast)
 {
     StringView id = get_string_view(ast->function_definition.id);
     ASTNode* previous = get_local_symbol(analyzer->current_scope, id);
@@ -467,12 +467,6 @@ static ASTNode* validate_function_declaration(Analyzer* analyzer, ASTNode* ast)
     if (previous && previous->type != ASTFunctionDefinition) {
         redefinition_error("Function", ast->function_definition.token);
     }
-
-    if (is_function_specialization(ast)) {
-        return NULL;
-    }
-
-    return previous;
 }
 
 static void enter_function_scope(Analyzer* analyzer, ASTNode* ast)
@@ -488,10 +482,10 @@ static void enter_function_scope(Analyzer* analyzer, ASTNode* ast)
     analyzer->loop_path = NULL;
 }
 
-static void prepare_function_parameters(Analyzer* analyzer, ASTNode* ast, ASTNode* previous)
+static void prepare_function_parameters(Analyzer* analyzer, ASTNode* ast)
 {
     StringView id = get_string_view(ast->function_definition.id);
-    ASTNode* symbol = previous ? previous : ast;
+    ASTNode* symbol = ast;
 
     if (is_function_specialization(ast)) {
         symbol = ast->function_definition.generics->template;
@@ -517,14 +511,14 @@ static void analyze_function_body(Analyzer* analyzer, ASTNode* ast)
     analyzer->function_path = path.previous;
 }
 
-static void analyze_scoped_function(Analyzer* analyzer, ASTNode* ast, ASTNode* previous)
+static void analyze_scoped_function(Analyzer* analyzer, ASTNode* ast)
 {
     Scope* parent = analyzer->current_scope;
     ASTNode* previous_function = analyzer->function;
     LoopPath* previous_loop = analyzer->loop_path;
 
     enter_function_scope(analyzer, ast);
-    prepare_function_parameters(analyzer, ast, previous);
+    prepare_function_parameters(analyzer, ast);
     analyze_function_body(analyzer, ast);
 
     analyzer->current_scope = parent;
@@ -897,11 +891,11 @@ void analyze_function(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    ASTNode* previous = validate_function_declaration(analyzer, ast);
     Vector ownership_states;
 
+    validate_function_declaration(analyzer, ast);
     capture_ownership_states(analyzer, &ownership_states, analyzer->current_scope);
-    analyze_scoped_function(analyzer, ast, previous);
+    analyze_scoped_function(analyzer, ast);
     resolve_function_return_value_type(ast);
     record_function_binding_moves(analyzer, ast, &ownership_states);
 }
@@ -1010,13 +1004,9 @@ void register_function_overload(Scope* scope, ASTNode* ast)
     }
 
     validate_overload_signature(ast, previous);
+    ast->function_definition.next_overload = previous;
 
-    if (previous) {
-        ast->function_definition.next_overload = previous->function_definition.next_overload;
-        previous->function_definition.next_overload = ast;
-    }
-
-    set_local_symbol(scope, id, ast);
+    replace_local_symbol(scope, id, ast);
 }
 
 static void resolve_parameter_type(Analyzer* analyzer, ASTNode* parameter)

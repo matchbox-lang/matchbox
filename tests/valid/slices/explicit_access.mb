@@ -1,0 +1,23 @@
+func change(values: ^i32[]) {
+    values[0] += 1
+}
+
+test "explicit slice references" {
+    let arr = [10, 20, 30]
+    let a = arr[0..2]
+    let b = &arr[0..2]
+
+    assert(a[0] == 10)
+    assert(b[1] == 20)
+
+    let c = ^arr[0..2]
+    c[0] += 1
+
+    assert(arr[0] == 11)
+
+    change(arr[0..2])
+    change(^arr[0..2])
+
+    assert(arr[0] == 13)
+    assert(arr[1] == 20)
+}

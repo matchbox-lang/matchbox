@@ -28,11 +28,25 @@ void add_reference_origin(Vector* origins, ASTNode* origin)
     push_vector_item(origins, origin);
 }
 
+bool apply_slice_reference_operator(ASTNode* ast, Token operator)
+{
+    if (!can_apply_slice_reference_operator(ast, operator.type)) {
+        return false;
+    }
+
+    ast->slice.token = operator;
+    ast->slice.reference_type = get_prefix_reference_type(operator.type);
+
+    return true;
+}
+
 void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type)
 {
     if (ast->type == ASTSlice) {
+        ReferenceType explicit_reference = get_prefix_reference_type(ast->slice.token.type);
+        bool explicit_range = ast->slice.start && explicit_reference != RefNone;
         ast->slice.type_id = type;
-        ast->slice.reference_type = reference_type;
+        ast->slice.reference_type = explicit_range ? explicit_reference : reference_type;
 
         return;
     }
@@ -63,6 +77,13 @@ void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type)
     ast->slice.reference_type = reference_type;
 
     init_vector(&ast->slice.reference_origins);
+}
+
+bool can_apply_slice_reference_operator(const ASTNode* ast, TokenType operator)
+{
+    bool is_range = ast->type == ASTSlice && ast->slice.token.type == TokenLsquare;
+
+    return is_range && get_prefix_reference_type(operator) != RefNone;
 }
 
 void convert_string_reference_to_slice(ASTNode* ast, Type type)

@@ -1,6 +1,7 @@
 #include "compiler/parser/expression.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
+#include "compiler/ast/reference.h"
 #include "compiler/lexer/token.h"
 #include "compiler/parser/array.h"
 #include "compiler/parser/control_flow.h"
@@ -149,20 +150,24 @@ static ASTNode* parse_postfix(Parser* parser)
     return ast;
 }
 
-static ASTNode* parse_prefix_operand(Parser* parser)
+static ASTNode* parse_prefix_operand(Parser* parser, TokenType operator)
 {
-    if (is_prefix_token(parser->current_token.type)) {
+    Token token = parser->current_token;
+
+    if (is_prefix_token(token.type)) {
         return parse_prefix(parser);
     }
 
-    Token token = parser->current_token;
     ASTNode* expr = parse_postfix(parser);
 
     if (!expr) {
         return NULL;
     }
 
-    if (!is_prefix(expr) && !is_prefix_operand(expr)) {
+    bool slice_operand = can_apply_slice_reference_operator(expr, operator);
+    bool valid_operand = is_prefix(expr) || is_prefix_operand(expr) || slice_operand;
+
+    if (!valid_operand) {
         expected_operand_error(token);
     }
 
@@ -176,11 +181,17 @@ static ASTNode* parse_prefix(Parser* parser)
     }
 
     Token token = parser->current_token;
+
     consume(parser, token.type);
-    ASTNode* expr = parse_prefix_operand(parser);
+
+    ASTNode* expr = parse_prefix_operand(parser, token.type);
 
     if (!expr) {
         return NULL;
+    }
+
+    if (apply_slice_reference_operator(expr, token)) {
+        return expr;
     }
 
     if (token.type == TokenMinus && expr->type == ASTInteger) {

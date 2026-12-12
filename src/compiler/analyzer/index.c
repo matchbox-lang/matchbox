@@ -145,14 +145,33 @@ static void validate_index_mutation(ASTNode* ast)
         semantic_error("Cannot mutate string slice contents", ast->index.token);
     }
 
-    ASTNode* owner = get_root_binding(ast->index.target);
+    ASTNode* target = ast->index.target;
+
+    while (target->type == ASTIndex) {
+        target = target->index.target;
+    }
+
+    if (target->type != ASTIdentifier) {
+        semantic_error("Indexed assignment requires a binding", ast->index.token);
+    }
+
+    ASTNode* owner = target->identifier.symbol;
+    Token binding = target->identifier.token;
+    binding.line = ast->index.token.line;
+    binding.column = ast->index.token.column;
     ReferenceType reference = get_reference_type(owner);
-    bool constant = is_binding_node(owner) && owner->binding.binding_type == BindingConstant;
-    bool has_shared_access = owner && *get_shared_access_count(owner);
     ReferenceType source_reference = get_reference_type(ast->index.target);
 
-    if (!owner || reference == RefShared || source_reference == RefShared || constant || has_shared_access) {
-        semantic_error("Cannot mutate this array", ast->index.token);
+    if (reference == RefShared || source_reference == RefShared) {
+        binding_access_error("Cannot mutate ", binding, " through a shared reference");
+    }
+
+    if (is_binding_node(owner) && owner->binding.binding_type == BindingConstant) {
+        semantic_token_error("Cannot mutate constant ", binding);
+    }
+
+    if (*get_shared_access_count(owner)) {
+        binding_access_error("Cannot mutate ", binding, " while shared access is active");
     }
 
     Type owner_type = get_node_representation(owner);

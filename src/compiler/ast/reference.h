@@ -4,7 +4,9 @@
 #include "compiler/ast/ast.h"
 
 void add_reference_origin(Vector* origins, ASTNode* origin);
+bool apply_slice_reference_operator(ASTNode* ast, Token operator);
 void apply_slice_type(ASTNode* ast, Type type, ReferenceType reference_type);
+bool can_apply_slice_reference_operator(const ASTNode* ast, TokenType operator);
 void convert_string_reference_to_slice(ASTNode* ast, Type type);
 void copy_reference_origins(Vector* destination, Vector* source);
 ASTNode* get_argument_reference_origin(ASTNode* argument);

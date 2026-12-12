@@ -1,0 +1,7 @@
+func change(values: ^i32[]) {
+    values[0] += 1
+}
+
+let arr = [10, 20, 30]
+
+change(&arr[0..2])

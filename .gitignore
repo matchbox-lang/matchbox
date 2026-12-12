@@ -1,7 +1,22 @@
-/.vscode/
-/build/
-*.bin
-*.exe
-*.mbc
+# Editors
+.idea/
+.vscode/
+*.swp
+*~
+
+# Build directory
+build/
+
+# Compiler outputs
+*.d
 *.o
 *.obj
+
+# Libraries
+*.a
+*.dll
+*.dylib
+*.so
+
+# Executables
+*.exe

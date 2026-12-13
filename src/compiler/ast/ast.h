@@ -80,6 +80,7 @@ typedef struct ASTNode
             Token token;
             ASTNode* expr;
             ASTNode* symbol;
+            Type operand_type;
             bool initializes_binding;
         } assignment;
 

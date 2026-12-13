@@ -1,0 +1,4 @@
+let pair: (i8, i32) = (1, 2)
+let offset: (i32, i32) = (3, 4)
+
+pair += offset

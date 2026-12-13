@@ -229,6 +229,25 @@ static void compile_power_assignment(Compiler* compiler, ASTNode* ast)
     store_assignment_value(compiler, ast->assignment.symbol, result);
 }
 
+static void compile_tuple_compound_assignment(Compiler* compiler, ASTNode* ast, Type left_type)
+{
+    ASTNode* symbol = ast->assignment.symbol;
+    ASTNode* expression = ast->assignment.expr;
+    Type right_type = get_node_representation(expression);
+    TokenType operator = get_assignment_binary_token(ast->assignment.operator.type);
+
+    Operand left = load_variable_value(compiler, symbol);
+    left = materialize_operand(compiler, left);
+
+    Operand right = compile_expression(compiler, expression, false);
+    Operand result = emit_tuple_binary_value(
+        compiler, operator, left_type, right_type, left_type, ast->assignment.operand_type, left, right);
+
+    store_assignment_value(compiler, symbol, result);
+    release_operand(compiler, right);
+    release_operand(compiler, left);
+}
+
 static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)
 {
     switch (ast->assignment.operator.type) {
@@ -308,9 +327,16 @@ static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand
 void compile_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast->assignment.symbol);
+    bool compound = ast->assignment.operator.type != TokenEqual;
 
-    if (is_array_type(type.kind) && ast->assignment.operator.type != TokenEqual) {
+    if (compound && is_array_type(type.kind)) {
         compile_array_compound_assignment(compiler, ast);
+
+        return;
+    }
+
+    if (compound && type.kind == TypeTuple) {
+        compile_tuple_compound_assignment(compiler, ast, type);
 
         return;
     }

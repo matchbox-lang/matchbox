@@ -1,0 +1,31 @@
+type Point = (x: i32, y: i32)
+
+func add(point: ^Point) {
+    point += Point(2, 3)
+}
+
+test "tuple compound assignment" {
+    let pair = (2, (3, 4))
+
+    pair *= (3, (4, 5))
+    pair <<= (1, (0, 1))
+
+    assert(pair == (12, (12, 40)))
+
+    pair += pair
+
+    assert(pair == (24, (24, 80)))
+}
+
+test "named tuple compound assignment" {
+    let pair = (x: 4, y: 6)
+    pair -= (x: 1, y: 3)
+
+    assert(pair == (x: 3, y: 3))
+
+    let point = Point(4, 5)
+    add(^point)
+
+    assert(point.x == 6)
+    assert(point.y == 8)
+}

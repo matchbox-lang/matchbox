@@ -168,6 +168,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
         case ASTAssignment:
             ast->assignment.scope = NULL;
             ast->assignment.symbol = NULL;
+            ast->assignment.operand_type.kind = TypeUnknown;
             ast->assignment.initializes_binding = false;
             clear_node_analysis(ast->assignment.expr, functions);
             break;

@@ -1,0 +1,4 @@
+let point = (x: 1, y: 2)
+let offset = (y: 3, x: 4)
+
+point += offset

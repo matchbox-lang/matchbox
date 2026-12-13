@@ -100,9 +100,10 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
 
     Type type = get_node_data_type(symbol);
     Type type_base = get_type_representation(type);
-    bool mutates_array = is_array_type(type_base.kind) && ast->assignment.operator.type != TokenEqual;
+    bool aggregate = is_aggregate_type(type_base.kind);
+    bool mutates_aggregate = aggregate && ast->assignment.operator.type != TokenEqual;
 
-    if (!mutates_array && get_reference_type(symbol) == RefNone && is_binding_node(symbol)
+    if (!mutates_aggregate && get_reference_type(symbol) == RefNone && is_binding_node(symbol)
         && symbol->binding.binding_type != BindingMutable
         && symbol->binding.binding_state != BindingUninitialized) {
         semantic_token_error("Cannot reassign fixed binding ", token);
@@ -179,6 +180,31 @@ static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
     validate_compound_assignment_target(ast, symbol);
 }
 
+static void analyze_tuple_compound_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
+{
+    const Vector* moves = get_tuple_moves(symbol);
+
+    if (moves->count) {
+        symbol_error(" is moved", ast->assignment.token);
+    }
+
+    Type left = get_node_data_type(symbol);
+    Type right = get_node_data_type(ast->assignment.expr);
+    Type right_base = get_type_representation(right);
+    Token operator = ast->assignment.operator;
+    operator.type = get_assignment_binary_token(operator.type);
+
+    if (right_base.kind != TypeTuple) {
+        semantic_error("Tuple compound assignment requires two tuples", ast->assignment.operator);
+    }
+
+    Type result = analyze_value_binary_types(analyzer, operator, left, right, &ast->assignment.operand_type);
+
+    if (!types_equal(result, left)) {
+        semantic_error("Tuple compound assignment cannot change element types", ast->assignment.operator);
+    }
+}
+
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     if (ast->assignment.operator.type == TokenEqual && is_binding_node(symbol)
@@ -199,11 +225,6 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
 {
     Type binding_type = get_node_representation(symbol);
     bool string_type = binding_type.kind == TypeString || binding_type.kind == TypeStringSlice;
-
-    if (binding_type.kind == TypeTuple && ast->assignment.operator.type != TokenEqual) {
-        semantic_error("Invalid operator for tuple assignment", ast->assignment.operator);
-    }
-
 
     if (string_type && ast->assignment.operator.type != TokenEqual) {
         semantic_error("Invalid operator for string assignment", ast->assignment.operator);
@@ -393,11 +414,18 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     Type destination_type = analyze_assignment_expression(analyzer, ast, symbol);
     destination_type = get_type_representation(destination_type);
 
-    if (is_array_type(destination_type.kind) && ast->assignment.operator.type != TokenEqual) {
+    ast->assignment.scope = analyzer->current_scope;
+    ast->assignment.symbol = symbol;
+    bool compound = ast->assignment.operator.type != TokenEqual;
+
+    if (compound && is_array_type(destination_type.kind)) {
         analyze_array_compound_assignment(ast, symbol);
 
-        ast->assignment.scope = analyzer->current_scope;
-        ast->assignment.symbol = symbol;
+        return;
+    }
+
+    if (compound && destination_type.kind == TypeTuple) {
+        analyze_tuple_compound_assignment(analyzer, ast, symbol);
 
         return;
     }
@@ -405,9 +433,6 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     validate_assignment_type(ast, symbol);
     consume_owned_value(analyzer, ast->assignment.expr);
     validate_assignment_operator(ast, symbol);
-
-    ast->assignment.scope = analyzer->current_scope;
-    ast->assignment.symbol = symbol;
 
     Vector* moves = get_tuple_moves(symbol);
     moves->count = 0;

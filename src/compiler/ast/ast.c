@@ -214,6 +214,7 @@ ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr)
     ast->assignment.operator = operator;
     ast->assignment.token = token;
     ast->assignment.symbol = NULL;
+    ast->assignment.operand_type.kind = TypeUnknown;
     ast->assignment.expr = expr;
     ast->assignment.initializes_binding = false;
 

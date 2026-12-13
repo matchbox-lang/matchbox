@@ -136,52 +136,11 @@ static void validate_assignment_type(ASTNode* ast, ASTNode* symbol)
     semantic_token_error("Assignment type does not match binding ", ast->assignment.token);
 }
 
-static void validate_array_compound_elements(Type left, Type right, Token token, Token operator)
+static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
-    Type left_leaf = get_array_leaf_type(left);
-    Type left_leaf_base = get_type_representation(left_leaf);
-    Type right_leaf = get_array_leaf_type(right);
-    bool compatible = can_assign_type(right_leaf, left_leaf, RefNone, RefNone);
-    bool numeric = is_integer_type(left_leaf_base.kind) || is_float_type(left_leaf_base.kind);
-
-    if (!compatible || !numeric) {
-        semantic_error("Array compound assignment requires compatible numeric elements", token);
-    }
-
-    Type operand_type;
-    Type result_type = analyze_binary_operand_types(operator, left_leaf, right_leaf, &operand_type);
-
-    if (!types_equal(result_type, left_leaf)) {
-        semantic_error("Array compound assignment cannot change element type", token);
-    }
-}
-
-static void analyze_array_compound_assignment(ASTNode* ast, ASTNode* symbol)
-{
-    Type left = get_node_data_type(symbol);
-    Type right = get_node_data_type(ast->assignment.expr);
-    Type right_base = get_type_representation(right);
-    Token operator = ast->assignment.operator;
-    operator.type = get_assignment_binary_token(operator.type);
-
-    bool nominal = left.kind == TypeNominal || right.kind == TypeNominal;
-
-    if (nominal && !types_equal(left, right)) {
-        semantic_error("Array compound assignment requires matching nominal types", ast->assignment.operator);
-    }
-
-    if (!is_array_type(right_base.kind) || !array_shapes_equal(left, right)) {
-        semantic_error("Array compound assignment requires matching array shapes", ast->assignment.operator);
-    }
-
-    validate_array_compound_elements(left, right, ast->assignment.operator, operator);
-
     validate_assignment_target(ast, symbol);
     validate_compound_assignment_target(ast, symbol);
-}
 
-static void analyze_tuple_compound_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
-{
     const Vector* moves = get_tuple_moves(symbol);
 
     if (moves->count) {
@@ -189,20 +148,23 @@ static void analyze_tuple_compound_assignment(Analyzer* analyzer, ASTNode* ast, 
     }
 
     Type left = get_node_data_type(symbol);
+    Type left_base = get_type_representation(left);
     Type right = get_node_data_type(ast->assignment.expr);
     Type right_base = get_type_representation(right);
     Token operator = ast->assignment.operator;
     operator.type = get_assignment_binary_token(operator.type);
 
-    if (right_base.kind != TypeTuple) {
-        semantic_error("Tuple compound assignment requires two tuples", ast->assignment.operator);
+    if (left_base.kind != right_base.kind) {
+        semantic_error("Compound assignment requires two arrays or two tuples", ast->assignment.operator);
     }
 
     Type result = analyze_value_binary_types(analyzer, operator, left, right, &ast->assignment.operand_type);
 
     if (!types_equal(result, left)) {
-        semantic_error("Tuple compound assignment cannot change element types", ast->assignment.operator);
+        semantic_error("Compound assignment cannot change element types", ast->assignment.operator);
     }
+
+    mark_address_taken(symbol);
 }
 
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
@@ -418,14 +380,8 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     ast->assignment.symbol = symbol;
     bool compound = ast->assignment.operator.type != TokenEqual;
 
-    if (compound && is_array_type(destination_type.kind)) {
-        analyze_array_compound_assignment(ast, symbol);
-
-        return;
-    }
-
-    if (compound && destination_type.kind == TypeTuple) {
-        analyze_tuple_compound_assignment(analyzer, ast, symbol);
+    if (compound && is_aggregate_type(destination_type.kind)) {
+        analyze_aggregate_compound_assignment(analyzer, ast, symbol);
 
         return;
     }

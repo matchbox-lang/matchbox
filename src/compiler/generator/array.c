@@ -400,7 +400,7 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type left_type = get_node_representation(ast->assignment.symbol);
     Type right_type = get_node_representation(ast->assignment.expr);
-    Type operand_type = get_array_leaf_type(left_type);
+    Type operand_type = get_type_representation(ast->assignment.operand_type);
     TokenType operator_type = get_assignment_binary_token(ast->assignment.operator.type);
 
     BinaryOperation operation = {
@@ -410,8 +410,6 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
         .operand_type = operand_type,
         .result_type = left_type
     };
-
-    operation.operand_type = get_type_representation(operation.operand_type);
 
     int previous_register_count = compiler->register_count;
     Operand left = load_variable_value(compiler, ast->assignment.symbol);

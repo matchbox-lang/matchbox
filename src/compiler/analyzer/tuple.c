@@ -25,14 +25,7 @@ static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, Tup
         semantic_error("Tuple binary operators do not support slice elements", operator);
     }
 
-    Type result = analyze_value_binary_types(analyzer, operator, left.type, right.type, operand_type);
-    Type result_base = get_type_representation(result);
-
-    if (result_base.kind == TypeString) {
-        *operand_type = result;
-    }
-
-    return result;
+    return analyze_value_binary_types(analyzer, operator, left.type, right.type, operand_type);
 }
 
 static void validate_tuple_prefix_element(Token operator, TupleElement element)

@@ -84,7 +84,9 @@ static Type analyze_text_binary_types(TokenType operator_type, Type left_type, T
     bool right_text = right_type.kind == TypeChar || right_string;
 
     if (operator_type == TokenPlus && left_text && right_text) {
-        return (Type){.kind = TypeString};
+        *operand_type = (Type){.kind = TypeString};
+
+        return *operand_type;
     }
 
     if (left_string && right_string

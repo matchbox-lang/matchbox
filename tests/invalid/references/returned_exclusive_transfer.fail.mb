@@ -1,0 +1,15 @@
+func forward(n: ^i32) -> ^i32 {
+    return n
+}
+
+func replace(var n: ^i32) {
+    n = 100
+}
+
+var a = 10
+let x = ^a
+let y = forward(x)
+
+print(x)
+replace(^a)
+print(y)

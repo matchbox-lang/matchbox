@@ -256,31 +256,23 @@ static void validate_argument_access(Analyzer* analyzer, Vector* arguments, Vect
     }
 }
 
-static void transfer_returned_slice(ASTNode* caller, ASTNode* argument)
+static void consume_returned_argument(Analyzer* analyzer, ASTNode* caller, ASTNode* argument)
 {
-    Type type = get_node_data_type(caller);
-    Type type_base = get_type_representation(type);
-
-    if (!is_slice_type(type_base.kind) || get_reference_type(caller) != RefExclusive) {
-        return;
-    }
-
-    if (argument->type == ASTSlice) {
-        argument = argument->slice.expr;
-    }
-
-    if (is_identifier(argument) && get_reference_type(argument) == RefExclusive) {
-        transfer_exclusive_reference(argument);
+    if (get_reference_type(caller) == RefExclusive) {
+        consume_exclusive_reference(analyzer, argument);
     }
 }
 
-static bool transfers_exclusive_reference(ASTNode* binding, ASTNode* expression)
+static void consume_reference_variable(Analyzer* analyzer, ASTNode* expression)
 {
-    if (get_reference_type(binding) != RefExclusive || !is_identifier(expression)) {
-        return false;
+    ASTNode* symbol = expression->identifier.symbol;
+    bool active = is_binding_node(symbol) && symbol->binding.reference_access_active;
+
+    if (active) {
+        release_reference_access(analyzer, symbol);
     }
 
-    return get_reference_type(expression) == RefExclusive;
+    set_moved_state(symbol, true);
 }
 
 void activate_reference_access(ASTNode* ast)
@@ -338,6 +330,29 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     apply_nominal_reference_type(ast, expected, token);
 }
 
+void consume_exclusive_reference(Analyzer* analyzer, ASTNode* expression)
+{
+    if (get_reference_type(expression) != RefExclusive) {
+        return;
+    }
+
+    if (expression->type == ASTSlice) {
+        consume_exclusive_reference(analyzer, expression->slice.expr);
+
+        return;
+    }
+
+    if (is_identifier(expression)) {
+        consume_reference_variable(analyzer, expression);
+
+        return;
+    }
+
+    if (expression->type == ASTIndex) {
+        consume_aggregate_element(analyzer, expression);
+    }
+}
+
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
     const Vector* binding_tuple_references = get_tuple_references(analyzer, binding);
@@ -348,23 +363,11 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
         return;
     }
 
-    if (expression->type == ASTSlice) {
-        expression = expression->slice.expr;
+    if (get_reference_type(binding) == RefExclusive) {
+        consume_exclusive_reference(analyzer, expression);
     }
 
-    bool tuple_reference = get_reference_type(binding) == RefExclusive && expression->type == ASTIndex;
-
-    if (tuple_reference) {
-        consume_aggregate_element(analyzer, expression);
-    }
-
-    bool transfers_exclusive = transfers_exclusive_reference(binding, expression);
-
-    if (transfers_exclusive) {
-        transfer_exclusive_reference(expression);
-    } else {
-        activate_reference_access(binding);
-    }
+    activate_reference_access(binding);
 
     binding->binding.reference_access_active = true;
 }
@@ -438,7 +441,7 @@ void set_call_reference_origins(Analyzer* analyzer, ASTNode* caller, ASTNode* ca
 
         ASTNode* argument = get_vector_at(&caller->function_call.args, i);
         set_reference_origins_from_expression(analyzer, caller, argument);
-        transfer_returned_slice(caller, argument);
+        consume_returned_argument(analyzer, caller, argument);
 
         return;
     }
@@ -455,18 +458,6 @@ void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destinat
     for (size_t i = 0; i < origins->count; i++) {
         validate_reference_lifetime(destination, origins->data[i]);
     }
-}
-
-void transfer_exclusive_reference(ASTNode* expression)
-{
-    ASTNode* source = expression->identifier.symbol;
-    set_moved_state(source, true);
-
-    if (!is_binding_node(source)) {
-        return;
-    }
-
-    source->binding.reference_access_active = false;
 }
 
 void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol, bool initializes_binding)

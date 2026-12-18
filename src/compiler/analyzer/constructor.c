@@ -19,15 +19,6 @@ static _Noreturn void unsupported_constructor_argument_error(Token token, Type s
         destination_name, source_name);
 }
 
-static void consume_constructor_argument_reference(ASTNode* expression)
-{
-    ReferenceType reference = get_reference_type(expression);
-
-    if (reference == RefExclusive && expression->type == ASTIdentifier) {
-        transfer_exclusive_reference(expression);
-    }
-}
-
 void analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* expression = ast->constructor_call.expr;
@@ -39,7 +30,7 @@ void analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 
     consume_owned_value(analyzer, expression);
     copy_tuple_references(analyzer, ast, expression, 0, 0, leaves);
-    consume_constructor_argument_reference(expression);
+    consume_exclusive_reference(analyzer, expression);
 }
 
 static ReferenceType validate_constructor_argument_reference(ASTNode* expression, Type source, Type destination,
@@ -77,7 +68,7 @@ static ReferenceType validate_constructor_argument_reference(ASTNode* expression
     return destination_reference;
 }
 
-void analyze_type_constructor(ASTNode* ast, Type destination)
+void analyze_type_constructor(Analyzer* analyzer, ASTNode* ast, Type destination)
 {
     Token token = ast->function_call.token;
     size_t count = count_vector(&ast->function_call.args);
@@ -103,7 +94,7 @@ void analyze_type_constructor(ASTNode* ast, Type destination)
     ReferenceType destination_reference = validate_constructor_argument_reference(expression, source, destination,
         token);
 
-    consume_constructor_argument_reference(expression);
+    consume_exclusive_reference(analyzer, expression);
     convert_call_to_constructor_call(ast, destination, destination_reference);
 }
 

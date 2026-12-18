@@ -695,7 +695,7 @@ static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast
 
     consume_owned_value(analyzer, argument);
     copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
-    analyze_type_constructor(ast, destination);
+    analyze_type_constructor(analyzer, ast, destination);
 }
 
 static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, Type destination)
@@ -768,7 +768,7 @@ static void analyze_value_constructor(Analyzer* analyzer, ASTNode* ast, Type des
     infer_constructor_literal(ast, destination);
     analyze_expression_nodes(analyzer, &ast->function_call.args);
     prepare_nominal_slice_constructor_argument(analyzer, ast, destination);
-    analyze_type_constructor(ast, destination);
+    analyze_type_constructor(analyzer, ast, destination);
 }
 
 static bool try_analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)

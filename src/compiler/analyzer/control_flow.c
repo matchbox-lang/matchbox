@@ -3,6 +3,7 @@
 #include "common/vector.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
+#include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/binding.h"
@@ -275,6 +276,7 @@ Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, boo
 
     if (moves_result) {
         consume_owned_value(analyzer, result);
+        consume_exclusive_reference(analyzer, result);
     }
 
     if (can_assign_type(result_type, type, RefNone, RefNone)) {

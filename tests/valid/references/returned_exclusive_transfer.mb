@@ -1,0 +1,23 @@
+func forward(n: ^i32) -> ^i32 {
+    return n
+}
+
+test "returned exclusive reference" {
+    var value = 10
+    let original = ^value
+    var returned = forward(original)
+
+    returned += 1
+
+    assert(value == 11)
+}
+
+test "discarded exclusive reference" {
+    var value = 10
+    let original = ^value
+
+    forward(original)
+    value += 1
+
+    assert(value == 11)
+}

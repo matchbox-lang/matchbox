@@ -134,35 +134,6 @@ static void validate_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefe
     semantic_error("Conflicting references in tuple", token);
 }
 
-static void transfer_tuple_reference_variable(Analyzer* analyzer, ASTNode* expression)
-{
-    ASTNode* source = expression->identifier.symbol;
-    bool active = is_binding_node(source) && source->binding.reference_access_active;
-
-    if (active) {
-        release_reference_access(analyzer, source);
-    }
-
-    transfer_exclusive_reference(expression);
-}
-
-static void transfer_tuple_reference(Analyzer* analyzer, ASTNode* expression, ReferenceType reference)
-{
-    if (reference != RefExclusive) {
-        return;
-    }
-
-    if (expression->type == ASTIdentifier) {
-        transfer_tuple_reference_variable(analyzer, expression);
-
-        return;
-    }
-
-    if (expression->type == ASTIndex) {
-        consume_aggregate_element(analyzer, expression);
-    }
-}
-
 static void activate_tuple_element_access(ASTNode* binding, TupleReference* access)
 {
     Scope* origin_scope = get_scope(access->origin);
@@ -554,7 +525,9 @@ void collect_tuple_element_references(Analyzer* analyzer, ASTNode* tuple, ASTNod
         return;
     }
 
-    transfer_tuple_reference(analyzer, expression, element.reference);
+    if (element.reference == RefExclusive) {
+        consume_exclusive_reference(analyzer, expression);
+    }
 
     const Vector* carried = get_tuple_references(analyzer, expression);
 

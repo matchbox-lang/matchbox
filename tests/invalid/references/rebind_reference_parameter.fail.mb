@@ -1,0 +1,7 @@
+func rebind_locally(n: ^i32) -> i32 {
+    var local = 7
+
+    n = ^local
+
+    return n + 1
+}

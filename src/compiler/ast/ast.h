@@ -258,6 +258,7 @@ typedef struct ASTNode
             bool moved;
             Vector tuple_moves;
             ASTNode* default_value;
+            bool variable;
             bool variadic;
         } parameter;
 

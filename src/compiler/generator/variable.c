@@ -205,17 +205,20 @@ static void compile_compound_assignment(Compiler* compiler, ASTNode* ast, Intege
 
 static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
 {
-    if (get_reference_type(ast->assignment.symbol) != RefNone) {
+    ASTNode* symbol = ast->assignment.symbol;
+    bool rebinds_reference = get_reference_type(symbol) != RefNone && !is_variable_parameter(symbol);
+
+    if (rebinds_reference) {
         Operand reference = compile_reference_expression(compiler, ast->assignment.expr);
-        store_variable(compiler, ast->assignment.symbol, reference);
+        store_variable(compiler, symbol, reference);
 
         return;
     }
 
-    Operand value = compile_converted_expression(
-        compiler, ast->assignment.expr, get_node_representation(ast->assignment.symbol), false);
+    Type type = get_node_representation(symbol);
+    Operand value = compile_converted_expression(compiler, ast->assignment.expr, type, false);
 
-    store_assignment_value(compiler, ast->assignment.symbol, value);
+    store_assignment_value(compiler, symbol, value);
 }
 
 static void compile_power_assignment(Compiler* compiler, ASTNode* ast)

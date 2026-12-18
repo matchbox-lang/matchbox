@@ -1,0 +1,8 @@
+func replace(var first: ^i32, second: ^i32) {
+    first = 100
+    print(second)
+}
+
+var value = 20
+
+replace(^value, ^value)

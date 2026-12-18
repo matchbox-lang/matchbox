@@ -1,0 +1,37 @@
+var counter = 10
+
+func increment(var n: ^i32) {
+    n += 1
+}
+
+func replace[T](var n: ^T, value: T) {
+    n = value
+}
+
+func increment_generic(var n) {
+    n += 1
+}
+
+func forward(var n: ^i32) {
+    increment(n)
+    replace(n, 100)
+}
+
+test "variable parameters" {
+    increment(^counter)
+    assert(counter == 11)
+
+    forward(^counter)
+    assert(counter == 100)
+
+    var wide: i64 = 4294967296
+    let reference = ^wide
+
+    increment_generic(reference)
+    assert(wide == 4294967297)
+
+    var values = [1, 2]
+
+    replace(^values, [3, 4])
+    assert(values == [3, 4])
+}

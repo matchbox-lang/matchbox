@@ -1,0 +1,7 @@
+func replace(var n: ^i32) {
+    n = 100
+}
+
+func forward(n: ^i32) {
+    replace(n)
+}

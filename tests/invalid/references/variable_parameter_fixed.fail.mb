@@ -1,0 +1,7 @@
+func replace(var n: ^i32) {
+    n = 100
+}
+
+let value = 20
+
+replace(^value)

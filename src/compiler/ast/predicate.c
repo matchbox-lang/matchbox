@@ -111,6 +111,11 @@ bool is_tuple_value(const ASTNode* ast)
     return type.kind == TypeTuple && get_reference_type(ast) == RefNone;
 }
 
+bool is_variable_parameter(const ASTNode* ast)
+{
+    return is_parameter(ast) && ast->parameter.variable;
+}
+
 bool is_variable_type(const ASTNode* ast)
 {
     return ast && (ast->type == ASTParameter || ast->type == ASTBinding);

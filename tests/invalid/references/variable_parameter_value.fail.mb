@@ -1,0 +1,7 @@
+func increment(var n) {
+    n += 1
+}
+
+var value = 20
+
+increment(value)

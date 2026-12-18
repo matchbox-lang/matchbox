@@ -1,0 +1,3 @@
+func replace(n: ^i32) {
+    n = 100
+}

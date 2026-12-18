@@ -78,6 +78,25 @@ static void validate_compound_assignment_target(ASTNode* ast, ASTNode* symbol)
     }
 }
 
+static void validate_assignment_rebinding(ASTNode* ast, ASTNode* symbol, ReferenceType reference)
+{
+    bool compound = ast->assignment.operator.type != TokenEqual;
+    bool fixed_parameter = is_parameter(symbol) && !is_variable_parameter(symbol);
+
+    if (!compound && fixed_parameter && reference != RefNone) {
+        semantic_token_error("Cannot reassign fixed parameter ", ast->assignment.token);
+    }
+
+    Type type = get_node_representation(symbol);
+    bool aggregate = is_aggregate_type(type.kind);
+    bool mutates_value = compound && (aggregate || reference != RefNone);
+
+    if (!mutates_value && is_binding_node(symbol) && symbol->binding.binding_type != BindingMutable
+        && symbol->binding.binding_state != BindingUninitialized) {
+        semantic_token_error("Cannot reassign fixed binding ", ast->assignment.token);
+    }
+}
+
 static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
 {
     Token token = ast->assignment.token;
@@ -90,7 +109,10 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
         symbol_error(" is moved", token);
     }
 
-    if (get_reference_type(symbol) == RefNone && has_exclusive_access(symbol)) {
+    ReferenceType reference = get_reference_type(symbol);
+    bool variable_parameter = is_variable_parameter(symbol);
+
+    if ((reference == RefNone || variable_parameter) && has_exclusive_access(symbol)) {
         binding_access_error("Cannot mutate binding ", token, " while exclusive access is active");
     }
 
@@ -98,29 +120,30 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
         binding_access_error("Cannot mutate binding ", token, " while shared access is active");
     }
 
-    Type type = get_node_data_type(symbol);
-    Type type_base = get_type_representation(type);
-    bool aggregate = is_aggregate_type(type_base.kind);
-    bool mutates_aggregate = aggregate && ast->assignment.operator.type != TokenEqual;
-
-    if (!mutates_aggregate && get_reference_type(symbol) == RefNone && is_binding_node(symbol)
-        && symbol->binding.binding_type != BindingMutable
-        && symbol->binding.binding_state != BindingUninitialized) {
-        semantic_token_error("Cannot reassign fixed binding ", token);
-    }
+    validate_assignment_rebinding(ast, symbol, reference);
 }
 
-static void validate_assignment_type(ASTNode* ast, ASTNode* symbol)
+static ReferenceType get_assignment_reference(ASTNode* ast, ASTNode* symbol)
+{
+    ReferenceType reference = get_reference_type(symbol);
+
+    if (is_variable_parameter(symbol)) {
+        return RefNone;
+    }
+
+    if (ast->assignment.operator.type != TokenEqual && reference == RefExclusive) {
+        return RefNone;
+    }
+
+    return reference;
+}
+
+static void validate_assignment_type(ASTNode* ast, ASTNode* symbol, Type binding_type)
 {
     ASTNode* expression = ast->assignment.expr;
     Type expression_type = get_node_data_type(expression);
-    Type binding_type = get_node_data_type(symbol);
-    ReferenceType binding_reference_type = get_reference_type(symbol);
+    ReferenceType binding_reference_type = get_assignment_reference(ast, symbol);
     ReferenceType expression_reference_type = get_reference_type(expression);
-
-    if (ast->assignment.operator.type != TokenEqual && binding_reference_type == RefExclusive) {
-        binding_reference_type = RefNone;
-    }
 
     bool compatible_value = can_assign_type(
         expression_type, binding_type, expression_reference_type, binding_reference_type);
@@ -177,6 +200,11 @@ static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTN
     Type destination_type = get_node_data_type(symbol);
     ReferenceType reference = get_reference_type(symbol);
 
+    if (is_variable_parameter(symbol)) {
+        destination_type = get_reference_target_type(destination_type);
+        reference = RefNone;
+    }
+
     apply_declared_type(ast->assignment.expr, destination_type, reference);
     analyze_node(analyzer, ast->assignment.expr);
 
@@ -204,6 +232,38 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
     if (ast->assignment.operator.type == TokenPowerEqual && binding_type.kind != TypeI32) {
         semantic_error("Invalid operands for assignment", ast->assignment.operator);
     }
+}
+
+static void validate_variable_parameter_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
+{
+    validate_assignment_target(ast, symbol);
+
+    const Vector* references = get_tuple_references(analyzer, symbol);
+
+    if (references->count) {
+        semantic_error("Cannot change reference origins through a tuple reference", ast->assignment.token);
+    }
+}
+
+static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destination_type, bool initializes_binding)
+{
+    ASTNode* symbol = ast->assignment.symbol;
+
+    validate_assignment_type(ast, symbol, destination_type);
+    consume_owned_value(analyzer, ast->assignment.expr);
+    validate_assignment_operator(ast, symbol);
+
+    if (is_variable_parameter(symbol)) {
+        validate_variable_parameter_assignment(analyzer, ast, symbol);
+
+        return;
+    }
+
+    Vector* moves = get_tuple_moves(symbol);
+    moves->count = 0;
+
+    update_reference_binding(analyzer, ast, symbol, initializes_binding);
+    initialize_variable(symbol);
 }
 
 static void initialize_binding(Analyzer* analyzer, ASTNode* ast)
@@ -374,27 +434,20 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     track_variable_read(symbol);
 
     Type destination_type = analyze_assignment_expression(analyzer, ast, symbol);
-    destination_type = get_type_representation(destination_type);
+    Type base = get_type_representation(destination_type);
 
     ast->assignment.scope = analyzer->current_scope;
     ast->assignment.symbol = symbol;
     bool compound = ast->assignment.operator.type != TokenEqual;
+    bool aggregate = is_aggregate_type(base.kind);
 
-    if (compound && is_aggregate_type(destination_type.kind)) {
+    if (compound && aggregate) {
         analyze_aggregate_compound_assignment(analyzer, ast, symbol);
 
         return;
     }
 
-    validate_assignment_type(ast, symbol);
-    consume_owned_value(analyzer, ast->assignment.expr);
-    validate_assignment_operator(ast, symbol);
-
-    Vector* moves = get_tuple_moves(symbol);
-    moves->count = 0;
-
-    update_reference_binding(analyzer, ast, symbol, initializes_binding);
-    initialize_variable(symbol);
+    complete_assignment(analyzer, ast, destination_type, initializes_binding);
 }
 
 void analyze_binding(Analyzer* analyzer, ASTNode* ast)

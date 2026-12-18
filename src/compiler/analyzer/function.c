@@ -97,6 +97,44 @@ static void apply_argument_literal_type(ASTNode* argument, Type type)
     apply_literal_type(argument, type);
 }
 
+static void validate_variable_argument_origin(ASTNode* origin, Type target, Token token)
+{
+    if (is_binding_node(origin) && origin->binding.binding_type != BindingMutable) {
+        Token binding = origin->binding.token;
+        binding.line = token.line;
+        binding.column = token.column;
+
+        semantic_token_error("Cannot reassign fixed binding ", binding);
+    }
+
+    if (!is_binding_node(origin) && !is_variable_parameter(origin)) {
+        semantic_token_error("Variable parameter requires a rebindable binding in call to ", token);
+    }
+
+    Type origin_type = get_node_data_type(origin);
+    origin_type = get_reference_target_type(origin_type);
+
+    if (!types_equal(origin_type, target)) {
+        semantic_token_error("Variable parameter requires a reference to a whole binding in call to ", token);
+    }
+}
+
+static void validate_variable_argument(ASTNode* argument, Token token)
+{
+    Vector* origins = get_reference_origins_from_expression(argument);
+
+    if (!origins->count) {
+        semantic_token_error("Variable parameter requires a reference to a rebindable binding in call to ", token);
+    }
+
+    Type target = get_node_data_type(argument);
+    target = get_reference_target_type(target);
+
+    for (size_t i = 0; i < origins->count; i++) {
+        validate_variable_argument_origin(origins->data[i], target, token);
+    }
+}
+
 static void validate_function_argument(ASTNode* argument, ASTNode* parameter, Token token)
 {
     Type type = get_parameter_argument_type(parameter);
@@ -108,6 +146,10 @@ static void validate_function_argument(ASTNode* argument, ASTNode* parameter, To
 
     if (!compatible_value || !compatible_reference) {
         semantic_token_error("Invalid arguments to function ", token);
+    }
+
+    if (parameter->parameter.variable) {
+        validate_variable_argument(argument, token);
     }
 }
 
@@ -1014,6 +1056,17 @@ static void resolve_parameter_type(Analyzer* analyzer, ASTNode* parameter)
 {
     resolve_named_type(analyzer, &parameter->parameter.type_id, &parameter->parameter.reference_type);
     resolve_type(analyzer, &parameter->parameter.type_id);
+
+    if (parameter->parameter.variable && parameter->parameter.reference_type != RefExclusive) {
+        semantic_token_error("Variable parameter requires an exclusive reference: ", parameter->parameter.token);
+    }
+
+    Type base = get_node_representation(parameter);
+
+    if (parameter->parameter.variable && is_slice_type(base.kind)) {
+        semantic_token_error("Variable parameter cannot rebind a slice: ", parameter->parameter.token);
+    }
+
     resolve_variadic_parameter(analyzer, parameter);
 
     Type type = get_node_data_type(parameter);

@@ -1,0 +1,8 @@
+func replace(var n: ^i32) {
+    n = 100
+}
+
+var values = [1, 2]
+let reference = ^values[0]
+
+replace(reference)

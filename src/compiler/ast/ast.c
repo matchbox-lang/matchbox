@@ -7,6 +7,7 @@
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
 #include "compiler/ast/named_type.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/scope.h"
@@ -909,6 +910,10 @@ bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
 {
     ReferenceType source = get_reference_type(argument);
     ReferenceType destination = get_parameter_argument_reference(parameter);
+
+    if (is_variable_parameter(parameter)) {
+        return source == RefExclusive;
+    }
 
     if (source == RefNone || destination == RefNone || source == destination) {
         return true;

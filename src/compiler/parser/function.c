@@ -85,19 +85,23 @@ static bool parse_parameter_default(Parser* parser, ASTNode* ast)
 
 static bool parse_parameter_type(Parser* parser, ASTNode* ast, ASTNode* function)
 {
-    if (ast->parameter.variadic && parser->current_token.type != TokenColon) {
+    if (parser->current_token.type == TokenColon) {
+        consume(parser, TokenColon);
+
+        return parse_declared_type(parser, &ast->parameter.type_id, &ast->parameter.reference_type);
+    }
+
+    if (ast->parameter.variadic) {
         expected_token_error(TokenColon, parser->current_token);
     }
 
-    if (parser->current_token.type != TokenColon) {
-        ast->parameter.type_id = add_implicit_generic_parameter(function, ast->parameter.token);
+    ast->parameter.type_id = add_implicit_generic_parameter(function, ast->parameter.token);
 
-        return true;
+    if (ast->parameter.variable) {
+        ast->parameter.reference_type = RefExclusive;
     }
 
-    consume(parser, TokenColon);
-
-    return parse_declared_type(parser, &ast->parameter.type_id, &ast->parameter.reference_type);
+    return true;
 }
 
 static ASTNode* parse_parameter_binding(Parser* parser)
@@ -108,12 +112,19 @@ static ASTNode* parse_parameter_binding(Parser* parser)
         consume(parser, TokenSpread);
     }
 
+    bool variable = parser->current_token.type == TokenKeywordVar;
+
+    if (variable) {
+        consume(parser, TokenKeywordVar);
+    }
+
     Token token = parser->current_token;
     StringObject* id = copy_string_object(token.chars, token.length);
 
     consume(parser, TokenIdentifier);
 
     ASTNode* ast = create_parameter_node(token, id);
+    ast->parameter.variable = variable;
     ast->parameter.variadic = variadic;
 
     return ast;

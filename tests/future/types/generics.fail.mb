@@ -2,7 +2,7 @@ class Entity[T] {
     id: T
 
     func get_id() -> T {
-        return id
+        return self.id
     }
 }
 

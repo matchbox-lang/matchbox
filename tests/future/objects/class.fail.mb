@@ -2,7 +2,7 @@ class Foo {
     id: i32
 
     func get_id() {
-        return id
+        return self.id
     }
 }
 

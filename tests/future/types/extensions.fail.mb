@@ -3,21 +3,21 @@ type Rect = (
     h: i32
 )
 
-func Rect.init(n) {
+get Rect.area {
+    return self.w * self.h
+}
+
+init Rect(n) {
     self(n, n)
 }
 
 func Rect.print_area() {
-    print(w * h)
-}
-
-get Rect.area {
-    return w * h
+    print(self.w * self.h)
 }
 
 func Rect += (n) {
-    w += n
-    h += n
+    self.w += n
+    self.h += n
 }
 
 let r = Rect(4)

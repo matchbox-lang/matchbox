@@ -1,8 +1,8 @@
 class Resource {
     name: string
 
-    func drop() {
-        print("Dropped ", name)
+    drop() {
+        print("Dropped ", self.name)
     }
 }
 

@@ -1,0 +1,33 @@
+class Person {
+    name: string
+    age: i32
+
+    init(name, age) {
+        self.name = trim(name)
+        self.age = age
+    }
+
+    static func new(name, age) {
+        return Person(name, age)
+    }
+
+    func birthday(self: ^Self) {
+        self.age += 1
+    }
+
+    func rename(self: ^Self, name) {
+        self.name = name
+    }
+
+    func display() {
+        print(self.name)
+    }
+
+    func tuple(self: Self) {
+        return (self.name, self.age)
+    }
+
+    drop() {
+        print("Drop...")
+    }
+}

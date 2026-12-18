@@ -9,6 +9,6 @@ type Vector[T]: Printable = (
     data: memory[T]
 )
 
-init Vector[T](self) {
+init Vector[T]() {
     self.data = alloc(T)
 }

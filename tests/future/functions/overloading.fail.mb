@@ -2,20 +2,25 @@ class Point {
     x: i32
     y: i32
 
-    func init(x: i32) {
-        self(x, x)
+    init(n: i32) {
+        self(n, n)
     }
 
-    func clone() -> Point {
-        return Point(x, y)
+    drop() {
+        print(self.x, self.y)
     }
 
-    func drop() {
-        print(x, y)
+    func clone() -> Self {
+        return Point(self.x, self.y)
     }
 
-    func += (p: Point) {
-        x += p.x
-        y += p.y
+    func reset(self: ^Self) {
+        self.x = 0
+        self.y = 0
+    }
+
+    func += (other) {
+        self.x += other.x
+        self.y += other.y
     }
 }

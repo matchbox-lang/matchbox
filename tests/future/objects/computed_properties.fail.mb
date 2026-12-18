@@ -2,10 +2,10 @@ class Timer {
     seconds: f32
 
     get minutes {
-        return seconds / 60
+        return self.seconds / 60
     }
 
     set minutes(n) {
-        seconds = n * 60
+        self.seconds = n * 60
     }
 }

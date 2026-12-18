@@ -837,22 +837,33 @@ void record_return_initializations(Analyzer* analyzer)
     free_ownership_states(&states);
 }
 
+static void release_reference_dead_on_branch(Analyzer* analyzer, ASTNode* symbol, ASTNode* branch, ASTNode* binding)
+{
+    if (!is_binding_node(symbol) || !symbol->binding.reference_access_active) {
+        return;
+    }
+
+    if (analyzer->repl_mode && is_top_level_scope(symbol->binding.scope)) {
+        return;
+    }
+
+    StringObject* id = symbol->binding.id;
+
+    if (branch_uses_reference(branch, id, binding) || continuation_uses_reference(analyzer, id)) {
+        return;
+    }
+
+    release_reference_access(analyzer, symbol);
+}
+
 void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNode* branch, ASTNode* binding)
 {
-    for (size_t i = 0; i < count_vector(states); i++) {
+    size_t count = count_vector(states);
+
+    for (size_t i = 0; i < count; i++) {
         OwnershipState* state = get_vector_at(states, i);
-        ASTNode* symbol = state->symbol;
 
-        if (!is_binding_node(symbol) || !symbol->binding.reference_access_active) {
-            continue;
-        }
-
-        StringObject* id = symbol->binding.id;
-        if (branch_uses_reference(branch, id, binding) || continuation_uses_reference(analyzer, id)) {
-            continue;
-        }
-
-        release_reference_access(analyzer, symbol);
+        release_reference_dead_on_branch(analyzer, state->symbol, branch, binding);
     }
 }
 

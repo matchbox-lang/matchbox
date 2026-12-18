@@ -234,14 +234,14 @@ static void analyze_submissions(Analyzer* analyzer, const Vector* submission_bou
     for (size_t i = 0; i < submission_boundaries->count; i++) {
         nodes->count = (size_t)(uintptr_t)submission_boundaries->data[i];
 
-        analyze(analyzer, start);
+        analyze(analyzer, start, true);
 
         start = nodes->count;
     }
 
     nodes->count = count;
 
-    analyze(analyzer, start);
+    analyze(analyzer, start, true);
 }
 
 void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, Vector* functions)

@@ -13,6 +13,7 @@ typedef struct Analyzer
 {
     ASTNode* top_level;
     bool aggregate_projection;
+    bool repl_mode;
     Vector array_types;
     Vector nominal_types;
     Vector tuple_types;
@@ -28,7 +29,7 @@ typedef struct Analyzer
     LoopPath* loop_path;
 } Analyzer;
 
-bool analyze(Analyzer* analyzer, size_t start);
+bool analyze(Analyzer* analyzer, size_t start, bool repl_mode);
 void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes);
 void analyze_node(Analyzer* analyzer, ASTNode* ast);
 void init_analyzer(Analyzer* analyzer, ASTNode* ast);

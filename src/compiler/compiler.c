@@ -208,7 +208,7 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
         return false;
     }
 
-    analyze(&compiler->analyzer, start);
+    analyze(&compiler->analyzer, start, compiler->repl_mode);
 
     if (compiler->test_mode) {
         select_test_statements(compiler);

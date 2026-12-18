@@ -17,7 +17,19 @@
 #include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
 
-static void analyze_pending_nodes(Analyzer* analyzer, Vector* nodes, size_t start, ReferenceLifetimes* lifetimes)
+static void release_finished_references(Analyzer* analyzer, ASTNode* ast, size_t position)
+{
+    ReferenceLifetimes* lifetimes = analyzer->reference_lifetimes;
+
+    if (!lifetimes) {
+        return;
+    }
+
+    schedule_reference_release(lifetimes, ast, position);
+    release_inactive_reference_access(analyzer, &lifetimes->releases[position]);
+}
+
+static void analyze_pending_nodes(Analyzer* analyzer, Vector* nodes, size_t start)
 {
     for (size_t i = start; i < nodes->count; i++) {
         ASTNode* ast = get_vector_at(nodes, i);
@@ -25,12 +37,11 @@ static void analyze_pending_nodes(Analyzer* analyzer, Vector* nodes, size_t star
         analyzer->next_node = i + 1;
 
         analyze_node(analyzer, ast);
-        schedule_reference_release(lifetimes, ast, i);
-        release_inactive_reference_access(analyzer, &lifetimes->releases[i]);
+        release_finished_references(analyzer, ast, i);
     }
 }
 
-static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start)
+static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start, bool track_lifetimes)
 {
     size_t count = count_vector(nodes);
 
@@ -45,24 +56,27 @@ static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start)
     Vector* previous_nodes = analyzer->current_nodes;
     size_t previous_next = analyzer->next_node;
 
-    init_reference_lifetimes(&lifetimes, nodes, start);
+    if (track_lifetimes) {
+        init_reference_lifetimes(&lifetimes, nodes, start);
+    }
 
-    analyzer->reference_lifetimes = &lifetimes;
-
-    analyze_pending_nodes(analyzer, nodes, start, &lifetimes);
-
+    analyzer->reference_lifetimes = track_lifetimes ? &lifetimes : NULL;
+    analyze_pending_nodes(analyzer, nodes, start);
     analyzer->reference_lifetimes = previous_lifetimes;
     analyzer->current_nodes = previous_nodes;
     analyzer->next_node = previous_next;
 
-    free_reference_lifetimes(&lifetimes, count);
+    if (track_lifetimes) {
+        free_reference_lifetimes(&lifetimes, count);
+    }
 }
 
-bool analyze(Analyzer* analyzer, size_t start)
+bool analyze(Analyzer* analyzer, size_t start, bool repl_mode)
 {
     analyzer->current_scope = analyzer->top_level->compound.scope;
-    
-    analyze_nodes(analyzer, &analyzer->top_level->compound.statements, start);
+    analyzer->repl_mode = repl_mode;
+
+    analyze_nodes(analyzer, &analyzer->top_level->compound.statements, start, !repl_mode);
     validate_constant_expressions(analyzer->top_level, start);
     discard_transient_tuple_references(analyzer);
 
@@ -71,7 +85,7 @@ bool analyze(Analyzer* analyzer, size_t start)
 
 void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes)
 {
-    analyze_nodes(analyzer, nodes, 0);
+    analyze_nodes(analyzer, nodes, 0, true);
 }
 
 void analyze_node(Analyzer* analyzer, ASTNode* ast)
@@ -165,6 +179,7 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
 
     analyzer->top_level = ast;
     analyzer->aggregate_projection = false;
+    analyzer->repl_mode = false;
     analyzer->function = NULL;
     analyzer->current_scope = ast->compound.scope;
     analyzer->constant_scope = NULL;

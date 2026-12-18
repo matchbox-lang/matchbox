@@ -51,7 +51,7 @@ ASTNode* analyze_source(const char* source)
         unexpected_end_of_input_error(parser.current_token);
     }
 
-    analyze(&analyzer, 0);
+    analyze(&analyzer, 0, false);
 
     return ast;
 }

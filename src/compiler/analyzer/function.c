@@ -97,7 +97,13 @@ static void apply_argument_literal_type(ASTNode* argument, Type type)
     apply_literal_type(argument, type);
 }
 
-static void validate_variable_argument_origin(ASTNode* origin, Type target, Token token)
+static _Noreturn void variable_parameter_binding_error(Token name, Token call)
+{
+    fatal_source_error(call.line, call.column, "Variable parameter %.*s requires a variable binding",
+        (int)name.length, name.chars);
+}
+
+static void validate_variable_argument_origin(ASTNode* origin, Type target, Token name, Token token)
 {
     if (is_binding_node(origin) && origin->binding.binding_type != BindingMutable) {
         Token binding = origin->binding.token;
@@ -115,11 +121,11 @@ static void validate_variable_argument_origin(ASTNode* origin, Type target, Toke
     origin_type = get_reference_target_type(origin_type);
 
     if (!types_equal(origin_type, target)) {
-        semantic_token_error("Variable parameter requires a reference to a whole binding in call to ", token);
+        variable_parameter_binding_error(name, token);
     }
 }
 
-static void validate_variable_argument(ASTNode* argument, Token token)
+static void validate_variable_argument(ASTNode* argument, Token name, Token token)
 {
     Vector* origins = get_reference_origins_from_expression(argument);
 
@@ -131,7 +137,7 @@ static void validate_variable_argument(ASTNode* argument, Token token)
     target = get_reference_target_type(target);
 
     for (size_t i = 0; i < origins->count; i++) {
-        validate_variable_argument_origin(origins->data[i], target, token);
+        validate_variable_argument_origin(origins->data[i], target, name, token);
     }
 }
 
@@ -144,12 +150,16 @@ static void validate_function_argument(ASTNode* argument, ASTNode* parameter, To
     bool compatible_reference = parameter_accepts_argument_reference(parameter, argument);
     bool compatible_value = parameter_accepts_argument_type(parameter, argument);
 
+    if (parameter->parameter.variable && !compatible_reference) {
+        variable_parameter_binding_error(parameter->parameter.token, token);
+    }
+
     if (!compatible_value || !compatible_reference) {
         semantic_token_error("Invalid arguments to function ", token);
     }
 
     if (parameter->parameter.variable) {
-        validate_variable_argument(argument, token);
+        validate_variable_argument(argument, parameter->parameter.token, token);
     }
 }
 

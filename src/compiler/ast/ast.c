@@ -906,13 +906,30 @@ bool is_generic_function(const ASTNode* function)
     return generics && generics->bindings.names.count && !generics->template;
 }
 
+static bool is_variable_argument(ASTNode* argument)
+{
+    while (argument->type == ASTConstructorCall) {
+        argument = argument->constructor_call.expr;
+    }
+
+    if (is_prefix(argument)) {
+        return argument->prefix.operator.type == TokenCircumflex;
+    }
+
+    if (!is_identifier(argument)) {
+        return false;
+    }
+
+    return is_variable_parameter(argument->identifier.symbol);
+}
+
 bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
 {
     ReferenceType source = get_reference_type(argument);
     ReferenceType destination = get_parameter_argument_reference(parameter);
 
     if (is_variable_parameter(parameter)) {
-        return source == RefExclusive;
+        return source == RefExclusive && is_variable_argument(argument);
     }
 
     if (source == RefNone || destination == RefNone || source == destination) {

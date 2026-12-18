@@ -25,9 +25,8 @@ test "variable parameters" {
     assert(counter == 100)
 
     var wide: i64 = 4294967296
-    let reference = ^wide
 
-    increment_generic(reference)
+    increment_generic(^wide)
     assert(wide == 4294967297)
 
     var values = [1, 2]

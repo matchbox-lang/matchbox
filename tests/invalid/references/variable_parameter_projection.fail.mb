@@ -3,6 +3,5 @@ func replace(var n: ^i32) {
 }
 
 var values = [1, 2]
-let reference = ^values[0]
 
-replace(reference)
+replace(^values[0])

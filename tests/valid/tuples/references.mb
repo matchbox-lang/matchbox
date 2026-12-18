@@ -18,7 +18,7 @@ test "tuple reference returns" {
 test "tuple reference destructuring" {
     var value = 10
     let tuple = (^value, true)
-    let reference, flag = tuple
+    var reference, flag = tuple
     
     reference += 2
 

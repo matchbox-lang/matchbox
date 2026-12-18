@@ -12,7 +12,7 @@ test "nominal reference types" {
     let reference: Ref[u64] = &value
     let wrapped: WrappedRef[u64] = Wrapped[Ref[u64]](reference)
     var mutable: u64 = 8
-    let unique = Unique[u64](^mutable)
+    var unique = Unique[u64](^mutable)
 
     assert(is_seven(reference))
     assert(wrapped == 7)

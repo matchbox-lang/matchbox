@@ -1,4 +1,4 @@
 var value = 10
-let reference = ^value
+var reference = ^value
 
 reference += value

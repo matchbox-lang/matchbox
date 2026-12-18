@@ -15,7 +15,7 @@ func update_wide(integer: ^i64, floating: ^f64, increment: i16) {
 
 func local_reference() {
     var value: usize = 10
-    let reference = ^value
+    var reference = ^value
 
     reference += 2
     reference *= 3
@@ -56,7 +56,7 @@ test "compound reference parameters" {
         exit(1)
     }
 
-    let global_reference = ^value
+    var global_reference = ^value
 
     global_reference += 2
 

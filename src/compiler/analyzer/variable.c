@@ -88,10 +88,9 @@ static void validate_assignment_rebinding(ASTNode* ast, ASTNode* symbol, Referen
     }
 
     Type type = get_node_representation(symbol);
-    bool aggregate = is_aggregate_type(type.kind);
-    bool mutates_value = compound && (aggregate || reference != RefNone);
+    bool mutates_aggregate = compound && is_aggregate_type(type.kind);
 
-    if (!mutates_value && is_binding_node(symbol) && symbol->binding.binding_type != BindingMutable
+    if (!mutates_aggregate && is_binding_node(symbol) && symbol->binding.binding_type != BindingMutable
         && symbol->binding.binding_state != BindingUninitialized) {
         semantic_token_error("Cannot reassign fixed binding ", ast->assignment.token);
     }

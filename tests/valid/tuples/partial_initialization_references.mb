@@ -5,7 +5,7 @@ test "initialize references" {
     value.item = ^number
     value.flag = true
     
-    let reference, _ = value
+    var reference, _ = value
 
     reference += 5
 

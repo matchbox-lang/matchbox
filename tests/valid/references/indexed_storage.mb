@@ -18,8 +18,8 @@ test "indexed references preserve adjacent storage" {
     var bytes: i8[3] = [1, -2, 3]
     var position: usize = 1
     var point = (x: 10, y: 20)
-    let item = ^bytes[position]
-    let field = ^point.x
+    var item = ^bytes[position]
+    var field = ^point.x
 
     assert(item == -2)
     item += 5

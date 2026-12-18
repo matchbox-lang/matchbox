@@ -2,7 +2,7 @@ test "destructuring reference moves" {
     var first = 1
     var second = 2
     let tuple = (exclusive: ^first, shared: &second, flag: true)
-    let exclusive, shared, flag = tuple
+    var exclusive, shared, flag = tuple
 
     exclusive += 10
 

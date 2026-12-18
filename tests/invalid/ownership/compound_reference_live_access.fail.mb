@@ -1,6 +1,7 @@
 var value = 10
-let reference = ^value
+var reference = ^value
 
 reference += 1
 value += 1
+
 print(reference)

@@ -6,7 +6,7 @@ func flag() -> bool {
 }
 
 test "preserve moved reference" {
-    let reference = value[0]
+    var reference = value[0]
     let enabled = flag()
 
     reference += 5

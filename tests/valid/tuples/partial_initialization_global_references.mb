@@ -8,7 +8,7 @@ func initialize_reference() {
 
 test "initialize global reference" {
     initialize_reference()
-    let reference, _ = value
+    var reference, _ = value
 
     reference += 5
 

@@ -4,7 +4,7 @@ test "tuple initializer references" {
     let shared = 10
     let exclusive = 20
     let tuple = References(&shared, ^exclusive)
-    let first, second = tuple
+    var first, second = tuple
 
     second += 5
 

@@ -17,7 +17,7 @@ test "tuple partial moves" {
 test "tuple reference moves" {
     var value = 1
     let tuple = (^value, true)
-    let reference = tuple[0]
+    var reference = tuple[0]
     
     reference += 1
 

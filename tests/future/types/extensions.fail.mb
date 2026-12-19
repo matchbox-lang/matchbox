@@ -12,7 +12,7 @@ init Rect(n) {
 }
 
 func Rect.print_area() {
-    print(self.w * self.h)
+    print(self.area)
 }
 
 func Rect += (n) {

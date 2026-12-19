@@ -93,34 +93,40 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
 
     analyzer->aggregate_projection = previous;
 
-    Type array_type = get_node_data_type(ast->index.target);
-    Type array_type_base = get_type_representation(array_type);
+    Type source_type = get_node_data_type(ast->index.target);
+    Type source_base = get_type_representation(source_type);
     Type index_type = get_node_data_type(ast->index.index);
-    Type index_type_base = get_type_representation(index_type);
+    Type index_base = get_type_representation(index_type);
     uint64_t value = 0;
     ast->index.constant = evaluate_integer_constant(ast->index.index, &value);
     ASTNode* constant_expression = get_index_constant_expression(ast->index.index);
     bool compatible = is_compatible_index(ast, index_type, constant_expression);
-    bool negative = is_signed_integer_type(index_type_base.kind) && (int64_t)value < 0;
+    bool negative = is_signed_integer_type(index_base.kind) && (int64_t)value < 0;
 
-    if (array_type_base.kind == TypeTuple) {
-        analyze_tuple_index(analyzer, ast, array_type, value);
+    if (source_base.kind == TypeTuple) {
+        analyze_tuple_index(analyzer, ast, source_type, value);
 
         return;
     }
 
-    if (!is_contiguous_type(array_type_base.kind)) {
-        semantic_error("Indexing requires an array", ast->index.token);
+    if (!is_contiguous_type(source_base.kind)) {
+        const char* name = get_data_type_name(source_base);
+        Token token = ast->index.token;
+
+        fatal_source_error(token.line, token.column, "Type %s does not support indexing", name);
     }
 
     if (!compatible || get_reference_type(ast->index.index) != RefNone) {
-        semantic_error("Array index requires usize", ast->index.token);
+        const char* name = get_data_type_name(source_type);
+        Token token = ast->index.token;
+
+        fatal_source_error(token.line, token.column, "Type %s requires a usize index", name);
     }
 
-    const ArrayType* info = array_type_base.array;
+    const ArrayType* info = source_base.array;
     ast->index.type_id = info->element_type;
 
-    if (is_slice_type(array_type_base.kind)) {
+    if (is_slice_type(source_base.kind)) {
         ast->index.constant = false;
 
         return;

@@ -75,6 +75,7 @@ static bool is_initializer_type_token(TokenType type)
         case TokenIdentifier:
         case TokenLparen:
         case TokenLsquare:
+        case TokenKeywordReadonly:
         case TokenRparen:
         case TokenRsquare:
             return true;

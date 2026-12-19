@@ -1,0 +1,33 @@
+type Person = (readonly i32, string)
+type Pair = (i32, readonly i32)
+type Frozen = (readonly i32[2],)
+
+test "readonly unnamed fields" {
+    var person = Person(100, "John")
+
+    person[1] = "James"
+
+    assert(person[0] == 100)
+    assert(person[1] == "James")
+}
+
+test "readonly trailing field" {
+    var pair = Pair(1, 2)
+    
+    pair[0] = 3
+
+    assert(pair[0] == 3)
+    assert(pair[1] == 2)
+}
+
+test "readonly single field" {
+    let frozen = Frozen([1, 2])
+
+    assert(frozen[0][1] == 2)
+}
+
+test "readonly tuple constructor" {
+    let single = (readonly i32,)(7)
+
+    assert(single[0] == 7)
+}

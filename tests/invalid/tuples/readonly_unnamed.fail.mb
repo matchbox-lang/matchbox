@@ -1,0 +1,5 @@
+type Person = (readonly i32, string)
+
+var person = Person(100, "John")
+
+person[0] = 200

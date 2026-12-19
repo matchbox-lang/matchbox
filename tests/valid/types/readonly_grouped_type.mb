@@ -1,0 +1,8 @@
+type Number = (readonly i32)
+
+test "readonly grouped type" {
+    var value = Number(7)
+    value = Number(8)
+
+    assert(i32(value) == 8)
+}

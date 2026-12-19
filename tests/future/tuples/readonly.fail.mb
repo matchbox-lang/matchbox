@@ -1,6 +1,0 @@
-type Foo = (readonly i32, string)
-
-var foo = Foo(10, "John")
-
-foo[0] = 20      // Error
-foo[1] = "James" // OK

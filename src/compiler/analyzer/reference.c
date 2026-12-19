@@ -367,7 +367,8 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
     const Vector* binding_tuple_references = get_tuple_references(analyzer, binding);
 
     if (binding_tuple_references->count && get_reference_type(binding) == RefNone) {
-        activate_tuple_access(analyzer, binding);
+        validate_tuple_value_references(analyzer, expression, binding->binding.token);
+        activate_merged_tuple_access(analyzer, binding);
 
         return;
     }

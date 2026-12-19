@@ -5,7 +5,6 @@
 #include "compiler/analyzer/analyzer.h"
 
 void activate_merged_tuple_access(Analyzer* analyzer, ASTNode* binding);
-void activate_tuple_access(Analyzer* analyzer, ASTNode* binding);
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast);
 void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast);
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
@@ -20,5 +19,6 @@ void set_tuple_binding_references(Analyzer* analyzer, ASTNode* binding, ASTNode*
 void set_tuple_call_references(Analyzer* analyzer, ASTNode* caller, ASTNode* callee);
 void track_tuple_return(Analyzer* analyzer, ASTNode* ast);
 void validate_tuple_prefix(Token operator, Type type);
+void validate_tuple_value_references(Analyzer* analyzer, ASTNode* value, Token token);
 
 #endif

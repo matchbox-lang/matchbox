@@ -1,0 +1,11 @@
+var a = 1
+var b = 2
+var swap = false
+
+let pair = if swap {
+    (x: (^a, true), y: ^a)
+} else {
+    (x: (^a, false), y: ^b)
+}
+
+print(pair)

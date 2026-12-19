@@ -139,8 +139,14 @@ static void eliminate_compile_time_functions(Compiler* compiler)
     compile_statement_bytecode(compiler, compile_top_level_statements);
 }
 
-static void retain_test_statement(Compiler* compiler, ASTNode* ast, size_t* retained)
+static void retain_test_statement(Compiler* compiler, ASTNode* ast, size_t* retained, bool before_test)
 {
+    if (before_test) {
+        compiler->ast->compound.statements.data[(*retained)++] = ast;
+
+        return;
+    }
+
     switch (ast->type) {
         case ASTFunctionDefinition:
         case ASTBinding:
@@ -180,7 +186,9 @@ static void select_test_statements(Compiler* compiler)
     for (size_t i = 0; i < count; i++) {
         ASTNode* ast = nodes->data[i];
 
-        retain_test_statement(compiler, ast, &retained);
+        bool before_test = i < compiler->test_index;
+
+        retain_test_statement(compiler, ast, &retained, before_test);
     }
 
     nodes->count = retained;

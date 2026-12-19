@@ -4,6 +4,7 @@
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/binding.h"
@@ -420,6 +421,7 @@ void merge_branch_reference(Analyzer* analyzer, ASTNode* ast, ASTNode* result, b
     Type value_type = get_node_data_type(result);
     size_t leaves = count_type_leaves(value_type);
 
+    validate_tuple_value_references(analyzer, result, token);
     copy_tuple_references(analyzer, ast, result, 0, 0, leaves);
 }
 

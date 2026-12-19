@@ -15,8 +15,10 @@ func update() {
     pair.extra = ^d
 }
 
-update()
+test "assign field after global setup" {
+    update()
 
-assert(pair.x == 1)
-assert(pair.y == 2)
-assert(pair.extra == 4)
+    assert(pair.x == 1)
+    assert(pair.y == 2)
+    assert(pair.extra == 4)
+}

@@ -1,0 +1,31 @@
+test "conditional tuple fields" {
+    var a = 1
+    var b = 2
+    var swap = false
+    
+    var pair = if swap {
+        (x: ^b, y: ^a, flag: false)
+    } else {
+        (x: ^a, y: ^b, flag: false)
+    }
+
+    pair.flag = true
+    
+    assert(pair.x == 1)
+    assert(pair.y == 2)
+    assert(pair.flag)
+}
+
+test "match tuple fields" {
+    var a = 1
+    var b = 2
+    var swap = false
+
+    var pair = match swap {
+        case true: (x: ^b, y: ^a)
+        case false: (x: ^a, y: ^b)
+    }
+
+    assert(pair.x == 1)
+    assert(pair.y == 2)
+}

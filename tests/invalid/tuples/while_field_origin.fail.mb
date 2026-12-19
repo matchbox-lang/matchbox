@@ -1,0 +1,12 @@
+var a = 1
+var b = 2
+var count = 0
+var pair = (x: ^a, flag: true)
+
+while count < 2 {
+    print(b)
+    pair.x = ^b
+    count += 1
+}
+
+print(pair.x)

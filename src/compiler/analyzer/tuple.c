@@ -134,7 +134,7 @@ static void validate_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefe
     semantic_error("Conflicting references in tuple", token);
 }
 
-static void activate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, TupleReference* access)
+static void validate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, const TupleReference* access)
 {
     Scope* origin_scope = get_scope(access->origin);
     Scope* scope = get_scope(binding);
@@ -148,7 +148,31 @@ static void activate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, 
     }
 
     validate_reference_binding_access(access->origin, access->reference, binding->binding.token);
+}
+
+static void activate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, const TupleReference* access)
+{
+    validate_tuple_element_access(analyzer, binding, access);
     adjust_reference_access_count(access->origin, access->reference, 1);
+}
+
+static void activate_tuple_access_in_range(Analyzer* analyzer, ASTNode* binding, TupleReference* access, size_t start,
+    size_t leaves)
+{
+    if (!tuple_reference_in_range(access, start, leaves)) {
+        return;
+    }
+
+    activate_tuple_element_access(analyzer, binding, access);
+}
+
+static void activate_tuple_region_access(Analyzer* analyzer, ASTNode* binding, size_t start, size_t leaves)
+{
+    const Vector* references = get_tuple_references(analyzer, binding);
+
+    for (size_t i = 0; i < references->count; i++) {
+        activate_tuple_access_in_range(analyzer, binding, references->data[i], start, leaves);
+    }
 }
 
 static void initialize_tuple_parameter_element(Analyzer* analyzer, ASTNode* parameter, TupleElement element,
@@ -288,7 +312,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
 
     ASTNode* owner = get_root_binding(ast->index.target);
     const Vector* replacement = get_tuple_references(analyzer, ast->index.value);
-    const Vector* previous = get_tuple_references(analyzer, ast->index.target);
+    const Vector* previous = get_tuple_references(analyzer, ast);
 
     if (!previous->count && !replacement->count && get_reference_type(ast) == RefNone) {
         return;
@@ -307,12 +331,15 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     size_t leaves = count_tuple_element_leaves(element);
     element.leaf_offset = offset;
 
-    if (owner->binding.reference_access_active) {
-        release_reference_access(analyzer, owner);
-    }
-
     remove_tuple_references(analyzer, owner, offset, leaves);
     collect_tuple_element_references(analyzer, owner, ast->index.value, element);
+
+    if (owner->binding.reference_access_active) {
+        activate_tuple_region_access(analyzer, owner, offset, leaves);
+
+        return;
+    }
+
     activate_tuple_access(analyzer, owner);
 }
 
@@ -350,6 +377,26 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
     for (size_t i = 0; i < count; i++) {
         collect_tuple_element_references(analyzer, ast, ast->tuple.elements.data[i], tuple->elements[i]);
     }
+}
+
+void activate_merged_tuple_access(Analyzer* analyzer, ASTNode* binding)
+{
+    const Vector* references = get_tuple_references(analyzer, binding);
+    if (!references->count) {
+        return;
+    }
+
+    // Each outcome was validated independently, so only check access held outside the tuple
+    for (size_t i = 0; i < references->count; i++) {
+        validate_tuple_element_access(analyzer, binding, references->data[i]);
+    }
+
+    for (size_t i = 0; i < references->count; i++) {
+        const TupleReference* access = references->data[i];
+        adjust_reference_access_count(access->origin, access->reference, 1);
+    }
+
+    binding->binding.reference_access_active = true;
 }
 
 void activate_tuple_access(Analyzer* analyzer, ASTNode* binding)

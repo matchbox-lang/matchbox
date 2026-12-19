@@ -1,0 +1,29 @@
+test "assign fields after branches" {
+    var a = 1
+    var b = 2
+    var c = 3
+    var d = 4
+    var swap = false
+    var pair: (x: ^i32, y: ^i32, extra: ^i32, flag: bool)
+
+    if swap {
+        pair = (x: ^b, y: ^a, extra: ^c, flag: false)
+    } else {
+        pair = (x: ^a, y: ^b, extra: ^c, flag: false)
+    }
+
+    pair.flag = true
+    assert(pair.flag)
+
+    match swap {
+        case true:
+            pair = (x: ^a, y: ^b, extra: ^c, flag: false)
+        case false:
+            pair = (x: ^b, y: ^a, extra: ^c, flag: false)
+    }
+
+    pair.extra = ^d
+    assert(pair.x == 2)
+    assert(pair.y == 1)
+    assert(pair.extra == 4)
+}

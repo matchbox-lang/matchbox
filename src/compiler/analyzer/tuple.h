@@ -4,6 +4,7 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/analyzer.h"
 
+void activate_merged_tuple_access(Analyzer* analyzer, ASTNode* binding);
 void activate_tuple_access(Analyzer* analyzer, ASTNode* binding);
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast);
 void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast);

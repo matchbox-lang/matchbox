@@ -1,0 +1,14 @@
+var a = 1
+var b = 2
+var pair = (x: ^a, flag: true)
+
+for item in [1, 2] {
+    print(b)
+
+    if item == 1 {
+        pair.x = ^b
+        continue
+    }
+}
+
+print(pair.x)

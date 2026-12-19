@@ -1,6 +1,7 @@
 #include "compiler/analyzer/tuple_reference.h"
 #include "common/memory.h"
 #include "common/string_view.h"
+#include "compiler/analyzer/reference.h"
 #include "compiler/ast/predicate.h"
 
 typedef struct TupleReferenceState
@@ -44,15 +45,20 @@ static bool tuple_references_equal(const TupleReference* left, const TupleRefere
     return left->leaf_offset == right->leaf_offset && left->origin_leaf_offset == right->origin_leaf_offset;
 }
 
-static void append_tuple_reference(Vector* references, TupleReference access)
+static bool contains_tuple_reference(const Vector* references, const TupleReference* access)
 {
     size_t index = 0;
 
-    while (index < references->count && !tuple_references_equal(references->data[index], &access)) {
+    while (index < references->count && !tuple_references_equal(references->data[index], access)) {
         index++;
     }
 
-    if (index < references->count) {
+    return index < references->count;
+}
+
+static void append_tuple_reference(Vector* references, TupleReference access)
+{
+    if (contains_tuple_reference(references, &access)) {
         return;
     }
 
@@ -62,20 +68,10 @@ static void append_tuple_reference(Vector* references, TupleReference access)
     push_vector_item(references, copy);
 }
 
-static void retain_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access,
-    size_t start, size_t leaves)
-{
-    if (access.leaf_offset >= start && access.leaf_offset - start < leaves) {
-        return;
-    }
-
-    add_tuple_reference(analyzer, ast, access);
-}
-
 static void copy_tuple_reference(Analyzer* analyzer, ASTNode* destination, TupleReference access, size_t start,
     size_t offset, size_t leaves)
 {
-    if (access.leaf_offset < start || access.leaf_offset - start >= leaves) {
+    if (!tuple_reference_in_range(&access, start, leaves)) {
         return;
     }
 
@@ -120,6 +116,28 @@ static void discard_transient_tuple_reference_bucket(Analyzer* analyzer, TableIt
 
         item = next;
     }
+}
+
+static void release_removed_tuple_reference(TupleReference* access, bool active)
+{
+    if (active) {
+        adjust_reference_access_count(access->origin, access->reference, -1);
+    }
+
+    free_memory(access);
+}
+
+static size_t retain_tuple_reference(Vector* references, size_t kept, TupleReference* access, bool remove, bool active)
+{
+    if (remove) {
+        release_removed_tuple_reference(access, active);
+
+        return kept;
+    }
+
+    references->data[kept] = access;
+
+    return kept + 1;
 }
 
 void add_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleReference access)
@@ -232,17 +250,21 @@ void remove_tuple_references(Analyzer* analyzer, ASTNode* ast, size_t start, siz
         return;
     }
 
-    Vector previous = state->references;
+    Vector* references = &state->references;
+    bool active = is_binding_node(ast) && ast->binding.reference_access_active;
+    size_t kept = 0;
 
-    init_vector(&state->references);
-
-    for (size_t i = 0; i < previous.count; i++) {
-        TupleReference access = *(TupleReference*)previous.data[i];
-
-        retain_tuple_reference(analyzer, ast, access, start, leaves);
+    for (size_t i = 0; i < references->count; i++) {
+        TupleReference* access = references->data[i];
+        bool remove = tuple_reference_in_range(access, start, leaves);
+        kept = retain_tuple_reference(references, kept, access, remove, active);
     }
 
-    free_tuple_reference_vector(&previous);
+    references->count = kept;
+
+    if (active && !kept) {
+        ast->binding.reference_access_active = false;
+    }
 }
 
 void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* source)
@@ -256,6 +278,22 @@ void set_tuple_reference_vector(Analyzer* analyzer, ASTNode* ast, const Vector* 
     Vector* destination = create_tuple_references(analyzer, ast);
 
     copy_tuple_reference_vector(destination, source);
+}
+
+bool tuple_reference_in_range(const TupleReference* access, size_t start, size_t leaves)
+{
+    return access->leaf_offset >= start && access->leaf_offset - start < leaves;
+}
+
+bool tuple_reference_vector_includes(const Vector* references, const Vector* subset)
+{
+    size_t index = 0;
+
+    while (index < subset->count && contains_tuple_reference(references, subset->data[index])) {
+        index++;
+    }
+
+    return index == subset->count;
 }
 
 bool tuple_reference_vectors_equal(const Vector* left, const Vector* right)

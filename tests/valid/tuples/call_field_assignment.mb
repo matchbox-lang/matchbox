@@ -1,0 +1,22 @@
+var a = 1
+var b = 2
+var c = 3
+var d = 4
+var swap = false
+var pair: (x: ^i32, y: ^i32, extra: ^i32)
+
+if swap {
+    pair = (x: ^b, y: ^a, extra: ^c)
+} else {
+    pair = (x: ^a, y: ^b, extra: ^c)
+}
+
+func update() {
+    pair.extra = ^d
+}
+
+update()
+
+assert(pair.x == 1)
+assert(pair.y == 2)
+assert(pair.extra == 4)

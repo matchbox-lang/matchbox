@@ -88,7 +88,7 @@ static bool apply_aggregate_move_effects(Analyzer* analyzer, ASTNode* symbol, co
     return partial;
 }
 
-static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionEffects* effects)
+static void consume_binding_move_effect(Analyzer* analyzer, ASTNode* symbol)
 {
     bool active = is_binding_node(symbol) && symbol->binding.reference_access_active;
 
@@ -96,10 +96,15 @@ static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, cons
         release_reference_access(analyzer, symbol);
     }
 
+    set_moved_state(symbol, true);
+}
+
+static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, const FunctionEffects* effects)
+{
     bool partial = apply_aggregate_move_effects(analyzer, symbol, effects);
 
     if (!partial) {
-        set_moved_state(symbol, true);
+        consume_binding_move_effect(analyzer, symbol);
 
         return;
     }
@@ -108,10 +113,6 @@ static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, cons
 
     if (!moves->count) {
         initialize_variable(symbol);
-    }
-
-    if (active) {
-        activate_tuple_access(analyzer, symbol);
     }
 }
 
@@ -142,7 +143,7 @@ static void apply_tuple_reference_effect(Analyzer* analyzer, const TupleReferenc
     }
 
     set_tuple_reference_vector(analyzer, symbol, &effect->references);
-    activate_tuple_access(analyzer, symbol);
+    activate_merged_tuple_access(analyzer, symbol);
 }
 
 static void apply_function_tuple_references(Analyzer* analyzer, ASTNode* function)
@@ -263,18 +264,8 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
         semantic_error("Cannot move an element while its owner has active references", token);
     }
 
-    bool active = is_binding_node(owner) && owner->binding.reference_access_active;
-
-    if (active) {
-        release_reference_access(analyzer, owner);
-    }
-
     remove_tuple_references(analyzer, owner, offset, leaves);
     record_tuple_move(owner, offset, leaves);
-
-    if (active) {
-        activate_tuple_access(analyzer, owner);
-    }
 }
 
 static size_t count_index_leaves(ASTNode* ast)
@@ -1053,7 +1044,18 @@ static void validate_loop_tuple_moves(OwnershipState* entry, Token token)
     }
 }
 
-void validate_loop_ownership(Vector* entry_states, Token token)
+static void validate_loop_tuple_reference_origins(Analyzer* analyzer, const OwnershipState* entry, Token token)
+{
+    const Vector* references = get_tuple_references(analyzer, entry->symbol);
+
+    bool unchanged = tuple_reference_vector_includes(&entry->tuple_references, references);
+
+    if (!unchanged) {
+        semantic_error("Cannot change origin of an outer tuple reference", token);
+    }
+}
+
+void validate_loop_ownership(Analyzer* analyzer, Vector* entry_states, Token token)
 {
     size_t count = count_vector(entry_states);
 
@@ -1068,6 +1070,7 @@ void validate_loop_ownership(Vector* entry_states, Token token)
 
         validate_loop_tuple_moves(entry, token);
         validate_loop_reference_origins(entry, token);
+        validate_loop_tuple_reference_origins(analyzer, entry, token);
         validate_loop_initialization(entry, token);
     }
 }

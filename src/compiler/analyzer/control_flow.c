@@ -230,7 +230,7 @@ static void analyze_for_ownership(Analyzer* analyzer, ASTNode* ast, Type element
     capture_ownership_states(analyzer, &entry_states, analyzer->current_scope);
     copy_ownership_states(&body_states, &entry_states);
     analyze_for_body(analyzer, ast, element_type);
-    validate_loop_ownership(&entry_states, ast->for_statement.token);
+    validate_loop_ownership(analyzer, &entry_states, ast->for_statement.token);
     update_ownership_states(analyzer, &body_states);
 
     analyzer->loop_path = path.previous;
@@ -351,7 +351,7 @@ void analyze_loop_control(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Loop control requires an enclosing loop", ast->loop_control.token);
     }
 
-    validate_loop_ownership(path->entry_states, ast->loop_control.token);
+    validate_loop_ownership(analyzer, path->entry_states, ast->loop_control.token);
 }
 
 void analyze_while(Analyzer* analyzer, ASTNode* ast)
@@ -373,7 +373,7 @@ void analyze_while(Analyzer* analyzer, ASTNode* ast)
     }
 
     analyze_scoped_branch(analyzer, ast->while_statement.body, NULL, (Type){.kind = TypeVoid}, false);
-    validate_loop_ownership(&entry_states, ast->while_statement.token);
+    validate_loop_ownership(analyzer, &entry_states, ast->while_statement.token);
     update_ownership_states(analyzer, &body_states);
 
     analyzer->loop_path = path.previous;

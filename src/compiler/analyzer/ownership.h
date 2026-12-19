@@ -36,6 +36,6 @@ void restore_aggregate_element(ASTNode* ast);
 void update_ownership_states(Analyzer* analyzer, Vector* states);
 void validate_aggregate_projection(ASTNode* ast);
 void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding);
-void validate_loop_ownership(Vector* entry_states, Token token);
+void validate_loop_ownership(Analyzer* analyzer, Vector* entry_states, Token token);
 
 #endif

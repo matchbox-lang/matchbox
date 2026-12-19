@@ -269,6 +269,15 @@ ReferenceType get_reference_type(const ASTNode* ast)
     }
 }
 
+size_t* get_exclusive_access_count(ASTNode* symbol)
+{
+    if (is_parameter(symbol)) {
+        return &symbol->parameter.exclusive_access_count;
+    }
+
+    return &symbol->binding.exclusive_access_count;
+}
+
 size_t* get_shared_access_count(ASTNode* symbol)
 {
     if (is_parameter(symbol)) {
@@ -280,11 +289,9 @@ size_t* get_shared_access_count(ASTNode* symbol)
 
 bool has_exclusive_access(ASTNode* symbol)
 {
-    if (is_parameter(symbol)) {
-        return symbol->parameter.exclusive_access_active;
-    }
+    size_t* count = get_exclusive_access_count(symbol);
 
-    return symbol->binding.exclusive_access_active;
+    return *count != 0;
 }
 
 bool is_reassignable_global_reference(const ASTNode* symbol)
@@ -308,17 +315,6 @@ void merge_reference_origins(Vector* destination, Vector* source)
 
         add_reference_origin(destination, origin);
     }
-}
-
-void set_exclusive_access(ASTNode* symbol, bool active)
-{
-    if (is_parameter(symbol)) {
-        symbol->parameter.exclusive_access_active = active;
-
-        return;
-    }
-
-    symbol->binding.exclusive_access_active = active;
 }
 
 void set_expression_reference_type(ASTNode* ast, ReferenceType type)

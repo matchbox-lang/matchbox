@@ -103,7 +103,7 @@ typedef struct ASTNode
             ReferenceType reference_type;
             Vector reference_origins;
             size_t shared_access_count;
-            bool exclusive_access_active;
+            size_t exclusive_access_count;
             bool moved;
             Vector tuple_moves;
             bool reference_access_active;
@@ -255,7 +255,7 @@ typedef struct ASTNode
             ReferenceType reference_type;
             Vector reference_origins;
             size_t shared_access_count;
-            bool exclusive_access_active;
+            size_t exclusive_access_count;
             bool moved;
             Vector tuple_moves;
             ASTNode* default_value;

@@ -23,7 +23,7 @@ static void clear_variable_analysis(ASTNode* ast, Vector* functions)
     ast->binding.moved = false;
     ast->binding.tuple_moves.count = 0;
     ast->binding.shared_access_count = 0;
-    ast->binding.exclusive_access_active = false;
+    ast->binding.exclusive_access_count = 0;
     ast->binding.reference_access_active = false;
     ast->binding.reference_origins.count = 0;
     ast->binding.read_count = 0;
@@ -155,7 +155,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
         case ASTParameter:
             ast->parameter.scope = NULL;
             ast->parameter.shared_access_count = 0;
-            ast->parameter.exclusive_access_active = false;
+            ast->parameter.exclusive_access_count = 0;
             ast->parameter.moved = false;
             ast->parameter.reference_origins.count = 0;
             ast->parameter.tuple_moves.count = 0;

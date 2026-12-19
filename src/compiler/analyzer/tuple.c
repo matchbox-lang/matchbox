@@ -148,25 +148,7 @@ static void activate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, 
     }
 
     validate_reference_binding_access(access->origin, access->reference, binding->binding.token);
-
-    if (access->reference == RefShared) {
-        (*get_shared_access_count(access->origin))++;
-
-        return;
-    }
-
-    set_exclusive_access(access->origin, true);
-}
-
-static void release_tuple_element_access(TupleReference* access)
-{
-    if (access->reference == RefShared) {
-        (*get_shared_access_count(access->origin))--;
-
-        return;
-    }
-
-    set_exclusive_access(access->origin, false);
+    adjust_reference_access_count(access->origin, access->reference, 1);
 }
 
 static void initialize_tuple_parameter_element(Analyzer* analyzer, ASTNode* parameter, TupleElement element,
@@ -586,7 +568,9 @@ void release_tuple_access(Analyzer* analyzer, ASTNode* binding)
     const Vector* binding_tuple_references = get_tuple_references(analyzer, binding);
 
     for (size_t i = 0; i < binding_tuple_references->count; i++) {
-        release_tuple_element_access(binding_tuple_references->data[i]);
+        const TupleReference* access = binding_tuple_references->data[i];
+
+        adjust_reference_access_count(access->origin, access->reference, -1);
     }
 
     binding->binding.reference_access_active = false;

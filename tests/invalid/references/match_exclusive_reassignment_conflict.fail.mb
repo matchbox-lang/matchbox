@@ -1,0 +1,25 @@
+var a = 1
+var b = 2
+var c = 3
+var d = 4
+var choice = 1
+var x: ^i32
+var y: ^i32
+
+match choice {
+    case 0:
+        x = ^b
+        y = ^a
+    case 1:
+        x = ^a
+        y = ^b
+    case _:
+        x = ^c
+        y = ^b
+}
+
+x = ^d
+let z = ^b
+
+print(y)
+print(z)

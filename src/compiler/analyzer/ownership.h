@@ -11,7 +11,7 @@ typedef struct OwnershipState
     Vector tuple_references;
     Vector tuple_moves;
     size_t shared_access_count;
-    bool exclusive_access_active;
+    size_t exclusive_access_count;
     BindingState binding_state;
     bool moved;
     bool reference_access_active;

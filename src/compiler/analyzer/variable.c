@@ -191,8 +191,9 @@ static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* a
 
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
-    if (ast->assignment.operator.type == TokenEqual && is_binding_node(symbol)
-        && is_initialized(symbol) && symbol->binding.reference_access_active) {
+    bool reassigns_binding = ast->assignment.operator.type == TokenEqual && is_binding_node(symbol);
+
+    if (reassigns_binding && symbol->binding.reference_access_active) {
         release_reference_access(analyzer, symbol);
     }
 

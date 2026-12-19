@@ -1,0 +1,14 @@
+var a = 1
+var b = 2
+var run = false
+var y: &i32 = if run { &b } else { &a }
+
+while run {
+    y = &b
+    run = false
+}
+
+let z = ^a
+
+print(y)
+print(z)

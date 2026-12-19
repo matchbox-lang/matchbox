@@ -1,0 +1,16 @@
+test "partial reassignment" {
+    var a = 1
+    var b = 2
+    var condition = true
+    var x: ^i32
+
+    if condition {
+        x = ^a
+    }
+
+    x = ^b
+    let z = ^a
+
+    assert(x == 2)
+    assert(z == 1)
+}

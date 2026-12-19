@@ -175,7 +175,7 @@ static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
 
     copy_tuple_moves(moves, &state->tuple_moves);
     *get_shared_access_count(symbol) = state->shared_access_count;
-    set_exclusive_access(symbol, state->exclusive_access_active);
+    *get_exclusive_access_count(symbol) = state->exclusive_access_count;
     set_moved_state(symbol, state->moved);
 
     if (!is_binding_node(symbol)) {
@@ -210,7 +210,7 @@ static void update_ownership_state(Analyzer* analyzer, OwnershipState* state)
     copy_tuple_moves(&state->tuple_moves, moves);
 
     state->shared_access_count = *get_shared_access_count(symbol);
-    state->exclusive_access_active = has_exclusive_access(symbol);
+    state->exclusive_access_count = *get_exclusive_access_count(symbol);
     state->binding_state = get_binding_state(symbol);
     state->moved = is_moved(symbol);
     state->reference_access_active = is_binding_node(symbol)
@@ -561,8 +561,6 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
     merge_tuple_reference_vectors(&merged.tuple_references, &else_state->tuple_references);
     merge_tuple_moves(&merged.tuple_moves, &else_state->tuple_moves);
 
-    merged.shared_access_count = MAX(then_state->shared_access_count, else_state->shared_access_count);
-    merged.exclusive_access_active = then_state->exclusive_access_active || else_state->exclusive_access_active;
     merged.binding_state = merge_binding_states(then_state->binding_state, else_state->binding_state);
     merged.moved = then_state->moved || else_state->moved;
     merged.reference_access_active = then_state->reference_access_active || else_state->reference_access_active;
@@ -573,12 +571,61 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
     free_vector(&merged.tuple_moves);
 }
 
+static void adjust_binding_access_counts(ReferenceType reference, const Vector* origins, const Vector* tuple_references,
+    int change)
+{
+    if (reference != RefNone || !tuple_references->count) {
+        adjust_reference_origin_counts(origins, reference, change);
+
+        return;
+    }
+
+    for (size_t i = 0; i < tuple_references->count; i++) {
+        const TupleReference* access = tuple_references->data[i];
+
+        adjust_reference_access_count(access->origin, access->reference, change);
+    }
+}
+
+static void reconcile_binding_access_counts(Analyzer* analyzer, const OwnershipState* then_state)
+{
+    ASTNode* symbol = then_state->symbol;
+
+    if (!is_binding_node(symbol)) {
+        return;
+    }
+
+    ReferenceType reference = get_reference_type(symbol);
+
+    if (then_state->reference_access_active) {
+        adjust_binding_access_counts(reference, &then_state->reference_origins, &then_state->tuple_references, -1);
+    }
+
+    if (!symbol->binding.reference_access_active) {
+        return;
+    }
+
+    Vector* origins = get_reference_origins(symbol);
+    const Vector* references = get_tuple_references(analyzer, symbol);
+
+    adjust_binding_access_counts(reference, origins, references, 1);
+}
+
 void merge_ownership_states(Analyzer* analyzer, Vector* then_states, Vector* else_states)
 {
     size_t count = count_vector(then_states);
 
     for (size_t i = 0; i < count; i++) {
-        merge_ownership_state(analyzer, get_vector_at(then_states, i), get_vector_at(else_states, i));
+        OwnershipState* then_state = get_vector_at(then_states, i);
+        OwnershipState* else_state = get_vector_at(else_states, i);
+
+        merge_ownership_state(analyzer, then_state, else_state);
+    }
+
+    for (size_t i = 0; i < count; i++) {
+        OwnershipState* then_state = get_vector_at(then_states, i);
+
+        reconcile_binding_access_counts(analyzer, then_state);
     }
 }
 

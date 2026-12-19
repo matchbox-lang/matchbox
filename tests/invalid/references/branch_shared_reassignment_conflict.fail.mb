@@ -1,0 +1,20 @@
+var a = 1
+var b = 2
+var c = 3
+var swap = false
+var x: &i32
+var y: &i32
+
+if swap {
+    x = &b
+    y = &a
+} else {
+    x = &a
+    y = &b
+}
+
+x = &c
+let z = ^b
+
+print(y)
+print(z)

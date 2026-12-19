@@ -279,19 +279,24 @@ static void consume_reference_variable(Analyzer* analyzer, ASTNode* expression)
     set_moved_state(symbol, true);
 }
 
-void activate_reference_access(ASTNode* ast)
+void adjust_reference_access_count(ASTNode* origin, ReferenceType reference, int change)
 {
-    Vector* origins = get_reference_origins(ast);
+    size_t* count = get_exclusive_access_count(origin);
+
+    if (reference == RefShared) {
+        count = get_shared_access_count(origin);
+    }
+
+    *count += change;
+}
+
+void adjust_reference_origin_counts(const Vector* origins, ReferenceType reference, int change)
+{
     size_t count = count_vector(origins);
 
     for (size_t i = 0; i < count; i++) {
         ASTNode* origin = get_vector_at(origins, i);
-
-        if (ast->binding.reference_type == RefShared) {
-            (*get_shared_access_count(origin))++;
-        } else {
-            set_exclusive_access(origin, true);
-        }
+        adjust_reference_access_count(origin, reference, change);
     }
 }
 
@@ -371,7 +376,8 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
         consume_exclusive_reference(analyzer, expression);
     }
 
-    activate_reference_access(binding);
+    Vector* origins = get_reference_origins(binding);
+    adjust_reference_origin_counts(origins, binding->binding.reference_type, 1);
 
     binding->binding.reference_access_active = true;
 }
@@ -408,17 +414,7 @@ void release_reference_access(Analyzer* analyzer, ASTNode* reference)
     }
 
     Vector* origins = get_reference_origins(reference);
-    size_t count = count_vector(origins);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* origin = get_vector_at(origins, i);
-
-        if (reference->binding.reference_type == RefShared) {
-            (*get_shared_access_count(origin))--;
-        } else {
-            set_exclusive_access(origin, false);
-        }
-    }
+    adjust_reference_origin_counts(origins, reference->binding.reference_type, -1);
 
     reference->binding.reference_access_active = false;
 }

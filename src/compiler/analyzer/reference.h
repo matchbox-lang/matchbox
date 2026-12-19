@@ -3,7 +3,8 @@
 
 #include "compiler/analyzer/analyzer.h"
 
-void activate_reference_access(ASTNode* ast);
+void adjust_reference_access_count(ASTNode* origin, ReferenceType reference, int change);
+void adjust_reference_origin_counts(const Vector* origins, ReferenceType reference, int change);
 void analyze_reference(Analyzer* analyzer, ASTNode* ast);
 void consume_exclusive_reference(Analyzer* analyzer, ASTNode* expression);
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression);

@@ -1,0 +1,12 @@
+var values = [1, 2]
+var condition = false
+
+for value in values {
+    if condition {
+        print(value)
+    }
+
+    let reference = ^values
+
+    print(reference)
+}

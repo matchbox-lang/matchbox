@@ -11,7 +11,7 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-static bool has_unbound_type_argument(Type pattern, Vector* types);
+static bool has_unbound_type_argument(Type pattern, const Vector* types);
 static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t explicit_count);
 
 static bool has_named_generic_parameter(ASTNode* ast)
@@ -106,7 +106,6 @@ static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t
         return infer_nominal_type_argument(pattern, actual, types, explicit_count);
     }
 
-
     if (pattern.kind == TypeGeneric && pattern.generic_index < explicit_count) {
         return true;
     }
@@ -131,16 +130,7 @@ static bool infer_type_argument(Type pattern, Type actual, Vector* types, size_t
     return infer_type_argument(pattern_element, actual_element, types, explicit_count);
 }
 
-static void free_type_arguments(Vector* types)
-{
-    for (size_t i = 0; i < types->count; i++) {
-        free_memory(types->data[i]);
-    }
-
-    free_vector(types);
-}
-
-static Type* copy_call_type_argument(Vector* explicit, size_t index)
+static Type* copy_call_type_argument(const Vector* explicit, size_t index)
 {
     Type* type = allocate_zeroed_memory(1, sizeof(Type));
 
@@ -151,11 +141,8 @@ static Type* copy_call_type_argument(Vector* explicit, size_t index)
     return type;
 }
 
-static void create_type_arguments(ASTNode* caller, ASTNode* candidate, Vector* types)
+static void create_type_arguments(const Vector* explicit, size_t count, Vector* types)
 {
-    Vector* explicit = &caller->function_call.type_args;
-    size_t count = candidate->function_definition.generics->bindings.names.count;
-
     init_vector(types);
 
     for (size_t i = 0; i < count; i++) {
@@ -179,7 +166,7 @@ static bool infer_argument(ASTNode* caller, ASTNode* candidate, size_t index, Ve
     return infer_type_argument(pattern, actual, types, caller->function_call.type_args.count);
 }
 
-static bool has_unbound_nominal_argument(const NominalType* nominal, Vector* types)
+static bool has_unbound_nominal_argument(const NominalType* nominal, const Vector* types)
 {
     bool unbound = false;
 
@@ -190,16 +177,31 @@ static bool has_unbound_nominal_argument(const NominalType* nominal, Vector* typ
     return unbound;
 }
 
-static bool has_unbound_type_argument(Type pattern, Vector* types)
+static bool has_unbound_tuple_argument(const TupleType* tuple, const Vector* types)
+{
+    size_t index = 0;
+
+    while (index < tuple->count && !has_unbound_type_argument(tuple->elements[index].type, types)) {
+        index++;
+    }
+
+    return index < tuple->count;
+}
+
+static bool has_unbound_type_argument(Type pattern, const Vector* types)
 {
     if (pattern.kind == TypeNominal) {
         return has_unbound_nominal_argument(pattern.nominal, types);
     }
 
     if (pattern.kind == TypeGeneric) {
-        Type* type = types->data[pattern.generic_index];
+        const Type* type = get_vector_at(types, pattern.generic_index);
 
-        return type->kind == TypeUnknown;
+        return !type || type->kind == TypeUnknown;
+    }
+
+    if (pattern.kind == TypeTuple) {
+        return has_unbound_tuple_argument(pattern.tuple, types);
     }
 
     if (is_contiguous_type(pattern.kind) && pattern.array) {
@@ -318,6 +320,63 @@ static ASTNode* find_specialization(ASTNode* candidate, Vector* types)
     return get_vector_at(specializations, index);
 }
 
+static bool infer_constructor_arguments(ASTNode* call, Type pattern, Vector* types)
+{
+    Vector* args = &call->function_call.args;
+    const Vector* explicit = &call->function_call.type_args;
+    bool tuple = pattern.kind == TypeTuple;
+    size_t count = tuple ? pattern.tuple->count : 1;
+
+    if (args->count == 1 && count != 1) {
+        Type actual = get_node_data_type(args->data[0]);
+
+        return infer_type_argument(pattern, actual, types, explicit->count);
+    }
+
+    if (args->count != count) {
+        return false;
+    }
+
+    bool valid = true;
+
+    for (size_t i = 0; i < count && valid; i++) {
+        Type field = tuple ? pattern.tuple->elements[i].type : pattern;
+        Type actual = get_node_data_type(args->data[i]);
+        bool unbound = has_unbound_type_argument(field, explicit);
+        valid = !unbound || infer_type_argument(field, actual, types, explicit->count);
+    }
+
+    return valid;
+}
+
+static bool constructor_types_are_concrete(Vector* types)
+{
+    size_t index = 0;
+
+    while (index < types->count && is_concrete_type_argument(types->data[index])) {
+        index++;
+    }
+
+    return index == types->count;
+}
+
+static bool infer_single_tuple_constructor(ASTNode* call, Type pattern, size_t count, Vector* types)
+{
+    if (pattern.kind != TypeTuple || pattern.tuple->count != 1 || call->function_call.args.count != 1) {
+        return false;
+    }
+
+    Type actual = get_node_data_type(call->function_call.args.data[0]);
+    const Vector* explicit = &call->function_call.type_args;
+
+    free_type_argument_vector(types);
+    create_type_arguments(explicit, count, types);
+
+    bool inferred = infer_type_argument(pattern, actual, types, explicit->count);
+
+    return inferred && constructor_types_are_concrete(types);
+}
+
 void discard_generic_candidate(ASTNode* ast)
 {
     if (!ast || !is_function_specialization(ast) || ast->function_definition.generics->cached) {
@@ -325,6 +384,26 @@ void discard_generic_candidate(ASTNode* ast)
     }
 
     free_ast_node(ast);
+}
+
+void infer_constructor_type_arguments(ASTNode* call, Type pattern, size_t count, Vector* types)
+{
+    Vector* explicit = &call->function_call.type_args;
+
+    create_type_arguments(explicit, count, types);
+
+    bool inferred = infer_constructor_arguments(call, pattern, types);
+
+    if (inferred && constructor_types_are_concrete(types)) {
+        return;
+    }
+
+    if (infer_single_tuple_constructor(call, pattern, count, types)) {
+        return;
+    }
+
+    free_type_argument_vector(types);
+    semantic_token_error("Cannot infer type arguments for type ", call->function_call.token);
 }
 
 ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Token** uninferred)
@@ -342,11 +421,12 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
     }
 
     Vector types;
+    size_t count = candidate->function_definition.generics->bindings.names.count;
 
-    create_type_arguments(caller, candidate, &types);
+    create_type_arguments(&caller->function_call.type_args, count, &types);
 
     if (!infer_type_arguments(analyzer, caller, candidate, &types, uninferred)) {
-        free_type_arguments(&types);
+        free_type_argument_vector(&types);
 
         return NULL;
     }
@@ -354,7 +434,7 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
     ASTNode* specialization = find_specialization(candidate, &types);
 
     if (specialization) {
-        free_type_arguments(&types);
+        free_type_argument_vector(&types);
 
         return specialization;
     }

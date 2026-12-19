@@ -5,6 +5,8 @@
 #include "common/nominal_type.h"
 #include "common/slice.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/generic.h"
+#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/parser/array.h"
@@ -31,15 +33,6 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
     ast->type_declaration.scope = analyzer->current_scope;
 
     set_local_symbol(analyzer->current_scope, id, ast);
-}
-
-static void free_type_arguments(Vector* arguments)
-{
-    for (size_t i = 0; i < arguments->count; i++) {
-        free_memory(arguments->data[i]);
-    }
-
-    free_vector(arguments);
 }
 
 static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
@@ -93,7 +86,7 @@ static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* 
     Type representation = substitute_type_arguments(analyzer, nominal->underlying, arguments);
     Type type = get_nominal_type(&analyzer->nominal_types, nominal->declaration, representation, &substituted);
 
-    free_type_arguments(&substituted);
+    free_type_argument_vector(&substituted);
 
     return resolve_nominal_reference(analyzer, type);
 }
@@ -177,12 +170,23 @@ static void resolve_named_type_dimensions(Parser* parser, const NamedType* named
     }
 }
 
+static ASTNode* lookup_type_declaration(Scope* scope, StringView id)
+{
+    ASTNode* declaration = get_symbol(scope, id);
+
+    if (!declaration || declaration->type != ASTTypeDeclaration) {
+        return NULL;
+    }
+
+    return declaration;
+}
+
 static ASTNode* find_type_declaration(Analyzer* analyzer, Token token)
 {
     StringView id = create_string_view(token.chars, token.length);
-    ASTNode* declaration = get_symbol(analyzer->current_scope, id);
+    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, id);
 
-    if (!declaration || declaration->type != ASTTypeDeclaration) {
+    if (!declaration) {
         semantic_token_error("Unknown type ", token);
     }
 
@@ -203,6 +207,52 @@ static void resolve_named_type_arguments(Analyzer* analyzer, Parser* parser, con
     for (size_t i = 0; i < arguments->count; i++) {
         resolve_type(analyzer, arguments->data[i]);
     }
+}
+
+static void resolve_constructor_declaration(Analyzer* analyzer, ASTNode* ast, ASTNode* declaration, size_t count)
+{
+    Token token = ast->function_call.token;
+
+    if (ast->function_call.type_args.count > count) {
+        semantic_token_error("Incorrect type argument count for type ", token);
+    }
+
+    resolve_type_declaration(analyzer, declaration);
+
+    bool reference = declaration->type_declaration.reference_type != RefNone;
+
+    if (reference && !declaration->type_declaration.nominal) {
+        semantic_token_error("Constructor calls require a value type: ", token);
+    }
+}
+
+static void analyze_constructor_arguments(Analyzer* analyzer, ASTNode* ast, Type pattern)
+{
+    Vector* arguments = &ast->function_call.args;
+    bool positional_tuple = pattern.kind == TypeTuple && arguments->count > 1;
+
+    if (positional_tuple && arguments->count == pattern.tuple->count) {
+        analyze_moving_tuple_arguments(analyzer, arguments, pattern.tuple);
+
+        return;
+    }
+
+    analyze_expression_nodes(analyzer, arguments);
+}
+
+static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, Type type, size_t count)
+{
+    Type pattern = get_type_representation(type);
+    Vector inferred;
+
+    analyze_constructor_arguments(analyzer, ast, pattern);
+    infer_constructor_type_arguments(ast, pattern, count, &inferred);
+
+    Type destination = substitute_type_arguments(analyzer, type, &inferred);
+
+    free_type_argument_vector(&inferred);
+
+    return destination;
 }
 
 static void resolve_named_type_reference(ASTNode* declaration, Type type, ReferenceType* reference, Token token)
@@ -232,28 +282,30 @@ void register_type_declarations(Analyzer* analyzer, Vector* nodes, size_t start)
     }
 }
 
-Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast)
+Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arguments_analyzed)
 {
     StringView id = get_string_view(ast->function_call.id);
-    ASTNode* declaration = get_symbol(analyzer->current_scope, id);
+    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, id);
 
-    if (!declaration || declaration->type != ASTTypeDeclaration) {
+    if (!declaration) {
         return (Type){.kind = TypeUnknown};
     }
 
     Vector* arguments = &ast->function_call.type_args;
+    size_t count = declaration->type_declaration.bindings.names.count;
 
-    if (arguments->count != declaration->type_declaration.bindings.names.count) {
-        semantic_token_error("Incorrect type argument count for type ", ast->function_call.token);
+    resolve_constructor_declaration(analyzer, ast, declaration, count);
+
+    Type type = declaration->type_declaration.type_id;
+
+    if (arguments->count == count) {
+        return substitute_type_arguments(analyzer, type, arguments);
     }
 
-    resolve_type_declaration(analyzer, declaration);
+    Type destination = specialize_inferred_constructor(analyzer, ast, type, count);
+    *arguments_analyzed = true;
 
-    if (declaration->type_declaration.reference_type != RefNone && !declaration->type_declaration.nominal) {
-        semantic_token_error("Constructor calls require a value type: ", ast->function_call.token);
-    }
-
-    return substitute_type_arguments(analyzer, declaration->type_declaration.type_id, arguments);
+    return destination;
 }
 
 void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference)
@@ -280,7 +332,7 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
     resolve_named_type_reference(declaration, *type, reference, named->token);
 
     resolve_named_type_dimensions(&parser, named, declaration, type);
-    free_type_arguments(&arguments);
+    free_type_argument_vector(&arguments);
     free_named_type(named);
 }
 

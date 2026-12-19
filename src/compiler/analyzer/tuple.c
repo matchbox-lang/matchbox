@@ -1,9 +1,12 @@
 #include "compiler/analyzer/tuple.h"
+#include "common/nominal_type.h"
+#include "common/slice.h"
 #include "common/tuple_type.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
@@ -13,6 +16,13 @@
 #include "compiler/ast/reference.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
+
+typedef enum TupleElementAnalysis
+{
+    TupleElementUnanalyzed,
+    TupleElementAnalyzed,
+    TupleElementMoved
+} TupleElementAnalysis;
 
 static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, TupleElement left, TupleElement right,
     Type* operand_type)
@@ -37,14 +47,50 @@ static void validate_tuple_prefix_element(Token operator, TupleElement element)
     validate_prefix_operand_type(operator, element.type);
 }
 
-static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement* element, Type expected,
-    ReferenceType reference, Token token, bool analyzed)
+static void prepare_tuple_element(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference,
+    TupleElementAnalysis analysis)
 {
-    apply_declared_type(ast, expected, reference);
-
-    if (!analyzed) {
+    if (analysis == TupleElementUnanalyzed) {
+        apply_declared_type(ast, expected, reference);
         analyze_node(analyzer, ast);
+        
+        return;
     }
+
+    Type actual = get_node_data_type(ast);
+
+    if (types_equal(actual, expected) || expected.kind == TypeUnknown) {
+        return;
+    }
+
+    Type base = get_type_representation(expected);
+
+    if (is_slice_type(base.kind) && can_slice_type(actual, expected)) {
+        apply_slice_type(ast, expected, reference);
+        analyze_slice_argument(analyzer, ast);
+        return;
+    }
+
+    Type target = get_reference_target_type(expected);
+    bool nominal_reference = expected.kind == TypeNominal && expected.nominal->reference != RefNone;
+    bool reference_prefix = ast->type == ASTPrefix && get_reference_type(ast) != RefNone;
+
+    if (nominal_reference && reference_prefix && types_equal(actual, target)) {
+        apply_declared_type(ast, expected, reference);
+        return;
+    }
+
+    size_t cost = get_argument_conversion_cost(ast, expected);
+
+    if (cost != SIZE_MAX) {
+        apply_analyzed_argument_type(ast, expected);
+    }
+}
+
+static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement* element, Type expected,
+    ReferenceType reference, Token token, TupleElementAnalysis analysis)
+{
+    prepare_tuple_element(analyzer, ast, expected, reference, analysis);
 
     element->type = get_node_data_type(ast);
     element->reference = get_reference_type(ast);
@@ -62,7 +108,9 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
         element->type = expected;
     }
 
-    consume_owned_value(analyzer, ast);
+    if (analysis != TupleElementMoved) {
+        consume_owned_value(analyzer, ast);
+    }
 }
 
 static TupleElement get_expected_tuple_element(Type type, size_t index)
@@ -77,7 +125,7 @@ static TupleElement get_expected_tuple_element(Type type, size_t index)
 }
 
 static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleType* tuple, Type declared,
-    size_t index, bool analyzed)
+    size_t index, TupleElementAnalysis analysis)
 {
     Type declared_base = get_type_representation(declared);
 
@@ -102,7 +150,7 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
     }
 
     analyze_tuple_element(analyzer, ast->tuple.elements.data[index], &tuple->elements[index],
-        expected.type, expected.reference, ast->tuple.token, analyzed);
+        expected.type, expected.reference, ast->tuple.token, analysis);
 }
 
 static bool tuple_references_conflict(const TupleReference* previous, TupleReference access)
@@ -384,7 +432,7 @@ static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
     activate_merged_tuple_access(analyzer, owner);
 }
 
-static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
+static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, TupleElementAnalysis analysis)
 {
     resolve_type(analyzer, &ast->tuple.type_id);
 
@@ -399,7 +447,7 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
     TupleType* tuple = create_tuple_type(count);
 
     for (size_t i = 0; i < count; i++) {
-        analyze_named_tuple_element(analyzer, ast, tuple, declared, i, analyzed);
+        analyze_named_tuple_element(analyzer, ast, tuple, declared, i, analysis);
     }
 
     resolve_tuple_fields(tuple);
@@ -432,14 +480,32 @@ void activate_merged_tuple_access(Analyzer* analyzer, ASTNode* binding)
     binding->binding.reference_access_active = true;
 }
 
-void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
+static void analyze_moving_tuple_argument(Analyzer* analyzer, ASTNode* argument, ReferenceType reference)
 {
-    analyze_tuple_value(analyzer, ast, false);
+    analyze_node(analyzer, argument);
+
+    if (reference == RefNone) {
+        consume_owned_value(analyzer, argument);
+    }
 }
 
-void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast)
+void analyze_moving_tuple_arguments(Analyzer* analyzer, Vector* arguments, const TupleType* pattern)
 {
-    analyze_tuple_value(analyzer, ast, true);
+    for (size_t i = 0; i < arguments->count; i++) {
+        analyze_moving_tuple_argument(analyzer, arguments->data[i], pattern->elements[i].reference);
+    }
+}
+
+void analyze_tuple(Analyzer* analyzer, ASTNode* ast)
+{
+    analyze_tuple_value(analyzer, ast, TupleElementUnanalyzed);
+}
+
+void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast, bool arguments_moved)
+{
+    TupleElementAnalysis analysis = arguments_moved ? TupleElementMoved : TupleElementAnalyzed;
+
+    analyze_tuple_value(analyzer, ast, analysis);
 }
 
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)

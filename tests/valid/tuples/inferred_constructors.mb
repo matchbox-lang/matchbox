@@ -1,0 +1,25 @@
+type Pair[T, U] = (first: T, second: U)
+type Row[T] = (value: T[2])
+type Reference = &i32
+type WithReference[T] = (value: T, reference: Reference)
+
+test "infer tuple constructors" {
+    let pair = Pair[u64](1, true)
+    let exact_pair: Pair[u64, bool] = pair
+    let raw = (value: [3, 4])
+    let row = Row(raw)
+    let exact_row: Row[i32] = row
+
+    assert(exact_pair.first == 1)
+    assert(exact_pair.second)
+    assert(exact_row.value[1] == 4)
+}
+
+test "infer with a reference field" {
+    let number = 6
+    let inferred = WithReference(true, &number)
+    let exact: WithReference[bool] = inferred
+
+    assert(exact.value)
+    assert(exact.reference == 6)
+}

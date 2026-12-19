@@ -662,7 +662,7 @@ static void resolve_call_type_arguments(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
-static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
+static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arguments_analyzed)
 {
     Type destination = {.kind = get_token_data_type(ast->function_call.token.type)};
     bool numeric = is_integer_type(destination.kind) || is_float_type(destination.kind);
@@ -671,7 +671,7 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast)
         return destination;
     }
 
-    return resolve_named_constructor_type(analyzer, ast);
+    return resolve_named_constructor_type(analyzer, ast, arguments_analyzed);
 }
 
 static void apply_aggregate_constructor_argument_type(ASTNode* argument, Type destination, Type destination_base,
@@ -698,7 +698,8 @@ static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast
     analyze_type_constructor(analyzer, ast, destination);
 }
 
-static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, Type destination)
+static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, Type destination,
+    bool arguments_analyzed)
 {
     Type destination_base = get_type_representation(destination);
 
@@ -710,8 +711,10 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
 
     ASTNode* argument = ast->function_call.args.data[0];
 
-    apply_aggregate_constructor_argument_type(argument, destination, destination_base, single_field);
-    analyze_node(analyzer, argument);
+    if (!arguments_analyzed) {
+        apply_aggregate_constructor_argument_type(argument, destination, destination_base, single_field);
+        analyze_node(analyzer, argument);
+    }
 
     Type source = get_node_data_type(argument);
     Type source_base = get_type_representation(source);
@@ -723,7 +726,7 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
 
     if (single_field && !same_base) {
         convert_tuple_initializer(ast, destination);
-        analyze_tuple_arguments(analyzer, ast);
+        analyze_tuple_arguments(analyzer, ast, false);
 
         return true;
     }
@@ -757,41 +760,56 @@ static void prepare_nominal_slice_constructor_argument(Analyzer* analyzer, ASTNo
     analyze_slice_argument(analyzer, argument);
 }
 
-static void analyze_value_constructor(Analyzer* analyzer, ASTNode* ast, Type destination)
+static void analyze_value_constructor(Analyzer* analyzer, ASTNode* ast, Type destination, bool arguments_analyzed)
 {
-    if (destination.kind == TypeString) {
+    if (!arguments_analyzed) {
+        infer_constructor_literal(ast, destination);
         analyze_expression_nodes(analyzer, &ast->function_call.args);
+    }
+
+    if (destination.kind == TypeString) {
         analyze_string_constructor(analyzer, ast);
         return;
     }
 
-    infer_constructor_literal(ast, destination);
-    analyze_expression_nodes(analyzer, &ast->function_call.args);
     prepare_nominal_slice_constructor_argument(analyzer, ast, destination);
     analyze_type_constructor(analyzer, ast, destination);
 }
 
+static void analyze_tuple_constructor(Analyzer* analyzer, ASTNode* ast, Type destination, bool arguments_analyzed)
+{
+    bool arguments_moved = ast->function_call.args.count > 1;
+
+    convert_tuple_initializer(ast, destination);
+
+    if (arguments_analyzed) {
+        analyze_tuple_arguments(analyzer, ast, arguments_moved);
+        return;
+    }
+
+    analyze_tuple(analyzer, ast);
+}
+
 static bool try_analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 {
-    Type destination = resolve_constructor_type(analyzer, ast);
+    bool arguments_analyzed = false;
+    Type destination = resolve_constructor_type(analyzer, ast, &arguments_analyzed);
     Type destination_base = get_type_representation(destination);
 
     if (destination_base.kind == TypeUnknown) {
         return false;
     }
 
-    if (analyze_aggregate_constructor_call(analyzer, ast, destination)) {
+    if (analyze_aggregate_constructor_call(analyzer, ast, destination, arguments_analyzed)) {
         return true;
     }
 
     if (destination_base.kind == TypeTuple) {
-        convert_tuple_initializer(ast, destination);
-        analyze_tuple(analyzer, ast);
-
+        analyze_tuple_constructor(analyzer, ast, destination, arguments_analyzed);
         return true;
     }
 
-    analyze_value_constructor(analyzer, ast, destination);
+    analyze_value_constructor(analyzer, ast, destination, arguments_analyzed);
 
     return true;
 }
@@ -813,7 +831,7 @@ static void analyze_parenthesized_initializer(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Parenthesized initializer requires a scalar or tuple type", ast->function_call.token);
     }
 
-    analyze_value_constructor(analyzer, ast, destination);
+    analyze_value_constructor(analyzer, ast, destination, false);
 }
 
 static void analyze_resolved_function_call(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)

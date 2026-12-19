@@ -4,6 +4,7 @@
 #include "compiler/analyzer/analyzer.h"
 
 void discard_generic_candidate(ASTNode* ast);
+void infer_constructor_type_arguments(ASTNode* call, Type pattern, size_t count, Vector* types);
 ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Token** uninferred);
 void register_generic_function(Analyzer* analyzer, ASTNode* ast);
 

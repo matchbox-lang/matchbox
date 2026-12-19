@@ -1,0 +1,16 @@
+type Frozen[T] = (readonly value: T)
+type Type[T] = T
+
+alias Number[T] = T
+
+test "infer constructor types" {
+    let arr = Frozen([1, 2, 3])
+    let n = Type(100)
+    let exact_arr: Frozen[i32[3]] = arr
+    let exact_n: Type[i32] = n
+    let exact_number: i32 = Number(7)
+
+    assert(exact_arr.value[2] == 3)
+    assert(exact_n == Type[i32](100))
+    assert(exact_number == 7)
+}

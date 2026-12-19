@@ -1,0 +1,4 @@
+type Pair[T] = (first: T, size: usize)
+
+let values = [1, 2]
+let pair = Pair(values, len(&values))

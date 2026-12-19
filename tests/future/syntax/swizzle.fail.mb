@@ -1,0 +1,8 @@
+let values = [10, 20, 30, 40]
+
+let a = values[0, 1]        // [10, 20]
+let b = values[3, 2, 1, 0]  // [40, 30, 20, 10]
+let c = values[0, 0, 0]     // [10, 10, 10]
+let d = values[0,]          // [10]
+
+values[0, 1] = values[1, 0]

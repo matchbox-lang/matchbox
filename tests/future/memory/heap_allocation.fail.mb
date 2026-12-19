@@ -1,0 +1,9 @@
+class Point {
+    x: i32
+    y: i32
+}
+
+let point = new(Point) // box[Point]
+
+point.x = 10.0
+point.y = 20.0

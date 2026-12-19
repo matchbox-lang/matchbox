@@ -1,0 +1,22 @@
+unsafe func inc(ptr: pointer[i32]) {
+    let n = unsafe load(ptr)
+
+    unsafe store(ptr, n + 1)
+}
+
+let buffer = alloc(i32, 2)
+
+unsafe buffer[0] = 10
+unsafe buffer[1] = 20
+
+let a = unsafe buffer[0]
+let b = unsafe buffer[0] + unsafe buffer[1]
+let c = unsafe (buffer[0] + buffer[1])
+
+let ptr = unsafe pointer(^buffer[0])
+let other = unsafe pointer(^buffer[1])
+
+let d = unsafe load(ptr)
+let e = unsafe (load(ptr) + load(other))
+
+unsafe inc(ptr)

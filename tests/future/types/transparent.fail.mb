@@ -1,0 +1,16 @@
+type Buffer[T] = (
+    transparent data: T[],
+    name: string
+)
+
+var buf = Buffer([1, 2], "Numbers")
+
+print(buf.name)
+print(buf[0])
+
+buf[0] = 4
+
+buf = Buffer([3, 4], "Other")
+buf.data = [3, 4]
+
+buf = [3, 4] // Error

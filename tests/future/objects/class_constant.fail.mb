@@ -1,0 +1,11 @@
+class Foo {
+    const NAME = "Foo"
+
+    id: i32
+
+    func get_id(self) {
+        return self.id
+    }
+}
+
+print(Foo.NAME)

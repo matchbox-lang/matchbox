@@ -1,0 +1,11 @@
+let n = cell[i32](10)
+let shared = &n
+
+let a = copy(r)
+
+shared = 20
+
+let b = copy(shared)
+
+print(a) // 10
+print(b) // 20

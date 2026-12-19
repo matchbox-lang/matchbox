@@ -8,7 +8,21 @@
 
 bool parse_tuple_element_type(Parser* parser, TupleElement* element)
 {
+    Token modifier = parser->current_token;
+    
+    element->readonly = modifier.type == TokenKeywordReadonly;
+
+    if (element->readonly) {
+        consume(parser, TokenKeywordReadonly);
+    }
+
     element->name = parse_tuple_field_name(parser);
+
+    bool missing_name = !element->name.length && !is_end_of_file(parser);
+
+    if (element->readonly && missing_name) {
+        semantic_error("Readonly modifier requires a named field", modifier);
+    }
 
     return parse_declared_type(parser, &element->type, &element->reference);
 }

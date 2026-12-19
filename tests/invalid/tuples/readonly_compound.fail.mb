@@ -1,0 +1,5 @@
+type Point = (readonly x: i32, y: i32)
+
+let point = Point(1, 2)
+
+point += Point(3, 4)

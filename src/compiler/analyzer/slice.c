@@ -3,6 +3,7 @@
 #include "common/slice.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/global_access.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/ast.h"
@@ -252,6 +253,10 @@ void analyze_slice(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_slice_argument(Analyzer* analyzer, ASTNode* ast)
 {
+    if (ast->slice.reference_type == RefExclusive) {
+        validate_writable_projection(ast->slice.expr);
+    }
+
     if (!resolve_slice_type(analyzer, ast)) {
         return;
     }

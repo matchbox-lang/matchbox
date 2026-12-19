@@ -98,6 +98,7 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
 
     if (declared_base.kind == TypeTuple) {
         tuple->elements[index].name = expected.name;
+        tuple->elements[index].readonly = expected.readonly;
     }
 
     analyze_tuple_element(analyzer, ast->tuple.elements.data[index], &tuple->elements[index],
@@ -478,6 +479,7 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
         tuple->elements[i].type = analyze_tuple_binary_element(
             analyzer, operator, left_element, right_element, &operands->elements[i].type);
         tuple->elements[i].name = shape.tuple->elements[i].name;
+        tuple->elements[i].readonly = shape.tuple->elements[i].readonly;
         operands->elements[i].name = shape.tuple->elements[i].name;
         tuple->elements[i].reference = RefNone;
         operands->elements[i].reference = RefNone;

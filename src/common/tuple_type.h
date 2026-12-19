@@ -9,6 +9,7 @@ typedef struct TupleElement
     StringView name;
     Type type;
     ReferenceType reference;
+    bool readonly;
     size_t leaf_offset;
 } TupleElement;
 
@@ -25,6 +26,7 @@ TupleType* create_tuple_type(size_t count);
 size_t find_tuple_field(const TupleType* tuple, StringView name);
 TupleElement get_tuple_operand_element(Type type, size_t index);
 bool has_exclusive_tuple_reference(Type type);
+bool has_readonly_field(Type type);
 void resolve_tuple_fields(TupleType* tuple);
 bool tuple_field_names_equal(const TupleType* left, const TupleType* right);
 bool tuple_field_names_valid(const TupleType* tuple);

@@ -1,0 +1,8 @@
+test "readonly literal" {
+    let point: (readonly x: i32, y: i32) = (x: 1, y: 2)
+
+    point.y += 3
+
+    assert(point.x == 1)
+    assert(point.y == 5)
+}

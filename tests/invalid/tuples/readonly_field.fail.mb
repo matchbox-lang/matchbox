@@ -1,0 +1,5 @@
+type Person = (readonly id: i32, score: i32)
+
+var person = Person(100, 1)
+
+person.id = 200

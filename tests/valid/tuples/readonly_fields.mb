@@ -1,0 +1,13 @@
+type Person = (readonly id: i32, name: string)
+
+test "readonly fields" {
+    var person = Person(100, "John")
+    
+    person.name = "James"
+
+    assert(person.id == 100)
+    assert(person.name == "James")
+    person = Person(200, "Jane")
+
+    assert(person.id == 200)
+}

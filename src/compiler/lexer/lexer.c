@@ -54,6 +54,7 @@ static const Keyword keywords[] = {
     {"private",     7, TokenKeywordPrivate},
     {"protocol",    8, TokenKeywordProtocol},
     {"public",      6, TokenKeywordPublic},
+    {"readonly",    8, TokenKeywordReadonly},
     {"return",      6, TokenKeywordReturn},
     {"self",        4, TokenKeywordSelf},
     {"set",         3, TokenKeywordSet},

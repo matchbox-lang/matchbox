@@ -1,0 +1,5 @@
+type Frozen[T] = (readonly value: T)
+
+let frozen = Frozen[i32[3]]([1, 2, 3])
+
+frozen.value[0] = 4

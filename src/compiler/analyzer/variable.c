@@ -170,6 +170,11 @@ static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* a
     }
 
     Type left = get_node_data_type(symbol);
+
+    if (has_readonly_field(left)) {
+        semantic_error("Cannot mutate readonly field", ast->assignment.operator);
+    }
+
     Type left_base = get_type_representation(left);
     Type right = get_node_data_type(ast->assignment.expr);
     Type right_base = get_type_representation(right);

@@ -139,6 +139,8 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
 
 static void validate_index_mutation(ASTNode* ast)
 {
+    validate_writable_projection(ast);
+
     Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeStringSlice) {
@@ -215,4 +217,21 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
     }
 
     validate_index_assignment_operator(ast);
+}
+
+static void validate_projection_step(const ASTNode* ast)
+{
+    Type type = get_node_representation(ast->index.target);
+
+    if (type.kind == TypeTuple && type.tuple->elements[ast->index.position].readonly) {
+        semantic_error("Cannot mutate readonly field", ast->index.token);
+    }
+}
+
+void validate_writable_projection(const ASTNode* ast)
+{
+    while (ast->type == ASTIndex || ast->type == ASTIndexAssignment) {
+        validate_projection_step(ast);
+        ast = ast->index.target;
+    }
 }

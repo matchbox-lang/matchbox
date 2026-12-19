@@ -1,0 +1,8 @@
+type Point = (readonly x: i32, y: i32)
+
+test "readonly arithmetic" {
+    let point: Point = Point(1, 2) + Point(3, 4)
+
+    assert(point.x == 4)
+    assert(point.y == 6)
+}

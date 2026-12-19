@@ -1,0 +1,4 @@
+type Frozen[T] = (readonly value: T)
+
+let frozen = Frozen[i32[3]]([1, 2, 3])
+let view: ^i32[] = frozen.value

@@ -2,6 +2,7 @@
 #include "common/slice.h"
 #include "common/vector.h"
 #include "compiler/analyzer/global_access.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
@@ -325,6 +326,11 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     ASTNode* expression = ast->prefix.expr;
     Token token = is_identifier(expression) ? expression->identifier.token : ast->prefix.operator;
     ASTNode* symbol = analyze_reference_target(analyzer, expression, token);
+    ReferenceType requested = get_reference_type(ast);
+
+    if (requested == RefExclusive) {
+        validate_writable_projection(expression);
+    }
 
     validate_constant_binding(analyzer, symbol, token);
     validate_constant_reference(analyzer, symbol, token);

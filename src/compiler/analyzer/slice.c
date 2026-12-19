@@ -96,6 +96,30 @@ static void validate_slice_storage_access(Analyzer* analyzer, ASTNode* ast, ASTN
     }
 }
 
+static void add_global_slice_origin(Vector* origins, ASTNode* binding)
+{
+    if (is_reassignable_global_reference(binding)) {
+        add_reference_origin(origins, binding);
+    }
+}
+
+static void add_slice_projection_origins(Vector* origins, ASTNode* expression)
+{
+    if (expression->type != ASTIndex) {
+        return;
+    }
+
+    while (expression->type == ASTIndex) {
+        expression = expression->index.target;
+    }
+
+    Vector* source = get_reference_origins_from_expression(expression);
+
+    for (size_t i = 0; i < source->count; i++) {
+        add_global_slice_origin(origins, source->data[i]);
+    }
+}
+
 static void set_slice_reference_origins(ASTNode* ast, ASTNode* binding, ASTNode* origin, ReferenceType existing)
 {
     Vector* origins = get_reference_origins(ast);
@@ -103,6 +127,7 @@ static void set_slice_reference_origins(ASTNode* ast, ASTNode* binding, ASTNode*
 
     merge_reference_origins(origins, source);
     add_reference_origin(origins, origin);
+    add_slice_projection_origins(origins, ast->slice.expr);
 
     if (ast->slice.reference_type == RefShared && existing == RefExclusive && binding) {
         add_reference_origin(origins, binding);

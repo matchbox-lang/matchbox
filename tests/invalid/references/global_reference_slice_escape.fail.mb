@@ -1,0 +1,6 @@
+var values = [[1, 2], [3, 4]]
+var alias_ref = &values
+
+func escape() -> &i32[] {
+    return alias_ref[0][0..1]
+}

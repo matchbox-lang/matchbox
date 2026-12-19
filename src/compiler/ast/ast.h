@@ -214,6 +214,7 @@ typedef struct ASTNode
             StringObject* id;
             Token token;
             ASTNode* symbol;
+            Vector reference_origins;
         } identifier;
 
         struct {

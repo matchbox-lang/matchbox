@@ -164,6 +164,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
         case ASTIdentifier:
             ast->identifier.scope = NULL;
             ast->identifier.symbol = NULL;
+            ast->identifier.reference_origins.count = 0;
             break;
         case ASTAssignment:
             ast->assignment.scope = NULL;

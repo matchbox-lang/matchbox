@@ -1029,6 +1029,13 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
+    Token token = ast->return_statement.token;
+    Vector* origins = get_reference_origins_from_expression(ast->return_statement.expr);
+
+    for (size_t i = 0; i < origins->count; i++) {
+        validate_reference_escape(origins->data[i], token);
+    }
+
     const Vector* references = get_tuple_references(analyzer, ast->return_statement.expr);
 
     if (references->count) {

@@ -14,13 +14,17 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-static void validate_reference_lifetime(ASTNode* destination, ASTNode* origin)
+static void validate_reference_lifetime(Analyzer* analyzer, ASTNode* destination, ASTNode* origin)
 {
     Type type = get_node_representation(destination);
     Scope* scope = get_scope(destination);
 
     if (!is_binding_node(destination) || !scope || !origin) {
         return;
+    }
+
+    if (analyzer->function && is_top_level_scope(scope)) {
+        validate_reference_escape(origin, destination->binding.token);
     }
 
     origin = get_reference_origin_or_self(origin);
@@ -456,7 +460,7 @@ void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destinat
     set_tuple_binding_references(analyzer, destination, expression);
 
     for (size_t i = 0; i < origins->count; i++) {
-        validate_reference_lifetime(destination, origins->data[i]);
+        validate_reference_lifetime(analyzer, destination, origins->data[i]);
     }
 }
 
@@ -537,4 +541,17 @@ void validate_reference_binding_access(ASTNode* symbol, ReferenceType requested,
     if (requested == RefExclusive && (has_exclusive_access(symbol) || *get_shared_access_count(symbol))) {
         binding_access_error("Cannot take exclusive access to binding ", binding, " while another access is active");
     }
+}
+
+void validate_reference_escape(ASTNode* origin, Token token)
+{
+    if (!is_reassignable_global_reference(origin)) {
+        return;
+    }
+
+    Token binding = origin->binding.token;
+    binding.line = token.line;
+    binding.column = token.column;
+
+    binding_access_error("Reference from reassignable global ", binding, " cannot escape a function");
 }

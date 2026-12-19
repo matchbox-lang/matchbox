@@ -134,10 +134,14 @@ static void validate_tuple_reference(Analyzer* analyzer, ASTNode* ast, TupleRefe
     semantic_error("Conflicting references in tuple", token);
 }
 
-static void activate_tuple_element_access(ASTNode* binding, TupleReference* access)
+static void activate_tuple_element_access(Analyzer* analyzer, ASTNode* binding, TupleReference* access)
 {
     Scope* origin_scope = get_scope(access->origin);
     Scope* scope = get_scope(binding);
+
+    if (analyzer->function && scope && is_top_level_scope(scope)) {
+        validate_reference_escape(access->origin, binding->binding.token);
+    }
 
     if (origin_scope && scope && origin_scope->level > scope->level) {
         semantic_error("Tuple reference cannot outlive its underlying storage", binding->binding.token);
@@ -194,6 +198,8 @@ static bool is_tuple_return_reference(TupleReference access)
 
 static void validate_tuple_return_reference(TupleReference access, Token token)
 {
+    validate_reference_escape(access.origin, token);
+
     Scope* scope = get_scope(access.origin);
     bool parameter = is_parameter(access.origin);
     bool reference = is_tuple_return_reference(access);
@@ -235,6 +241,18 @@ static void resolve_tuple_call_reference(Analyzer* analyzer, ASTNode* caller, AS
     if (type.kind == TypeTuple && get_reference_type(argument) == RefNone) {
         copy_tuple_references(analyzer, caller, argument, access.origin_leaf_offset, access.leaf_offset, 1);
 
+        return;
+    }
+
+    Vector* origins = get_reference_origins_from_expression(argument);
+
+    for (size_t i = 0; i < origins->count; i++) {
+        access.origin = origins->data[i];
+
+        add_tuple_reference(analyzer, caller, access);
+    }
+
+    if (origins->count) {
         return;
     }
 
@@ -361,7 +379,7 @@ void activate_tuple_access(Analyzer* analyzer, ASTNode* binding)
     }
 
     for (size_t i = 0; i < binding_tuple_references->count; i++) {
-        activate_tuple_element_access(binding, binding_tuple_references->data[i]);
+        activate_tuple_element_access(analyzer, binding, binding_tuple_references->data[i]);
     }
 
     binding->binding.reference_access_active = true;

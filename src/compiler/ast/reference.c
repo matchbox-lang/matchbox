@@ -5,6 +5,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
+#include "compiler/scope.h"
 
 static ReferenceType get_prefix_reference_type(TokenType type)
 {
@@ -159,6 +160,25 @@ ASTNode* get_reference_origin_or_self(ASTNode* symbol)
     return symbol;
 }
 
+static Vector* get_identifier_reference_origins(ASTNode* ast)
+{
+    ASTNode* symbol = ast->identifier.symbol;
+    Vector* storage = get_reference_origins(symbol);
+    Scope* scope = ast->identifier.scope;
+    bool in_function = scope && !is_top_level_scope(scope->function_scope);
+
+    if (!in_function || !is_reassignable_global_reference(symbol)) {
+        return storage;
+    }
+
+    Vector* origins = &ast->identifier.reference_origins;
+
+    copy_reference_origins(origins, storage);
+    add_reference_origin(origins, symbol);
+
+    return origins;
+}
+
 Vector* get_reference_origins(ASTNode* ast)
 {
     if (!ast) {
@@ -183,7 +203,7 @@ Vector* get_reference_origins(ASTNode* ast)
         case ASTPrefix:
             return &ast->prefix.reference_origins;
         case ASTIdentifier:
-            return get_reference_origins(ast->identifier.symbol);
+            return get_identifier_reference_origins(ast);
         case ASTBinding:
             return &ast->binding.reference_origins;
         default:
@@ -265,6 +285,18 @@ bool has_exclusive_access(ASTNode* symbol)
     }
 
     return symbol->binding.exclusive_access_active;
+}
+
+bool is_reassignable_global_reference(const ASTNode* symbol)
+{
+    if (!is_binding_node(symbol) || symbol->binding.binding_type != BindingMutable) {
+        return false;
+    }
+
+    Scope* scope = get_scope(symbol);
+    bool global = scope && is_top_level_scope(scope);
+
+    return global && get_reference_type(symbol) != RefNone;
 }
 
 void merge_reference_origins(Vector* destination, Vector* source)

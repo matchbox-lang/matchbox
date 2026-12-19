@@ -16,5 +16,6 @@ void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol,
 void validate_argument_accesses(Analyzer* analyzer, ASTNode* caller, ASTNode* callee);
 void validate_call_argument_access(Analyzer* analyzer, ASTNode* caller, ASTNode* callee, Token token);
 void validate_reference_binding_access(ASTNode* symbol, ReferenceType requested, Token token);
+void validate_reference_escape(ASTNode* origin, Token token);
 
 #endif

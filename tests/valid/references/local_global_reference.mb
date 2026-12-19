@@ -1,0 +1,21 @@
+var a = 10
+var alias_ref = &a
+
+func identity(n: &i32) -> &i32 {
+    return n
+}
+
+func show_reference(n: &i32) {
+    assert(n == 10)
+}
+
+func use_global_reference() {
+    assert(alias_ref == 10)
+    show_reference(alias_ref)
+
+    let saved: &i32 = identity(alias_ref)
+    
+    assert(saved == 10)
+}
+
+use_global_reference()

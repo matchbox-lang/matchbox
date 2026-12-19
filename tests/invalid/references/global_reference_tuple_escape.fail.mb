@@ -1,0 +1,10 @@
+var a = 10
+var alias_ref = &a
+
+func pack(n: &i32) -> (&i32, bool) {
+    return (n, true)
+}
+
+func escape() -> (&i32, bool) {
+    return pack(alias_ref)
+}

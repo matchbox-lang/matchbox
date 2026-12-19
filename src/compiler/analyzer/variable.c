@@ -426,9 +426,18 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* symbol = find_assignment_symbol(analyzer, ast);
     bool initializes_binding = !is_initialized(symbol);
+    bool compound = ast->assignment.operator.type != TokenEqual;
+    bool reassigns_reference = !compound && get_reference_type(symbol) != RefNone;
+    Scope* scope = get_scope(symbol);
+    bool global = scope && is_top_level_scope(scope);
 
     validate_constant_binding(analyzer, symbol, ast->assignment.token);
     validate_assignment_target(ast, symbol);
+
+    if (analyzer->function && global && reassigns_reference) {
+        binding_access_error("Cannot reassign global reference ", ast->assignment.token, " from a function");
+    }
+
     validate_compound_assignment_target(ast, symbol);
     track_variable_read(symbol);
 
@@ -437,7 +446,6 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
 
     ast->assignment.scope = analyzer->current_scope;
     ast->assignment.symbol = symbol;
-    bool compound = ast->assignment.operator.type != TokenEqual;
     bool aggregate = is_aggregate_type(base.kind);
 
     if (compound && aggregate) {

@@ -1,0 +1,12 @@
+var a = 10
+var alias_ref = &a
+
+func identity(n: &i32) -> &i32 {
+    return n
+}
+
+func escape() -> &i32 {
+    let saved: &i32 = identity(alias_ref)
+    
+    return saved
+}

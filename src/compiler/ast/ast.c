@@ -411,6 +411,7 @@ ASTNode* create_identifier_node(Token token)
     ASTNode* ast = create_ast_node(ASTIdentifier);
     ast->identifier.scope = NULL;
     ast->identifier.id = copy_string_object(token.chars, token.length);
+    init_vector(&ast->identifier.reference_origins);
     ast->identifier.token = token;
     ast->identifier.symbol = NULL;
 
@@ -724,6 +725,7 @@ void free_ast_node(ASTNode* ast)
             break;
         case ASTIdentifier:
             free_string_object(ast->identifier.id);
+            free_vector(&ast->identifier.reference_origins);
             break;
         default:
             break;

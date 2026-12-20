@@ -1,9 +1,7 @@
 #include "builtin/system.h"
 #include "common/errors.h"
 #include "runtime/string_object.h"
-#include "vm/vm.h"
 #include <stdio.h>
-#include <stdlib.h>
 
 void builtin_assert(VM*, const FunctionObject*, Value* frame)
 {
@@ -34,20 +32,6 @@ void builtin_byteorder(VM*, const FunctionObject*, Value* frame)
     const char* c = (const char*)&i;
     
     frame[-2] = SIGNED_VALUE(*c == 0);
-}
-
-void builtin_exit(VM* vm, const FunctionObject*, Value* frame)
-{
-    (void)frame;
-
-    exit_vm(vm, EXIT_SUCCESS);
-}
-
-void builtin_exit_status(VM* vm, const FunctionObject*, Value* frame)
-{
-    int status = AS_I32(frame[0]);
-
-    exit_vm(vm, status);
 }
 
 void builtin_panic(VM*, const FunctionObject*, Value* frame)

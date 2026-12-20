@@ -32,7 +32,9 @@ typedef struct KnownGlobal
 
 static bool ends_block(Opcode opcode)
 {
-    return opcode == OpHlt || is_branch_opcode(opcode) || is_return_opcode(opcode);
+    bool stops_execution = opcode == OpHlt || opcode == OpExit;
+
+    return stops_execution || is_branch_opcode(opcode) || is_return_opcode(opcode);
 }
 
 static int branch_offset(const OptimizationWord* word)
@@ -356,7 +358,8 @@ static void update_liveness(
     bool writes_a = opcode_writes_a(word->opcode);
     bool pairs = opcode_uses_register_pairs(word->opcode);
     bool barrier = invalidates_constants(word->opcode);
-    bool terminal = word->opcode == OpHlt || word->opcode == OpRet || word->opcode == OpRetv;
+    bool stops_execution = word->opcode == OpHlt || word->opcode == OpExit;
+    bool terminal = stops_execution || word->opcode == OpRet || word->opcode == OpRetv;
 
     if (terminal) {
         for (size_t reg = 0; reg < 256; reg++) {

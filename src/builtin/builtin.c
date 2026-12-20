@@ -116,8 +116,8 @@ static const Builtin builtins[BUILTINS_MAX] = {
     {"assert",      builtin_assert,             1,  {TypeBool},                             TypeVoid,   false},
     {"assert",      builtin_assert_message,     2,  {TypeBool, TypeString},                 TypeVoid,   false},
     {"byteorder",   builtin_byteorder,          0,  {},                                     TypeI32,    true},
-    {"exit",        builtin_exit,               0,  {},                                     TypeVoid,   false},
-    {"exit",        builtin_exit_status,        1,  {TypeI32},                              TypeVoid,   false},
+    {"exit",        NULL,                       0,  {},                                     TypeVoid,   false},
+    {"exit",        NULL,                       1,  {TypeI32},                              TypeVoid,   false},
     {"panic",       builtin_panic,              1,  {TypeString},                           TypeVoid,   false}
 };
 
@@ -131,7 +131,7 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
         return true;
     }
 
-    if (strcmp(builtin->name, "len") != 0) {
+    if (!is_builtin_length(builtin->name)) {
         return false;
     }
 
@@ -260,6 +260,16 @@ bool is_builtin_collection_copy(const Builtin* builtin)
     }
 
     return strcmp(builtin->name, "copy") == 0;
+}
+
+bool is_builtin_exit(const char* name)
+{
+    return strcmp(name, "exit") == 0;
+}
+
+bool is_builtin_length(const char* name)
+{
+    return strcmp(name, "len") == 0;
 }
 
 bool is_builtin_name(const char* name)

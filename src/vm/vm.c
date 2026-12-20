@@ -53,6 +53,10 @@ static void run(VM* vm)
         switch (opcode) {
             case OpHlt:
                 return;
+            case OpExit:
+                vm->exit_status = AS_I32(vm->fp[a]);
+                vm->exit_requested = true;
+                return;
             case OpNop:
                 break;
             case OpMov:
@@ -814,14 +818,6 @@ void enter_bytecode_function(VM* vm, const FunctionObject* function, Value* fram
     vm->ip = (Instruction*)function->code.data;
 }
 
-_Noreturn void exit_vm(VM* vm, int status)
-{
-    vm->exit_status = status;
-    vm->exit_requested = true;
-
-    longjmp(vm->exit_jump, 1);
-}
-
 void free_vm(VM* vm)
 {
     free_value_array(&vm->globals);
@@ -846,10 +842,6 @@ int interpret(VM* vm)
     vm->fp = vm->stack;
 
     if (!vm->module) {
-        return vm->exit_status;
-    }
-
-    if (setjmp(vm->exit_jump) != 0) {
         return vm->exit_status;
     }
 

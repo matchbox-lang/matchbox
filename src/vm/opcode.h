@@ -43,6 +43,7 @@ typedef enum Opcode
 {
     // Control
     OpHlt,
+    OpExit,
     OpNop,
 
     // Data movement

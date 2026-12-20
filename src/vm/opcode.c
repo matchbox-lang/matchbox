@@ -1,6 +1,7 @@
 #include "vm/opcode.h"
 
 static const uint8_t opcode_flags[OpCount] = {
+    [OpExit] = OpFlagRegA,
     [OpMov] = OpFlagRegAB | OpFlagWritesA,
     [OpLdi] = OpFlagRegA | OpFlagWritesA,
     [OpLdc] = OpFlagRegA | OpFlagWritesA,

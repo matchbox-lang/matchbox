@@ -147,6 +147,7 @@ static void print_instruction(Instruction inst, Instruction prefix)
 
     switch (opcode) {
         case OpHlt:         print_opcode("HLT"); break;
+        case OpExit:        print_opcode_a("EXIT", &operands); break;
         case OpNop:         print_opcode("NOP"); break;
         case OpMov:         print_opcode_ab("MOV", &operands); break;
         case OpLdi:         print_opcode_a_i16("LDI", &operands); break;

@@ -714,7 +714,7 @@ static bool evaluate_index(const ASTNode* ast, ConstantValue* value)
 
 static bool evaluate_builtin_call(const ASTNode* ast, ConstantValue* value)
 {
-    if (ast->builtin_call.builtin->entry) {
+    if (!is_builtin_length(ast->builtin_call.builtin->name)) {
         return false;
     }
 

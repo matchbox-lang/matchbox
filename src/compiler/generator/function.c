@@ -27,6 +27,7 @@
 #include "runtime/string_object.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 static _Noreturn void function_index_overflow_error(void)
 {
@@ -535,6 +536,29 @@ static Operand compile_typed_builtin_call(Compiler* compiler, ASTNode* ast, Func
     return close_call_area(compiler, function, position, call, discard);
 }
 
+static void compile_exit_status(Compiler* compiler, ASTNode* argument)
+{
+    Type type = {.kind = TypeI32};
+    Operand status = compile_converted_expression(compiler, argument, type, false);
+
+    emit_instruction(compiler, OpExit, status.reg, 0, 0);
+    release_operand(compiler, status);
+}
+
+static void compile_exit(Compiler* compiler, const Vector* args)
+{
+    if (args->count) {
+        compile_exit_status(compiler, args->data[0]);
+
+        return;
+    }
+
+    int status_register = emit_ldi(compiler, EXIT_SUCCESS);
+
+    emit_instruction(compiler, OpExit, status_register, 0, 0);
+    release_register(compiler);
+}
+
 static Operand compile_length(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
@@ -619,7 +643,13 @@ Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
 {
     const Builtin* builtin = ast->builtin_call.builtin;
 
-    if (!builtin->entry) {
+    if (is_builtin_exit(builtin->name)) {
+        compile_exit(compiler, &ast->builtin_call.args);
+
+        return no_operand();
+    }
+
+    if (is_builtin_length(builtin->name)) {
         return compile_length(compiler, ast, discard);
     }
 

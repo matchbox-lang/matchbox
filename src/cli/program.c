@@ -40,6 +40,7 @@ static int run_source(const char* source, bool disassemble)
     Compiler compiler;
     
     init_compiler(&compiler, module);
+    
     if (!compile(&compiler, source)) {
         unexpected_end_of_input_error(compiler.parser.current_token);
     }
@@ -55,7 +56,6 @@ static int run_source(const char* source, bool disassemble)
 static int run_file(const Options* options)
 {
     char* source = read_source(options->filename);
-
     int status = run_source(source, options->disassemble);
 
     free_memory(source);

@@ -1,7 +1,7 @@
 #include "builtin/builtin.h"
+#include "builtin/array.h"
 #include "builtin/io.h"
 #include "builtin/math.h"
-#include "builtin/memory.h"
 #include "builtin/string.h"
 #include "builtin/system.h"
 #include "common/type.h"

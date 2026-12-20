@@ -1,5 +1,5 @@
-#ifndef BUILTIN_MEMORY_H
-#define BUILTIN_MEMORY_H
+#ifndef BUILTIN_ARRAY_H
+#define BUILTIN_ARRAY_H
 
 #include "runtime/function_object.h"
 #include "runtime/value.h"

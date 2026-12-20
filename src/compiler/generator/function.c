@@ -1,6 +1,6 @@
 #include "compiler/generator/function.h"
+#include "builtin/array.h"
 #include "builtin/builtin.h"
-#include "builtin/memory.h"
 #include "common/array_type.h"
 #include "common/errors.h"
 #include "common/memory.h"

@@ -101,6 +101,7 @@ ModuleObject* create_module_object()
     FunctionObject* function = create_function_object();
 
     init_value_array(&module->constants);
+    init_vector(&module->arrays);
     init_vector(&module->functions);
     init_vector(&module->objects);
     push_vector_item(&module->functions, function);
@@ -125,8 +126,9 @@ size_t find_string_constant(const ModuleObject* module, const char* chars, size_
 
 void free_module_object(ModuleObject* module)
 {
-    free_module_functions(module);
     free_vector_items(&module->objects);
+    free_module_functions(module);
+    free_vector_items(&module->arrays);
     free_value_array(&module->constants);
     free_memory(module);
 }

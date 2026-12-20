@@ -9,7 +9,6 @@
 
 typedef enum ObjectType
 {
-    ObjArray,
     ObjArrayFormat,
     ObjCode,
     ObjFunction,

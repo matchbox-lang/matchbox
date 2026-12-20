@@ -1,5 +1,5 @@
 #include "compiler/generator/array.h"
-#include "builtin/memory.h"
+#include "builtin/array.h"
 #include "common/array_type.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"

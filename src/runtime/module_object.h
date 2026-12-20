@@ -10,6 +10,7 @@ typedef struct ModuleObject
 {
     Object obj;
     ValueArray constants;
+    Vector arrays;
     Vector functions;
     Vector objects;
     size_t global_count;

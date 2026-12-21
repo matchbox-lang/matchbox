@@ -16,10 +16,13 @@
 #include "compiler/generator/index.h"
 #include "compiler/generator/iteration.h"
 #include "compiler/generator/match.h"
+#include "compiler/generator/memory.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/slice.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
 #include <stddef.h>
@@ -200,16 +203,68 @@ static void compile_repl_statement(Compiler* compiler, ASTNode* ast, bool is_las
         return;
     }
 
-    compile_repl_print(compiler, ast, value);
+    if (!value.allocation) {
+        compile_repl_print(compiler, ast, value);
+
+        return;
+    }
+
+    Operand argument = value;
+    argument.temporary = false;
+
+    compile_repl_print(compiler, ast, argument);
+    discard_value(compiler, value);
+}
+
+static bool falls_through(const ASTNode* statement)
+{
+    return statement->type != ASTReturn && statement->type != ASTBreak && statement->type != ASTContinue;
+}
+
+static void compile_block(Compiler* compiler, BlockCleanup* block)
+{
+    while (block->count < block->nodes->count) {
+        ASTNode* statement = get_vector_at(block->nodes, block->count);
+
+        compile_statement(compiler, statement, true);
+
+        block->count++;
+    }
 }
 
 void compile_block_level_statements(Compiler* compiler, Vector* nodes)
 {
-    size_t count = count_vector(nodes);
+    BlockCleanup block = {.previous = compiler->block_cleanup, .nodes = nodes};
 
-    for (size_t i = 0; i < count; i++) {
-        compile_statement(compiler, nodes->data[i], true);
+    compiler->block_cleanup = &block;
+
+    compile_block(compiler, &block);
+
+    ASTNode* last = block.count ? nodes->data[block.count - 1] : NULL;
+
+    if (last && falls_through(last)) {
+        emit_scope_cleanup(compiler, block.previous);
     }
+
+    compiler->block_cleanup = block.previous;
+}
+
+void compile_block_with_bindings(Compiler* compiler, const Vector* bindings, Vector* nodes)
+{
+    const BlockCleanup* outer = compiler->block_cleanup;
+    BlockCleanup prefix = {.previous = outer, .nodes = bindings, .count = bindings->count};
+    BlockCleanup block = {.previous = &prefix, .nodes = nodes};
+
+    compiler->block_cleanup = &block;
+    compile_block(compiler, &block);
+
+    ASTNode* last = block.count ? nodes->data[block.count - 1] : NULL;
+
+    if (!last || falls_through(last)) {
+        emit_scope_cleanup(compiler, outer);
+    }
+
+    compiler->block_cleanup = outer;
 }
 
 Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
@@ -229,7 +284,7 @@ Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
     Operand result = compile_value_expression(compiler, ast);
 
     if (discard) {
-        release_operand(compiler, result);
+        discard_value(compiler, result);
 
         return no_operand();
     }
@@ -307,6 +362,22 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
     }
 
     return no_operand();
+}
+
+void compile_global_cleanup(Compiler* compiler, Vector* nodes)
+{
+    for (size_t i = nodes->count; i > 0; i--) {
+        ASTNode* binding = get_vector_at(nodes, i - 1);
+
+        if (!is_binding_node(binding) || !has_binding_allocation(&compiler->layout, binding)) {
+            continue;
+        }
+
+        Operand value = load_variable_value(compiler, binding);
+
+        emit_free(compiler, value.reg);
+        release_operand(compiler, value);
+    }
 }
 
 void compile_repl_statements(Compiler* compiler, Vector* nodes)

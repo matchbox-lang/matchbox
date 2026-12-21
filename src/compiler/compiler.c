@@ -66,6 +66,26 @@ static void discard_abandoned_functions(Compiler* compiler, Vector* functions)
     references->count = count;
 }
 
+static void recover_global_storage(Compiler* compiler)
+{
+    StorageLayout previous = compiler->layout;
+    Vector* nodes = &compiler->ast->compound.statements;
+
+    init_storage_layout(&compiler->layout);
+
+    compiler->module->global_count = assign_global_positions(&compiler->layout, nodes);
+
+    for (size_t i = 0; i < nodes->count; i++) {
+        ASTNode* binding = nodes->data[i];
+
+        if (binding->type == ASTBinding && has_binding_allocation(&previous, binding)) {
+            set_binding_allocation(&compiler->layout, binding, true);
+        }
+    }
+
+    free_storage_layout(&previous);
+}
+
 static void recover_compiler(Compiler* compiler)
 {
     Vector functions;
@@ -73,17 +93,15 @@ static void recover_compiler(Compiler* compiler)
     rebuild_analyzer(&compiler->analyzer, &compiler->repl_submission_boundaries, &functions);
     discard_abandoned_functions(compiler, &functions);
     free_vector(&functions);
+    recover_global_storage(compiler);
 
-    free_storage_layout(&compiler->layout);
-    init_storage_layout(&compiler->layout);
-
-    compiler->module->global_count = assign_global_positions(&compiler->layout, &compiler->ast->compound.statements);
     compiler->statement_index = compiler->ast->compound.statements.count;
     compiler->function = compiler->module->functions.data[0];
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
+    compiler->block_cleanup = NULL;
     compiler->function->max_stack_count = 0;
 }
 
@@ -94,7 +112,15 @@ static void compile_statement_bytecode(Compiler* compiler, CompileStatements com
 
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
-    compile_statements(compiler, &compiler->ast->compound.statements);
+    compiler->block_cleanup = NULL;
+    Vector* nodes = &compiler->ast->compound.statements;
+
+    compile_statements(compiler, nodes);
+
+    if (!compiler->repl_mode) {
+        compile_global_cleanup(compiler, nodes);
+    }
+
     emit_hlt(compiler);
     optimize_bytecode(compiler->module, code, compiler->register_count);
 }
@@ -275,6 +301,18 @@ CompileResult compile_repl(Compiler* compiler, const char* source)
     return CompileSuccess;
 }
 
+static void compile_cleanup_statements(Compiler* compiler, Vector* nodes)
+{
+    compile_global_cleanup(compiler, nodes);
+}
+
+void compile_repl_cleanup(Compiler* compiler)
+{
+    compiler->register_count = 0;
+
+    compile_statement_bytecode(compiler, compile_cleanup_statements);
+}
+
 bool compile_test(Compiler* compiler, const char* source, size_t test_index)
 {
     compiler->test_mode = true;
@@ -298,6 +336,7 @@ void free_compiler(Compiler* compiler)
     free_vector(&compiler->omitted_statements);
     free_ast_node(compiler->ast);
     free_vector_items(&compiler->analyzer.array_types);
+    free_vector(&compiler->analyzer.escaping_allocations);
     free_vector_items(&compiler->analyzer.tuple_types);
     free_vector_items(&compiler->analyzer.nominal_types);
     free_tuple_reference_states(&compiler->analyzer);
@@ -326,6 +365,7 @@ void init_compiler(Compiler* compiler, ModuleObject* module)
     compiler->statement_index = 0;
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
+    compiler->block_cleanup = NULL;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
     compiler->repl_mode = false;

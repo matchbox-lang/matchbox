@@ -253,6 +253,7 @@ void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, V
     Vector tuple_types = analyzer->tuple_types;
 
     free_tuple_reference_states(analyzer);
+    free_vector(&analyzer->escaping_allocations);
     init_vector(functions);
     clear_node_analysis(ast, functions);
 

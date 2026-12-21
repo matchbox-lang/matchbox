@@ -14,6 +14,7 @@
 #include "compiler/generator/slice.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
 #include "compiler/lexer/token.h"
 #include "runtime/code_object.h"
@@ -162,6 +163,8 @@ static Operand compile_scalar_binary(Compiler* compiler, ASTNode* ast, Type left
     Type result_type = ast->binary.type_id;
     result_type = get_type_representation(result_type);
     bool concatenation = result_type.kind == TypeString;
+    bool compare_strings = type.kind == TypeString && !concatenation;
+    int destination = compare_strings ? allocate_register(compiler) : -1;
     Type left_destination = concatenation ? left_type : type;
     Type right_destination = concatenation ? right_type : type;
     Operand left = compile_converted_expression(compiler, ast->binary.left_expr, left_destination, false);
@@ -174,6 +177,16 @@ static Operand compile_scalar_binary(Compiler* compiler, ASTNode* ast, Type left
 
     if (concatenation || operator_type == TokenPower) {
         return emit_binary_builtin(compiler, operator_type, left_type, right_type, left, right);
+    }
+
+    if (compare_strings) {
+        Opcode opcode = operator_type == TokenEqualEqual ? OpEqString : OpNeString;
+
+        emit_instruction(compiler, opcode, destination, left.reg, right.reg);
+        discard_value(compiler, right);
+        discard_value(compiler, left);
+
+        return make_operand(destination, true);
     }
 
     return emit_binary_operator(compiler, operator_type, type, left, right);

@@ -1,9 +1,12 @@
 #include "compiler/generator/memory.h"
+#include "builtin/builtin.h"
+#include "builtin/memory.h"
 #include "common/array_type.h"
 #include "common/type.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/expression.h"
+#include "compiler/generator/function.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
@@ -68,7 +71,7 @@ static void copy_memory_element(Compiler* compiler, Operand buffer, Operand sour
     emit_memory_access(compiler, load, destination, source.reg, position);
     emit_memory_access(compiler, store, destination, buffer.reg, offset + position);
 
-    Operand value = {destination, true, slots, false};
+    Operand value = {destination, true, slots, false, false};
 
     release_operand(compiler, value);
 }
@@ -84,6 +87,29 @@ void advance_offset(Compiler* compiler, Operand offset, size_t stride)
     Opcode opcode = get_width_opcode(TypeUsize, OpAddiI64, OpAddiI32, OpAddiI16, OpAddiI8);
 
     emit_instruction(compiler, opcode, offset.reg, offset.reg, stride);
+}
+
+void emit_free(Compiler* compiler, int reg)
+{
+    static const Builtin builtin = {
+        .name = "free",
+        .entry = builtin_free,
+        .param_count = 1,
+        .params = {TypeUsize},
+        .return_type_id = TypeVoid,
+        .constant_evaluable = true
+    };
+
+    size_t position = find_builtin_function_position(compiler, &builtin);
+
+    if (position == SIZE_MAX) {
+        position = add_builtin_function(compiler, &builtin);
+    }
+
+    FunctionObject* function = get_vector_at(&compiler->module->functions, position);
+    Operand pointer = make_operand(reg, false);
+
+    compile_call_with_argument(compiler, function, position, pointer, true);
 }
 
 void emit_memory_access(Compiler* compiler, Opcode opcode, int value, int buffer, size_t offset)
@@ -116,7 +142,7 @@ Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Ty
 
     emit_instruction(compiler, opcode, reg, buffer.reg, offset.reg);
 
-    Operand value = {reg, true, slots, false};
+    Operand value = {reg, true, slots, false, false};
     value = normalize_integer_operand(compiler, value, type);
     value.temporary = false;
 

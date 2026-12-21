@@ -1,5 +1,6 @@
 #include "compiler/generator/array.h"
 #include "builtin/array.h"
+#include "builtin/builtin.h"
 #include "common/array_type.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
@@ -15,6 +16,7 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
 #include "runtime/function_object.h"
 #include <stddef.h>
@@ -55,7 +57,10 @@ static Operand compile_array_new(Compiler* compiler, Type type)
 
     compile_usize_literal(compiler, size);
 
-    return close_call_area(compiler, function, position, call, false);
+    Operand result = close_call_area(compiler, function, position, call, false);
+    result.allocation = true;
+
+    return result;
 }
 
 static Operand create_array_binary_offset(Compiler* compiler, size_t stride,
@@ -390,6 +395,8 @@ Operand compile_array_binary(Compiler* compiler, ASTNode* ast, Type left_type, T
     operation.operand_type = get_type_representation(operation.operand_type);
 
     emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
+    discard_value(compiler, right);
+    discard_value(compiler, left);
 
     compiler->register_count = previous_register_count;
 
@@ -417,6 +424,7 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     Operand right = compile_expression(compiler, ast->assignment.expr, false);
     right = materialize_operand(compiler, right);
     compile_array_binary_loop(compiler, &operation, left, right, left);
+    discard_value(compiler, right);
 
     compiler->register_count = previous_register_count;
 }
@@ -438,16 +446,10 @@ Operand compile_array_index(Compiler* compiler, ASTNode* ast)
         return source;
     }
 
-    static const Builtin builtin = {
-        .name = "copy",
-        .entry = builtin_copy_array,
-        .param_count = 1,
-        .params = {TypeArray},
-        .return_type_id = TypeArray,
-        .constant_evaluable = true
-    };
+    Type type = get_node_representation(ast);
+    const Builtin* builtin = resolve_builtin("copy", &type, 1);
 
-    return emit_array_copy(compiler, &builtin, ast->index.type_id, source, false);
+    return emit_array_copy(compiler, builtin, type, source, false);
 }
 
 Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard)
@@ -472,6 +474,8 @@ Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type)
     source = materialize_operand(compiler, source);
 
     compile_array_prefix_loop(compiler, ast->prefix.operator.type, source, result, type);
+    discard_value(compiler, source);
+
     compiler->register_count = previous_register_count;
 
     return result;
@@ -502,6 +506,8 @@ Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left
     right = materialize_operand(compiler, right);
 
     emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
+    discard_value(compiler, right);
+    discard_value(compiler, left);
 
     compiler->register_count = previous_register_count;
 

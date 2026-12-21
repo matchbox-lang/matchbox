@@ -6,6 +6,7 @@
 typedef struct LoopJumps
 {
     struct LoopJumps* previous;
+    const BlockCleanup* block_cleanup;
     Vector breaks;
     Vector continues;
 } LoopJumps;

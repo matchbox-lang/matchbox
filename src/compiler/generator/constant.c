@@ -93,6 +93,7 @@ static Operand compile_constant_expression(Compiler* compiler, ASTNode* ast, Fun
     compiler->module->functions.data[0] = function;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
+    compiler->block_cleanup = NULL;
     compiler->peephole_barrier = 0;
 
     Operand result = compile_expression(compiler, ast->prefix.expr, false);
@@ -106,6 +107,14 @@ static void store_constant_result(Compiler* compiler, ASTNode* ast, const VM* vm
 {
     if (vm->exit_requested) {
         fatal_error("Constant evaluation exited without a value");
+    }
+
+    if (result.allocation) {
+        Type type = get_node_representation(ast);
+        void* allocation = AS_POINTER(vm->stack[result.reg]);
+        Vector* pool = type.kind == TypeString ? &compiler->module->objects : &compiler->module->arrays;
+
+        push_vector_item(pool, allocation);
     }
 
     size_t position = count_value_array(&compiler->module->constants);

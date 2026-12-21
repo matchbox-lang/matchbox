@@ -4,7 +4,6 @@
 #include "common/memory.h"
 #include "runtime/argument_format.h"
 #include "runtime/writer.h"
-#include "vm/vm.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -37,7 +36,7 @@ static size_t input_line_length(const char* line, int count)
     return length;
 }
 
-void builtin_input(VM* vm, const FunctionObject*, Value* frame)
+void builtin_input(VM*, const FunctionObject*, Value* frame)
 {
     char* line = NULL;
     size_t capacity = 0;
@@ -56,7 +55,6 @@ void builtin_input(VM* vm, const FunctionObject*, Value* frame)
     StringObject* string = copy_string_object(line, length);
 
     free_memory(line);
-    push_vector_item(&vm->module->objects, string);
 
     frame[-2] = POINTER_VALUE(string);
 }

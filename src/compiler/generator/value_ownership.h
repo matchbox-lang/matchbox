@@ -1,0 +1,13 @@
+#ifndef GENERATOR_VALUE_OWNERSHIP_H
+#define GENERATOR_VALUE_OWNERSHIP_H
+
+#include "compiler/generator/operand.h"
+
+Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type);
+void discard_value(Compiler* compiler, Operand value);
+bool is_allocation_value(Type type);
+Operand own_value(Compiler* compiler, Operand value, Type type);
+
+void record_binding_allocation(Compiler* compiler, ASTNode* binding, bool allocation);
+
+#endif

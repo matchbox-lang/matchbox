@@ -15,6 +15,7 @@ typedef struct Analyzer
     bool aggregate_projection;
     bool repl_mode;
     Vector array_types;
+    Vector escaping_allocations;
     Vector nominal_types;
     Vector tuple_types;
     Table tuple_references;

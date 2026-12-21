@@ -17,6 +17,7 @@
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/lexer/token.h"
 #include "compiler/scope.h"
 #include <stddef.h>
@@ -203,21 +204,48 @@ static void compile_compound_assignment(Compiler* compiler, ASTNode* ast, Intege
     store_assignment_value(compiler, ast->assignment.symbol, result);
 }
 
+static Operand compile_assignment_value(Compiler* compiler, ASTNode* expression, Type type, bool reference)
+{
+    if (reference) {
+        return compile_converted_expression(compiler, expression, type, false);
+    }
+
+    return compile_owned_expression(compiler, expression, type);
+}
+
+static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Type type)
+{
+    bool owns_allocation = has_binding_allocation(&compiler->layout, symbol) && is_allocation_value(type);
+
+    if (!owns_allocation) {
+        return;
+    }
+
+    Operand previous = load_variable(compiler, symbol);
+    previous.allocation = true;
+
+    discard_value(compiler, previous);
+}
+
 static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
 {
     ASTNode* symbol = ast->assignment.symbol;
-    bool rebinds_reference = get_reference_type(symbol) != RefNone && !is_variable_parameter(symbol);
+    ASTNode* expression = ast->assignment.expr;
+    bool reference = get_reference_type(symbol) != RefNone;
+    bool rebinds_reference = reference && !is_variable_parameter(symbol);
 
     if (rebinds_reference) {
-        Operand reference = compile_reference_expression(compiler, ast->assignment.expr);
-        store_variable(compiler, symbol, reference);
+        Operand value = compile_reference_expression(compiler, expression);
+
+        store_variable(compiler, symbol, value);
 
         return;
     }
 
     Type type = get_node_representation(symbol);
-    Operand value = compile_converted_expression(compiler, ast->assignment.expr, type, false);
+    Operand value = compile_assignment_value(compiler, expression, type, reference);
 
+    discard_replaced_allocation(compiler, symbol, type);
     store_assignment_value(compiler, symbol, value);
 }
 
@@ -356,6 +384,11 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, si
     }
 
     bool reference = get_reference_type(ast) != RefNone;
+    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !ast->binding.destructure_count;
+
+    if (owns_value) {
+        return compile_owned_expression(compiler, ast->binding.expr, type);
+    }
 
     return compile_converted_expression(compiler, ast->binding.expr, type, reference);
 }
@@ -371,10 +404,17 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
     bool preserve = compiler->repl_mode && is_compiling_top_level(compiler);
 
     if (compile_unused_binding(compiler, ast, slots, unused || constant_value, preserve)) {
+        record_binding_allocation(compiler, ast, false);
+
         return;
     }
 
     Operand value = compile_variable_initializer(compiler, ast, slots);
+    Type type = get_node_representation(ast);
+    bool direct = ast->binding.reference_type == RefNone && !ast->binding.destructure_count;
+    bool owns_storage = direct && !constant_binding && is_allocation_value(type);
+
+    record_binding_allocation(compiler, ast, owns_storage);
 
     if (!value.temporary) {
         int reg = allocate_registers(compiler, slots);
@@ -433,6 +473,18 @@ Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
     }
 
     return dereference_operand(compiler, value, type);
+}
+
+Operand move_binding_allocation(Compiler* compiler, ASTNode* binding, Operand value)
+{
+    Operand result = materialize_operand(compiler, value);
+    int reg = emit_ldi(compiler, 0);
+    Operand empty = make_operand(reg, true);
+
+    store_variable(compiler, binding, empty);
+    result.allocation = true;
+
+    return result;
 }
 
 Operand reference_variable(Compiler* compiler, ASTNode* ast)

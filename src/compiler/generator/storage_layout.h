@@ -19,7 +19,9 @@ int get_global_position(const StorageLayout* layout, const ASTNode* symbol);
 size_t get_node_slot_count(const ASTNode* ast);
 int get_register_position(const StorageLayout* layout, const ASTNode* symbol);
 _Noreturn void global_index_overflow_error(void);
+bool has_binding_allocation(const StorageLayout* layout, const ASTNode* symbol);
 void init_storage_layout(StorageLayout* layout);
+void set_binding_allocation(StorageLayout* layout, const ASTNode* symbol, bool allocation);
 void set_register_position(StorageLayout* layout, const ASTNode* symbol, int position);
 
 #endif

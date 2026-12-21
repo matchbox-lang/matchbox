@@ -10,6 +10,7 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "runtime/code_object.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -320,7 +321,7 @@ static void compile_match_arms(
     }
 }
 
-static Operand match_result_operand(Type type, int destination)
+static Operand match_result_operand(Type type, int destination, bool reference)
 {
     if (type.kind == TypeVoid) {
         return no_operand();
@@ -334,7 +335,10 @@ static Operand match_result_operand(Type type, int destination)
         return make_wide_operand(destination, true);
     }
 
-    return make_operand(destination, true);
+    Operand result = make_operand(destination, true);
+    result.allocation = !reference && is_allocation_value(type);
+
+    return result;
 }
 
 static bool get_literal_match_result(ASTNode* pattern, uint64_t subject_value, bool* matches)
@@ -465,6 +469,21 @@ static void restore_match_compiler_state(Compiler* compiler, Type type, int prev
     }
 }
 
+static bool match_subject_escapes(Compiler* compiler, ASTNode* ast)
+{
+    const Vector* arms = &ast->match.arms;
+
+    for (size_t i = 0; i < arms->count; i++) {
+        MatchArm* arm = arms->data[i];
+
+        if (arm->binding && contains_vector_item(&compiler->analyzer.escaping_allocations, arm->binding)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
 {
     int previous_register_count = compiler->register_count;
@@ -475,7 +494,7 @@ Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
     if (compile_literal_match(compiler, ast, type, destination, reference)) {
         restore_match_compiler_state(compiler, type, previous_register_count);
 
-        return match_result_operand(type, destination);
+        return match_result_operand(type, destination, reference);
     }
 
     Operand subject = no_operand();
@@ -488,11 +507,14 @@ Operand compile_match(Compiler* compiler, ASTNode* ast, bool reference)
     init_vector(&end_jumps);
 
     compile_match_arms(compiler, ast, subject, destination, &end_jumps, reference);
-
     mark_match_join(compiler, &end_jumps);
     free_vector(&end_jumps);
 
+    if (subject.allocation && !match_subject_escapes(compiler, ast)) {
+        discard_value(compiler, subject);
+    }
+
     restore_match_compiler_state(compiler, type, previous_register_count);
 
-    return match_result_operand(type, destination);
+    return match_result_operand(type, destination, reference);
 }

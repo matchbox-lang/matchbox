@@ -276,7 +276,7 @@ Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, boo
     Type result_type = get_node_data_type(result);
 
     if (moves_result) {
-        consume_owned_value(analyzer, result);
+        consume_transferred_value(analyzer, result);
         consume_exclusive_reference(analyzer, result);
     }
 
@@ -335,6 +335,7 @@ void analyze_for(Analyzer* analyzer, ASTNode* ast)
 
     Type type = analyze_for_array(analyzer, ast);
     type = get_type_representation(type);
+    
     Vector origins = {0};
 
     collect_for_origins(ast->for_statement.array, &origins);

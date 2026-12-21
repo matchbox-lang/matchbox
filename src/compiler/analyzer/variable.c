@@ -255,7 +255,13 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     ASTNode* symbol = ast->assignment.symbol;
 
     validate_assignment_type(ast, symbol, destination_type);
-    consume_owned_value(analyzer, ast->assignment.expr);
+
+    if (get_reference_type(symbol) == RefNone) {
+        consume_transferred_value(analyzer, ast->assignment.expr);
+    } else {
+        consume_owned_value(analyzer, ast->assignment.expr);
+    }
+
     validate_assignment_operator(ast, symbol);
 
     if (is_variable_parameter(symbol)) {
@@ -382,7 +388,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
 
     if (!destructured) {
-        consume_owned_value(analyzer, expression);
+        consume_transferred_value(analyzer, expression);
         set_reference_origins_from_expression(analyzer, ast, expression);
     }
 

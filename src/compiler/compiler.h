@@ -10,6 +10,7 @@
 #include "runtime/module_object.h"
 #include <stddef.h>
 
+typedef struct BlockCleanup BlockCleanup;
 typedef struct LoopJumps LoopJumps;
 
 typedef enum CompileResult
@@ -31,6 +32,7 @@ typedef struct Compiler
     FunctionObject* function;
     ASTNode* ast;
     LoopJumps* loop_jumps;
+    const BlockCleanup* block_cleanup;
     size_t statement_index;
     size_t peephole_barrier;
     int register_count;
@@ -42,6 +44,7 @@ typedef struct Compiler
 
 bool compile(Compiler* compiler, const char* source);
 CompileResult compile_repl(Compiler* compiler, const char* source);
+void compile_repl_cleanup(Compiler* compiler);
 bool compile_test(Compiler* compiler, const char* source, size_t test_index);
 void free_compiler(Compiler* compiler);
 void init_compiler(Compiler* compiler, ModuleObject* module);

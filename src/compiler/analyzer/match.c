@@ -204,6 +204,10 @@ static void analyze_match_arm(Analyzer* analyzer, ASTNode* ast, MatchArm* arm, V
     Type branch_type = analyze_branch_contents(analyzer, arm->branch, ast->match.type_id, ast->match.expression);
     analyzer->current_scope = previous_scope;
 
+    if (arm->binding && contains_vector_item(&analyzer->escaping_allocations, arm->binding)) {
+        record_escaping_allocation(analyzer, ast->match.subject);
+    }
+
     merge_match_result(analyzer, ast, arm->branch, branch_type, result_type);
 }
 

@@ -11,6 +11,7 @@
 #include "compiler/generator/index.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/constant.h"
 #include "runtime/string_object.h"
 #include <stddef.h>
@@ -146,9 +147,31 @@ Operand compile_slice(Compiler* compiler, ASTNode* ast)
     return slice;
 }
 
+static Operand compile_string_length(Compiler* compiler, ASTNode* argument, bool discard)
+{
+    int reg = discard ? -1 : allocate_register(compiler);
+    Operand value = compile_expression(compiler, argument, false);
+
+    if (!discard) {
+        Opcode load = sizeof(size_t) == sizeof(uint64_t) ? OpLdmi64 : OpLdmi32;
+
+        emit_instruction(compiler, load, reg, value.reg, offsetof(StringObject, length));
+    }
+
+    discard_value(compiler, value);
+
+    return discard ? no_operand() : make_operand(reg, true);
+}
+
 Operand compile_slice_length(Compiler* compiler, ASTNode* ast, bool discard)
 {
     ASTNode* argument = ast->builtin_call.args.data[0];
+    Type type = get_node_representation(argument);
+
+    if (type.kind == TypeString) {
+        return compile_string_length(compiler, argument, discard);
+    }
+
     Operand slice = compile_slice_source(compiler, argument);
     int reg = slice.reg;
 

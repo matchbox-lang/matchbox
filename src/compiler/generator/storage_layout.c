@@ -12,6 +12,7 @@ typedef struct SymbolStorage
     const ASTNode* symbol;
     int global_position;
     int register_position;
+    bool allocation;
 } SymbolStorage;
 
 static SymbolStorage* find_symbol_storage(const StorageLayout* layout, const ASTNode* symbol)
@@ -27,6 +28,8 @@ static SymbolStorage* add_symbol_storage(StorageLayout* layout, const ASTNode* s
     storage->symbol = symbol;
     storage->global_position = -1;
     storage->register_position = -1;
+    storage->allocation = false;
+    
     StringView key = create_string_view((const char*)&storage->symbol, sizeof(storage->symbol));
 
     set_table_at(&layout->symbols, key, storage);
@@ -150,9 +153,23 @@ _Noreturn void global_index_overflow_error(void)
     fatal_error("Cannot create more than %u globals", UINT16_MAX + 1u);
 }
 
+bool has_binding_allocation(const StorageLayout* layout, const ASTNode* symbol)
+{
+    const SymbolStorage* storage = find_symbol_storage(layout, symbol);
+
+    return storage && storage->allocation;
+}
+
 void init_storage_layout(StorageLayout* layout)
 {
     init_table(&layout->symbols, 256);
+}
+
+void set_binding_allocation(StorageLayout* layout, const ASTNode* symbol, bool allocation)
+{
+    SymbolStorage* storage = find_symbol_storage(layout, symbol);
+
+    storage->allocation = allocation;
 }
 
 void set_register_position(StorageLayout* layout, const ASTNode* symbol, int position)

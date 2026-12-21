@@ -173,6 +173,7 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
 void init_analyzer(Analyzer* analyzer, ASTNode* ast)
 {
     init_vector(&analyzer->array_types);
+    init_vector(&analyzer->escaping_allocations);
     init_vector(&analyzer->nominal_types);
     init_vector(&analyzer->tuple_types);
     init_table(&analyzer->tuple_references, 128);

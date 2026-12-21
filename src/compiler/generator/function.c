@@ -17,10 +17,12 @@
 #include "compiler/generator/generator.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/slice.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/optimizer/bytecode_optimizer.h"
 #include "compiler/scope.h"
 #include "runtime/function_object.h"
@@ -261,9 +263,12 @@ static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vec
 
     ASTNode* argument = get_argument_expression(args, parameter, position);
     Type destination = parameter ? get_node_representation(parameter) : get_node_representation(argument);
-    Operand expression = compile_converted_expression(compiler, argument, destination, reference);
 
-    return expression;
+    if (parameter && !reference) {
+        return compile_owned_expression(compiler, argument, destination);
+    }
+
+    return compile_converted_expression(compiler, argument, destination, reference);
 }
 
 static void store_argument(Compiler* compiler, Operand argument,int destination, bool reserved)
@@ -432,11 +437,25 @@ static void initialize_function_return_layout(FunctionObject* function, ASTNode*
     }
 }
 
+static void record_parameter_allocations(Compiler* compiler, const Vector* parameters)
+{
+    for (size_t i = 0; i < parameters->count; i++) {
+        ASTNode* parameter = parameters->data[i];
+        Type type = get_node_representation(parameter);
+        ReferenceType reference = get_reference_type(parameter);
+        bool owns_storage = reference == RefNone && is_allocation_value(type);
+
+        record_binding_allocation(compiler, parameter, owns_storage);
+    }
+}
+
 static FunctionObject* create_defined_function_object(Compiler* compiler, ASTNode* ast)
 {
     FunctionObject* function = create_function_object();
-    function->param_count = assign_parameter_positions(&compiler->layout, &ast->function_definition.params);
+    Vector* parameters = &ast->function_definition.params;
+    function->param_count = assign_parameter_positions(&compiler->layout, parameters);
 
+    record_parameter_allocations(compiler, parameters);
     initialize_function_return_layout(function, ast);
 
     int base = get_call_area_count(function);
@@ -506,34 +525,99 @@ static Operand compile_slice_call(Compiler* compiler, FunctionObject* function, 
     return make_typed_operand(result, true, type);
 }
 
-static Operand compile_typed_builtin_call(Compiler* compiler, ASTNode* ast, FunctionObject* function,
+static bool builtin_returns_allocation(const Builtin* builtin)
+{
+    Type type = {.kind = builtin->return_type_id};
+
+    return is_allocation_value(type);
+}
+
+static Operand finish_builtin_result(Compiler* compiler, const Builtin* builtin, Operand result, bool discard)
+{
+    result.allocation = builtin_returns_allocation(builtin);
+
+    if (!discard || !result.allocation) {
+        return result;
+    }
+
+    emit_free(compiler, result.reg);
+    release_operand(compiler, result);
+
+    return no_operand();
+}
+
+static Type get_native_parameter(const Builtin* builtin, ASTNode* argument, size_t index)
+{
+    if (builtin->param_count == BUILTIN_VARIADIC) {
+        return get_node_representation(argument);
+    }
+
+    size_t position = builtin->param_count == BUILTIN_TYPED_VARIADIC ? 0 : index;
+
+    return (Type){.kind = builtin->params[position]};
+}
+
+static void compile_native_arguments(Compiler* compiler, ASTNode* ast, Vector* releases)
+{
+    const Builtin* builtin = ast->builtin_call.builtin;
+    const Vector* args = &ast->builtin_call.args;
+
+    for (size_t i = 0; i < args->count; i++) {
+        ASTNode* expression = args->data[i];
+        Type type = get_native_parameter(builtin, expression, i);
+        int destination = compiler->register_count;
+        Operand argument = compile_converted_expression(compiler, expression, type, false);
+
+        store_argument(compiler, argument, destination, false);
+
+        if (!argument.allocation) {
+            continue;
+        }
+
+        void* reg = (void*)(uintptr_t)destination;
+
+        push_vector_item(releases, reg);
+    }
+}
+
+static void emit_native_argument_releases(Compiler* compiler, const Vector* releases)
+{
+    for (size_t i = releases->count; i > 0; i--) {
+        int reg = (int)(uintptr_t)releases->data[i - 1];
+
+        emit_free(compiler, reg);
+    }
+}
+
+static Operand compile_native_call(Compiler* compiler, ASTNode* ast, FunctionObject* function,
     uint16_t position, bool discard)
 {
     const Builtin* builtin = ast->builtin_call.builtin;
     Vector* args = &ast->builtin_call.args;
 
     if (!function->return_count && args->count == 1) {
-        Type type = {.kind = builtin->params[0]};
-        Operand argument = compile_converted_expression(compiler, args->data[0], type, false);
+        ASTNode* expression = args->data[0];
+        Type type = get_native_parameter(builtin, expression, 0);
+        Operand argument = compile_converted_expression(compiler, expression, type, false);
 
         emit_call_instruction(compiler, argument.reg, position);
-        release_operand(compiler, argument);
+        discard_value(compiler, argument);
 
         return no_operand();
     }
 
     CallArea call = open_call_area(compiler);
+    Vector releases = {0};
 
-    for (size_t i = 0; i < args->count; i++) {
-        size_t parameter = builtin->param_count == BUILTIN_TYPED_VARIADIC ? 0 : i;
-        Type type = {.kind = builtin->params[parameter]};
-        int destination = compiler->register_count;
-        Operand argument = compile_converted_expression(compiler, args->data[i], type, false);
+    compile_native_arguments(compiler, ast, &releases);
 
-        store_argument(compiler, argument, destination, false);
-    }
+    bool drop_result = discard && !builtin_returns_allocation(builtin);
+    Operand result = close_call_area(compiler, function, position, call, drop_result);
 
-    return close_call_area(compiler, function, position, call, discard);
+    emit_native_argument_releases(compiler, &releases);
+    free_vector(&releases);
+
+    return finish_builtin_result(compiler, builtin, result, discard);
 }
 
 static void compile_exit_status(Compiler* compiler, ASTNode* argument)
@@ -541,6 +625,7 @@ static void compile_exit_status(Compiler* compiler, ASTNode* argument)
     Type type = {.kind = TypeI32};
     Operand status = compile_converted_expression(compiler, argument, type, false);
 
+    emit_scope_cleanup(compiler, NULL);
     emit_instruction(compiler, OpExit, status.reg, 0, 0);
     release_operand(compiler, status);
 }
@@ -555,6 +640,7 @@ static void compile_exit(Compiler* compiler, const Vector* args)
 
     int status_register = emit_ldi(compiler, EXIT_SUCCESS);
 
+    emit_scope_cleanup(compiler, NULL);
     emit_instruction(compiler, OpExit, status_register, 0, 0);
     release_register(compiler);
 }
@@ -625,7 +711,7 @@ Operand close_call_area(
     emit_call_instruction(compiler, call.frame_register, function_position);
 
     if (!discard && function->return_count) {
-        Operand result = {call.frame_register - 2, true, function->return_count, false};
+        Operand result = {call.frame_register - 2, true, function->return_count, false, false};
 
         emit_operand_mov(compiler, call.result_register, result);
         result.reg = call.result_register;
@@ -665,11 +751,7 @@ Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
 
     FunctionObject* function = get_vector_at(&compiler->module->functions, position);
 
-    if (builtin->param_count == BUILTIN_VARIADIC) {
-        return compile_call(compiler, function, position, &ast->builtin_call.args, NULL, discard);
-    }
-
-    return compile_typed_builtin_call(compiler, ast, function, position, discard);
+    return compile_native_call(compiler, ast, function, position, discard);
 }
 
 Operand compile_call(Compiler* compiler, FunctionObject* function, uint16_t function_position,
@@ -726,14 +808,43 @@ Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
     uint16_t position = get_function_position(compiler, ast->function_call.symbol);
     FunctionObject* function = get_vector_at(&compiler->module->functions, position);
     Vector* params = &ast->function_call.symbol->function_definition.params;
-    Operand result = compile_call(compiler, function, position, &ast->function_call.args, params, discard);
     Type type = get_node_representation(ast);
+    ReferenceType reference = get_reference_type(ast);
+    bool allocation = reference == RefNone && is_allocation_value(type);
+    bool drop_result = discard && !allocation;
+    Operand result = compile_call(compiler, function, position, &ast->function_call.args, params, drop_result);
+    result.allocation = allocation;
+
+    if (discard && allocation) {
+        discard_value(compiler, result);
+
+        return no_operand();
+    }
 
     if (discard || get_reference_type(ast) == RefNone || is_slice_type(type.kind)) {
         return result;
     }
 
     return dereference_operand(compiler, result, type);
+}
+
+static void compile_function_body(Compiler* compiler, ASTNode* ast)
+{
+    ASTNode* body = ast->function_definition.body;
+    Vector* statements = &body->compound.statements;
+    Vector* parameters = &ast->function_definition.params;
+
+    compile_block_with_bindings(compiler, parameters, statements);
+
+    ASTNode* last = statements->count ? statements->data[statements->count - 1] : NULL;
+
+    if (last && last->type == ASTReturn) {
+        return;
+    }
+
+    compiler->register_count = compiler->frame_base_count;
+
+    emit_ret(compiler);
 }
 
 void compile_function_definition(Compiler* compiler, ASTNode* ast)
@@ -751,35 +862,25 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     size_t previous_peephole_barrier = compiler->peephole_barrier;
     FunctionObject* previous_function = compiler->function;
     LoopJumps* previous_loop_jumps = compiler->loop_jumps;
+    const BlockCleanup* previous_block_cleanup = compiler->block_cleanup;
     FunctionObject* function = create_defined_function_object(compiler, ast);
-    ASTNode* body = ast->function_definition.body;
 
     compiler->frame_base_count = get_call_area_count(function);
     compiler->register_count = compiler->frame_base_count;
     compiler->function = function;
     compiler->loop_jumps = NULL;
+    compiler->block_cleanup = NULL;
     compiler->peephole_barrier = 0;
 
     push_vector_item(&compiler->module->functions, function);
     push_vector_item(&compiler->function_references, ast);
-    compile_block_level_statements(compiler, &body->compound.statements);
-
-    size_t statement_count = count_vector(&body->compound.statements);
-    ASTNode* last = NULL;
-
-    if (statement_count > 0) {
-        last = get_vector_at(&body->compound.statements, statement_count - 1);
-    }
-
-    if (!last || last->type != ASTReturn) {
-        compiler->register_count = compiler->frame_base_count;
-        emit_ret(compiler);
-    }
+    compile_function_body(compiler, ast);
 
     optimize_bytecode(compiler->module, &function->code, 0);
 
     compiler->function = previous_function;
     compiler->loop_jumps = previous_loop_jumps;
+    compiler->block_cleanup = previous_block_cleanup;
     compiler->frame_base_count = previous_frame_base_count;
     compiler->register_count = previous_register_count;
     compiler->peephole_barrier = previous_peephole_barrier;
@@ -814,6 +915,8 @@ static void emit_return_value(Compiler* compiler, Type return_type, Operand valu
 void compile_return_statement(Compiler* compiler, ASTNode* ast)
 {
     if (is_none(ast->return_statement.expr)) {
+        emit_scope_cleanup(compiler, NULL);
+
         compiler->register_count = compiler->frame_base_count;
 
         emit_ret(compiler);
@@ -825,8 +928,16 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     ASTNode* function = get_current_function_definition(compiler);
     Type return_type = function->function_definition.return_type_id;
     return_type = get_type_representation(return_type);
-    Operand value = compile_converted_expression(compiler, ast->return_statement.expr, return_type, reference);
+    ASTNode* expression = ast->return_statement.expr;
+    Operand value;
 
+    if (reference) {
+        value = compile_converted_expression(compiler, expression, return_type, true);
+    } else {
+        value = compile_owned_expression(compiler, expression, return_type);
+    }
+
+    emit_scope_cleanup(compiler, NULL);
     emit_return_value(compiler, return_type, value, reference);
     release_operand(compiler, value);
     compiler->register_count = compiler->frame_base_count;
@@ -862,12 +973,18 @@ Operand emit_builtin_operands(Compiler* compiler, const Builtin* builtin,
         emit_operand_mov(compiler, reg, argument);
     }
 
-    Operand result = close_call_area(compiler, function, position, call, discard);
+    bool drop_result = discard && !builtin_returns_allocation(builtin);
+    Operand result = close_call_area(compiler, function, position, call, drop_result);
+    result = finish_builtin_result(compiler, builtin, result, discard);
 
     release_operand(compiler, result);
 
     for (size_t i = count; i > 0; i--) {
-        release_operand(compiler, arguments[i - 1]);
+        Operand argument = arguments[i - 1];
+
+        if (argument.temporary) {
+            discard_value(compiler, argument);
+        }
     }
 
     if (!result.temporary) {

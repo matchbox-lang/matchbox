@@ -6,7 +6,9 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -17,6 +19,21 @@ static void store_conditional_value(Compiler* compiler, Type type, int destinati
     }
 
     emit_operand_to_register(compiler, destination, value);
+}
+
+static Operand compile_branch_value(Compiler* compiler, ASTNode* ast, Type type, int destination, bool reference)
+{
+    Operand value;
+
+    if (reference) {
+        value = compile_converted_expression(compiler, ast, type, true);
+    } else {
+        value = compile_owned_expression(compiler, ast, type);
+    }
+
+    store_conditional_value(compiler, type, destination, value);
+
+    return value;
 }
 
 static void compile_scoped_conditional_branch(
@@ -70,7 +87,7 @@ Operand allocate_branch_result(Compiler* compiler, Type type)
 
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
-    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple};
+    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple, false};
 
     return result;
 }
@@ -81,6 +98,7 @@ void begin_loop(Compiler* compiler, LoopJumps* loop)
     init_vector(&loop->continues);
 
     loop->previous = compiler->loop_jumps;
+    loop->block_cleanup = compiler->block_cleanup;
     compiler->loop_jumps = loop;
 }
 
@@ -98,6 +116,7 @@ Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
 
     Type type = get_node_representation(ast);
     Operand result = allocate_branch_result(compiler, type);
+    result.allocation = !reference && is_allocation_value(type);
 
     compile_conditional_branches(compiler, ast, result.reg, reference, else_jump);
 
@@ -107,17 +126,21 @@ Operand compile_conditional(Compiler* compiler, ASTNode* ast, bool reference)
 Operand compile_conditional_branch(Compiler* compiler, ASTNode* branch, Type type, int destination, bool reference)
 {
     if (branch->type == ASTConditional) {
-        Operand value = compile_converted_expression(compiler, branch, type, reference);
-
-        store_conditional_value(compiler, type, destination, value);
-
-        return value;
+        return compile_branch_value(compiler, branch, type, destination, reference);
     }
 
-    size_t count = count_vector(&branch->compound.statements);
+    Vector* statements = &branch->compound.statements;
+
+    if (type.kind == TypeVoid) {
+        compile_block_level_statements(compiler, statements);
+
+        return no_operand();
+    }
+
+    size_t count = count_vector(statements);
 
     for (size_t i = 0; i < count; i++) {
-        bool discard = type.kind == TypeVoid || i + 1 < count;
+        bool discard = i + 1 < count;
         ASTNode* statement = get_vector_at(&branch->compound.statements, i);
 
         if (discard) {
@@ -126,11 +149,7 @@ Operand compile_conditional_branch(Compiler* compiler, ASTNode* branch, Type typ
             continue;
         }
 
-        Operand value = compile_converted_expression(compiler, statement, type, reference);
-
-        store_conditional_value(compiler, type, destination, value);
-
-        return value;
+        return compile_branch_value(compiler, statement, type, destination, reference);
     }
 
     return no_operand();
@@ -164,6 +183,8 @@ void compile_loop_control(Compiler* compiler, ASTNode* ast)
     if (ast->type == ASTContinue) {
         jumps = &compiler->loop_jumps->continues;
     }
+
+    emit_scope_cleanup(compiler, compiler->loop_jumps->block_cleanup);
 
     size_t position = emit_jump(compiler, OpJmp, 0);
 

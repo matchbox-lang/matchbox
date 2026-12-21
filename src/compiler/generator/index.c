@@ -18,6 +18,7 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/diagnostics.h"
 #include "runtime/function_object.h"
 #include "runtime/value.h"
@@ -146,6 +147,7 @@ static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast)
     buffer = materialize_operand(compiler, buffer);
 
     offset_buffer_by_runtime_index(compiler, buffer, ast);
+    buffer.allocation = false;
 
     if (buffer.pair) {
         release_register(compiler);
@@ -226,7 +228,7 @@ static void compile_runtime_index_load(Compiler* compiler, ASTNode* ast, int des
 
     emit_instruction(compiler, opcode, destination, buffer.reg, offset.reg);
     release_operand(compiler, offset);
-    release_operand(compiler, buffer);
+    discard_value(compiler, buffer);
 }
 
 static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination)
@@ -244,7 +246,7 @@ static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination
     Opcode opcode = get_memory_load_opcode(ast->index.type_id);
 
     emit_memory_access(compiler, opcode, destination, buffer.reg, offset);
-    release_operand(compiler, buffer);
+    discard_value(compiler, buffer);
 }
 
 static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset)
@@ -259,7 +261,7 @@ static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buf
     size_t slots = get_type_slot_count(type.kind);
     int reg = allocate_registers(compiler, slots);
     Opcode opcode = get_memory_load_opcode(type);
-    Operand left = {reg, true, slots, false};
+    Operand left = {reg, true, slots, false, false};
 
     emit_memory_access(compiler, opcode, reg, buffer.reg, offset);
 
@@ -311,7 +313,7 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
 
     compile_index_load(compiler, ast, destination);
 
-    Operand result = {destination, true, slots, false};
+    Operand result = {destination, true, slots, false, false};
 
     return normalize_integer_operand(compiler, result, ast->index.type_id);
 }
@@ -320,8 +322,11 @@ Operand compile_index_address(Compiler* compiler, ASTNode* ast)
 {
     size_t offset;
     Operand buffer = compile_index_buffer(compiler, ast, &offset);
+    Operand address = offset_buffer(compiler, buffer, offset);
 
-    return offset_buffer(compiler, buffer, offset);
+    address.allocation = false;
+
+    return address;
 }
 
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)

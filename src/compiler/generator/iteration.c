@@ -14,9 +14,11 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -97,6 +99,7 @@ static Operand compile_for_element_address(Compiler* compiler, const ForOperands
 {
     Operand address = loop->source;
     address.temporary = false;
+    address.allocation = false;
     address = materialize_operand(compiler, address);
 
     if (!loop->stride) {
@@ -167,6 +170,8 @@ static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, 
 static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOperands* loop, Type type)
 {
     if (!binding->binding.read_count && !binding->binding.address_taken) {
+        record_binding_allocation(compiler, binding, false);
+
         return;
     }
 
@@ -175,6 +180,7 @@ static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOpe
     value = convert_operand(compiler, value, type, destination);
     int reg = get_register_position(&compiler->layout, binding);
 
+    record_binding_allocation(compiler, binding, value.allocation);
     emit_operand_to_register(compiler, reg, value);
     release_operand(compiler, value);
 }
@@ -225,6 +231,14 @@ static void allocate_for_binding(Compiler* compiler, ASTNode* binding)
     set_register_position(&compiler->layout, binding, reg);
 }
 
+static void compile_loop_body(Compiler* compiler, ASTNode* binding, Vector* nodes)
+{
+    void* items[] = {binding};
+    Vector bindings = {.data = items, .count = 1, .capacity = 1};
+
+    compile_block_with_bindings(compiler, &bindings, nodes);
+}
+
 static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)
 {
     int body_register_count = compiler->register_count;
@@ -238,7 +252,7 @@ static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands
 
     compile_for_index_value(compiler, ast->for_statement.index, operands);
     compile_for_value(compiler, ast->for_statement.value, operands, element_type);
-    compile_block_level_statements(compiler, &ast->for_statement.body->compound.statements);
+    compile_loop_body(compiler, ast->for_statement.value, &ast->for_statement.body->compound.statements);
 
     compiler->register_count = body_register_count;
 
@@ -289,6 +303,34 @@ static size_t compile_for_entry(Compiler* compiler, const ForOperands* operands)
     return skip;
 }
 
+static void compile_for_loop(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)
+{
+    const BlockCleanup* outer = compiler->block_cleanup;
+    void* owners[] = {ast};
+    Vector nodes = {.data = owners, .count = 1, .capacity = 1};
+    BlockCleanup scope = {.previous = outer, .nodes = &nodes, .count = operands->source.allocation};
+
+    if (operands->source.allocation) {
+        set_register_position(&compiler->layout, ast, operands->source.reg);
+        set_binding_allocation(&compiler->layout, ast, true);
+    }
+
+    compiler->block_cleanup = &scope;
+
+    size_t skip = compile_for_entry(compiler, operands);
+
+    allocate_for_binding(compiler, ast->for_statement.value);
+    compile_for_body(compiler, ast, operands, element_type);
+    patch_jump(compiler, skip);
+    emit_scope_cleanup(compiler, outer);
+
+    if (operands->source.allocation) {
+        set_binding_allocation(&compiler->layout, ast, false);
+    }
+
+    compiler->block_cleanup = outer;
+}
+
 void compile_for(Compiler* compiler, ASTNode* ast)
 {
     int previous_register_count = compiler->register_count;
@@ -302,11 +344,7 @@ void compile_for(Compiler* compiler, ASTNode* ast)
 
     Type element_type;
     ForOperands operands = compile_for_header(compiler, ast, type, &element_type);
-    size_t skip = compile_for_entry(compiler, &operands);
-
-    allocate_for_binding(compiler, ast->for_statement.value);
-    compile_for_body(compiler, ast, &operands, element_type);
-    patch_jump(compiler, skip);
+    compile_for_loop(compiler, ast, &operands, element_type);
 
     compiler->register_count = previous_register_count;
 }

@@ -154,6 +154,11 @@ static SubmissionResult run_session(int* status)
     *status = vm.exit_status;
     result = finish_input(&compiler, length, result);
 
+    if (result == SubmissionComplete || result == SubmissionExit) {
+        compile_repl_cleanup(&compiler);
+        interpret(&vm);
+    }
+
     use_memory_group(previous);
     free_memory_group(&memory);
 

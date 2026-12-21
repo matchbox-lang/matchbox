@@ -469,12 +469,20 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
-void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
+static void consume_value(Analyzer* analyzer, ASTNode* ast, bool transfers_allocation)
 {
     Type type = get_node_data_type(ast);
     ReferenceType reference = get_reference_type(ast);
 
-    if (!is_owned_type(type) || reference != RefNone) {
+    if (reference != RefNone) {
+        return;
+    }
+
+    if (!transfers_allocation) {
+        record_escaping_allocation(analyzer, ast);
+    }
+
+    if (!is_owned_type(type)) {
         return;
     }
 
@@ -485,6 +493,16 @@ void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
     if (ast->type == ASTIdentifier) {
         consume_owned_variable(analyzer, ast);
     }
+}
+
+void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
+{
+    consume_value(analyzer, ast, false);
+}
+
+void consume_transferred_value(Analyzer* analyzer, ASTNode* ast)
+{
+    consume_value(analyzer, ast, true);
 }
 
 static void init_ownership_state_copy(OwnershipState* destination, OwnershipState* source)
@@ -903,6 +921,27 @@ void release_references_dead_on_branch(Analyzer* analyzer, Vector* states, ASTNo
 
         release_reference_dead_on_branch(analyzer, state->symbol, branch, binding);
     }
+}
+
+void record_escaping_allocation(Analyzer* analyzer, ASTNode* ast)
+{
+    while (ast && ast->type == ASTConstructorCall) {
+        ast = ast->constructor_call.expr;
+    }
+
+    if (!is_identifier(ast)) {
+        return;
+    }
+
+    ASTNode* binding = ast->identifier.symbol;
+    Type type = get_node_representation(binding);
+    bool pointer = type.kind == TypeArray || type.kind == TypeString;
+
+    if (!pointer || contains_vector_item(&analyzer->escaping_allocations, binding)) {
+        return;
+    }
+
+    push_vector_item(&analyzer->escaping_allocations, binding);
 }
 
 void restore_aggregate_element(ASTNode* ast)

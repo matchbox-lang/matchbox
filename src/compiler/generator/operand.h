@@ -11,6 +11,7 @@ typedef struct Operand
     bool temporary;
     size_t slots;
     bool pair;
+    bool allocation;
 } Operand;
 
 int allocate_register(Compiler* compiler);

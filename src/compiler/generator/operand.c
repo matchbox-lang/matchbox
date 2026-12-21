@@ -27,7 +27,7 @@ static Operand dereference_cells(Compiler* compiler, Operand operand, size_t slo
         emit_memory_access(compiler, load, reg + i, operand.reg, i * sizeof(Value));
     }
 
-    Operand result = {reg, true, slots, true};
+    Operand result = {reg, true, slots, true, false};
 
     if (!operand.temporary) {
         return result;
@@ -104,7 +104,7 @@ Operand dereference_operand(Compiler* compiler, Operand operand, Type type)
 
     emit_memory_access(compiler, load, reg, operand.reg, 0);
 
-    Operand result = {reg, true, slots, false};
+    Operand result = {reg, true, slots, false, false};
 
     return normalize_integer_operand(compiler, result, type);
 }
@@ -138,14 +138,14 @@ bool is_compiling_top_level(Compiler* compiler)
 
 Operand make_operand(int reg, bool temporary)
 {
-    Operand operand = {reg, temporary, 1, false};
+    Operand operand = {reg, temporary, 1, false, false};
 
     return operand;
 }
 
 Operand make_slice_operand(int reg, bool temporary)
 {
-    Operand operand = {reg, temporary, 2, true};
+    Operand operand = {reg, temporary, 2, true, false};
 
     return operand;
 }
@@ -156,14 +156,14 @@ Operand make_typed_operand(int reg, bool temporary, Type type)
 
     size_t slots = get_value_slot_count(type);
     bool cells = type.kind == TypeTuple || is_slice_type(type.kind);
-    Operand result = {reg, temporary, slots, cells};
+    Operand result = {reg, temporary, slots, cells, false};
 
     return result;
 }
 
 Operand make_wide_operand(int reg, bool temporary)
 {
-    Operand operand = {reg, temporary, 2, false};
+    Operand operand = {reg, temporary, 2, false, false};
 
     return operand;
 }

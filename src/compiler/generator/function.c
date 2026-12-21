@@ -711,7 +711,7 @@ Operand close_call_area(
     emit_call_instruction(compiler, call.frame_register, function_position);
 
     if (!discard && function->return_count) {
-        Operand result = {call.frame_register - 2, true, function->return_count, false, false, false};
+        Operand result = {call.frame_register - 2, true, function->return_count, false, false, OwnedMembersNone};
 
         emit_operand_mov(compiler, call.result_register, result);
         result.reg = call.result_register;

@@ -87,7 +87,7 @@ Operand allocate_branch_result(Compiler* compiler, Type type)
 
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
-    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple, false, false};
+    Operand result = {reg, true, slots, is_slice_type(type.kind) || type.kind == TypeTuple, false, OwnedMembersNone};
 
     return result;
 }

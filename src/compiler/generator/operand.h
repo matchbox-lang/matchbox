@@ -5,6 +5,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+typedef enum OwnedMembers
+{
+    OwnedMembersArrays,
+    OwnedMembersConcatenated,
+    OwnedMembersNone
+} OwnedMembers;
+
 typedef struct Operand
 {
     int reg;
@@ -12,7 +19,7 @@ typedef struct Operand
     size_t slots;
     bool pair;
     bool allocation;
-    bool owns_tuple_arrays;
+    OwnedMembers owned_members;
 } Operand;
 
 int allocate_register(Compiler* compiler);

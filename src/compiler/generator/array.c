@@ -65,17 +65,32 @@ static Operand compile_array_new(Compiler* compiler, Type type)
     return result;
 }
 
-static bool has_owned_tuple_fields(Type type)
+static OwnedMembers get_array_owned_members(Type leaf, bool concatenation)
 {
-    Type leaf = get_array_leaf_type(type);
     leaf = get_type_representation(leaf);
+    bool owns_arrays = leaf.kind == TypeTuple && is_owned_type(leaf);
+    bool owns_strings = concatenation && leaf.kind == TypeString;
 
-    return leaf.kind == TypeTuple && is_owned_type(leaf);
+    if (!owns_arrays && !owns_strings) {
+        return OwnedMembersNone;
+    }
+
+    return concatenation ? OwnedMembersConcatenated : OwnedMembersArrays;
 }
 
-static void emit_array_tuple_cleanup(Compiler* compiler, Operand array, Type type)
+static void emit_array_element_cleanup(Compiler* compiler, Type leaf, int reg, OwnedMembers members)
 {
-    Type leaf = get_array_leaf_type(type);
+    if (leaf.kind == TypeTuple) {
+        emit_tuple_cleanup(compiler, leaf, reg, members);
+
+        return;
+    }
+
+    emit_free(compiler, reg);
+}
+
+static void emit_array_cleanup_loop(Compiler* compiler, Operand array, Type type, Type leaf, OwnedMembers members)
+{
     size_t stride = get_type_storage_size(leaf);
     size_t size = get_type_storage_size(type);
     int register_count = compiler->register_count;
@@ -92,7 +107,7 @@ static void emit_array_tuple_cleanup(Compiler* compiler, Operand array, Type typ
     size_t exit_jump = emit_jump(compiler, OpBz, condition);
     Operand element = load_memory_value(compiler, array, offset, leaf);
 
-    emit_tuple_cleanup(compiler, leaf, element.reg);
+    emit_array_element_cleanup(compiler, leaf, element.reg, members);
     advance_offset(compiler, offset, stride);
     emit_loop_jump(compiler, start);
     patch_jump(compiler, exit_jump);
@@ -102,8 +117,8 @@ static void emit_array_tuple_cleanup(Compiler* compiler, Operand array, Type typ
 
 static void discard_array_operand(Compiler* compiler, Operand value, Type type)
 {
-    if (value.allocation && value.owns_tuple_arrays) {
-        emit_array_tuple_cleanup(compiler, value, type);
+    if (value.allocation && value.owned_members != OwnedMembersNone) {
+        emit_array_members_cleanup(compiler, type, value.reg, value.owned_members);
     }
 
     discard_value(compiler, value);
@@ -324,7 +339,7 @@ static bool compile_array_element(Compiler* compiler, ASTNode* ast, Operand arra
     store_memory_value(compiler, array, value, offset, type);
     release_operand(compiler, value);
 
-    return value.owns_tuple_arrays;
+    return value.owned_members != OwnedMembersNone;
 }
 
 static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand value, Type type, size_t offset,
@@ -403,7 +418,9 @@ static Operand create_array_binary_result(Compiler* compiler, TokenType operator
     }
 
     Operand result = compile_array_new(compiler, type);
-    result.owns_tuple_arrays = has_owned_tuple_fields(type);
+    Type leaf = get_array_leaf_type(type);
+
+    result.owned_members = get_array_owned_members(leaf, operator_type == TokenPlus);
 
     return result;
 }
@@ -425,7 +442,11 @@ Operand compile_array(Compiler* compiler, ASTNode* ast)
     Operand array = compile_array_new(compiler, ast->array.type_id);
 
     bool owns_fields = compile_array_into(compiler, ast, array, 0);
-    array.owns_tuple_arrays = owns_fields && has_owned_tuple_fields(ast->array.type_id);
+    if (owns_fields) {
+        Type leaf = get_array_leaf_type(ast->array.type_id);
+
+        array.owned_members = get_array_owned_members(leaf, false);
+    }
 
     return array;
 }
@@ -574,8 +595,9 @@ Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type)
     compile_array_prefix_loop(compiler, ast->prefix.operator.type, source, result, type);
     discard_array_operand(compiler, source, type);
 
-    result.owns_tuple_arrays = has_owned_tuple_fields(type);
+    Type leaf = get_array_leaf_type(type);
 
+    result.owned_members = get_array_owned_members(leaf, false);
     compiler->register_count = previous_register_count;
 
     return result;
@@ -588,7 +610,7 @@ bool compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offse
     store_memory_value(compiler, buffer, value, offset, type);
     discard_value(compiler, value);
 
-    return value.owns_tuple_arrays;
+    return value.owned_members != OwnedMembersNone;
 }
 
 Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
@@ -640,6 +662,22 @@ Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type
     return emit_builtin_operands(compiler, &builtin, types, arguments, 2, discard);
 }
 
+void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members)
+{
+    Type leaf = get_array_leaf_type(type);
+    leaf = get_type_representation(leaf);
+    bool concatenation = members == OwnedMembersConcatenated;
+    OwnedMembers owned_members = get_array_owned_members(leaf, concatenation);
+
+    if (owned_members == OwnedMembersNone) {
+        return;
+    }
+
+    Operand array = make_operand(reg, false);
+
+    emit_array_cleanup_loop(compiler, array, type, leaf, owned_members);
+}
+
 Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source)
 {
     Operand result = compile_array_new(compiler, type);
@@ -649,7 +687,9 @@ Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type
 
     compile_array_prefix_loop(compiler, operator_type, source, result, type);
 
-    result.owns_tuple_arrays = has_owned_tuple_fields(type);
+    Type leaf = get_array_leaf_type(type);
+    
+    result.owned_members = get_array_owned_members(leaf, false);
     compiler->register_count = previous_register_count;
 
     return result;

@@ -14,6 +14,7 @@ bool compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offse
 Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right);
 Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type, Operand source, bool discard);
+void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members);
 Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
 
 #endif

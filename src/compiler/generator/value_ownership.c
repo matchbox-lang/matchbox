@@ -43,7 +43,7 @@ void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
     Type type = get_node_representation(binding);
 
     if (type.kind == TypeTuple) {
-        emit_tuple_cleanup(compiler, type, reg);
+        emit_tuple_cleanup(compiler, type, reg, OwnedMembersArrays);
 
         return;
     }

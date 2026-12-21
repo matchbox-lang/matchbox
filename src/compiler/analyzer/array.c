@@ -270,7 +270,7 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
     if (count && expected_base.kind == TypeUnknown) {
         ASTNode* element = ast->array.elements.data[0];
 
-        analyze_array_element(analyzer, element, expected, ast->array.token, false);
+        analyze_array_element(analyzer, element, expected, ast->array.token, true);
 
         expected = get_node_data_type(element);
         expected_base = get_type_representation(expected);
@@ -278,7 +278,7 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
     }
 
     for (size_t i = start; i < count; i++) {
-        analyze_array_element(analyzer, ast->array.elements.data[i], expected, ast->array.token, false);
+        analyze_array_element(analyzer, ast->array.elements.data[i], expected, ast->array.token, true);
     }
 
     return expected;
@@ -370,7 +370,7 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
     return array_binary_result_type(analyzer, shape, result);
 }
 
-void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool transfers_value)
+void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)
 {
     apply_literal_type(element, expected);
     analyze_node(analyzer, element);
@@ -388,7 +388,9 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
         semantic_error("Array element type does not match", token);
     }
 
-    if (transfers_value) {
+    Type type = get_type_representation(actual);
+
+    if (copies_arrays && is_array_type(type.kind)) {
         consume_transferred_value(analyzer, element);
 
         return;

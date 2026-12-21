@@ -5,7 +5,7 @@
 
 void analyze_array(Analyzer* analyzer, ASTNode* ast);
 Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
-void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool transfers_value);
+void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays);
 bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast);
 void resolve_array_dimensions(Analyzer* analyzer, Type* type);
 

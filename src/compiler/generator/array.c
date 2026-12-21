@@ -271,6 +271,12 @@ static void compile_array_element(Compiler* compiler, ASTNode* ast, Operand arra
         return;
     }
 
+    if (is_array_type(type.kind)) {
+        compile_inline_array_store(compiler, array, offset, element, type);
+
+        return;
+    }
+
     Operand value = compile_converted_expression(compiler, element, type, false);
 
     store_memory_value(compiler, array, value, offset, type);
@@ -479,6 +485,14 @@ Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type)
     compiler->register_count = previous_register_count;
 
     return result;
+}
+
+void compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offset, ASTNode* expression, Type type)
+{
+    Operand value = compile_owned_expression(compiler, expression, type);
+
+    store_memory_value(compiler, buffer, value, offset, type);
+    discard_value(compiler, value);
 }
 
 Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,

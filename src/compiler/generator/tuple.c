@@ -10,19 +10,31 @@
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/type_layout.h"
+#include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
 #include "runtime/value.h"
 
-static void compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
+static bool compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
 {
     Type type = get_node_representation(ast);
     TupleStorageElement element = get_tuple_storage_element(type, position);
     ASTNode* expression = ast->tuple.elements.data[position];
     bool reference = element.reference != RefNone;
-    Operand value = compile_converted_expression(compiler, expression, element.type, reference);
+    Type representation = get_type_representation(element.type);
+    Operand value;
+
+    if (!reference && is_array_type(representation.kind)) {
+        value = compile_owned_expression(compiler, expression, element.type);
+    } else {
+        value = compile_converted_expression(compiler, expression, element.type, reference);
+    }
 
     emit_operand_mov(compiler, result.reg + element.offset, value);
     release_operand(compiler, value);
+
+    bool needs_tuple_owner = !reference && representation.kind == TypeTuple && is_owned_type(representation);
+
+    return !needs_tuple_owner || value.owns_tuple_arrays;
 }
 
 static void emit_tuple_binary_element_result(Compiler* compiler, const BinaryOperation* operation,
@@ -118,10 +130,14 @@ Operand compile_tuple(Compiler* compiler, ASTNode* ast)
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand result = make_typed_operand(reg, true, type);
+    bool owns_arrays = is_owned_type(type);
 
     for (size_t i = 0; i < ast->tuple.elements.count; i++) {
-        compile_tuple_element(compiler, ast, result, i);
+        bool owns_element = compile_tuple_element(compiler, ast, result, i);
+        owns_arrays = owns_arrays && owns_element;
     }
+
+    result.owns_tuple_arrays = owns_arrays;
 
     return result;
 }
@@ -180,6 +196,29 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
     return result;
 }
 
+static int find_moved_array_slot(Compiler* compiler, ASTNode* ast, Type type)
+{
+    if (!ast->index.moves_value || !is_array_type(type.kind)) {
+        return -1;
+    }
+
+    ASTNode* binding = get_root_binding(ast);
+
+    if (!binding || !has_binding_allocation(&compiler->layout, binding)) {
+        return -1;
+    }
+
+    size_t offset = 0;
+
+    for (ASTNode* projection = ast; projection->type == ASTIndex; projection = projection->index.target) {
+        Type tuple = get_node_representation(projection->index.target);
+        TupleStorageElement element = get_tuple_storage_element(tuple, projection->index.position);
+        offset += element.offset;
+    }
+
+    return get_register_position(&compiler->layout, binding) + offset;
+}
+
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 {
     Type source_type = get_node_representation(ast->index.target);
@@ -198,6 +237,14 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 
     value.reg = reg;
     value.temporary = true;
+
+    int moved_slot = find_moved_array_slot(compiler, ast, type);
+
+    if (moved_slot >= 0) {
+        emit_instruction(compiler, OpLdi, moved_slot, 0, 0);
+
+        value.allocation = true;
+    }
 
     if (!reference && element.reference != RefNone && !is_slice_type(type.kind)) {
         return dereference_operand(compiler, value, type);
@@ -296,6 +343,37 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
     return result;
 }
 
+static void emit_tuple_array_cleanup(Compiler* compiler, TupleStorageElement element, int reg)
+{
+    if (element.reference != RefNone) {
+        return;
+    }
+
+    Type type = get_type_representation(element.type);
+    int slot = reg + element.offset;
+
+    if (type.kind == TypeTuple) {
+        emit_tuple_cleanup(compiler, type, slot);
+
+        return;
+    }
+
+    if (is_array_type(type.kind)) {
+        emit_free(compiler, slot);
+    }
+}
+
+void emit_tuple_cleanup(Compiler* compiler, Type type, int reg)
+{
+    type = get_type_representation(type);
+
+    for (size_t i = type.tuple->count; i > 0; i--) {
+        TupleStorageElement element = get_tuple_storage_element(type, i - 1);
+
+        emit_tuple_array_cleanup(compiler, element, reg);
+    }
+}
+
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)
 {
     type = get_type_representation(type);
@@ -312,6 +390,8 @@ Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, O
         emit_operand_mov(compiler, reg + element.offset, value);
         release_operand(compiler, value);
     }
+
+    result.owns_tuple_arrays = is_owned_type(type);
 
     return result;
 }

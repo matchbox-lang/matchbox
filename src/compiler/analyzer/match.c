@@ -187,15 +187,28 @@ static void analyze_match_guard(Analyzer* analyzer, MatchArm* arm, Vector* fallt
     free_ownership_states(&guard_states);
 }
 
+static void analyze_match_binding(Analyzer* analyzer, ASTNode* subject, ASTNode* binding)
+{
+    if (!binding) {
+        return;
+    }
+
+    Type type = get_node_data_type(subject);
+    binding->binding.type_id = type;
+
+    Type representation = get_type_representation(type);
+
+    if (representation.kind == TypeTuple) {
+        record_escaping_allocation(analyzer, subject);
+    }
+}
+
 static void analyze_match_arm(Analyzer* analyzer, ASTNode* ast, MatchArm* arm, Vector* continuation_nodes,
     size_t continuation_start, Type* result_type, Vector* fallthrough_states)
 {
     restore_match_continuation(analyzer, continuation_nodes, continuation_start);
     analyze_match_pattern(analyzer, ast, arm);
-
-    if (arm->binding) {
-        arm->binding->binding.type_id = get_node_data_type(ast->match.subject);
-    }
+    analyze_match_binding(analyzer, ast->match.subject, arm->binding);
 
     Scope* previous_scope = enter_branch_scope(analyzer, arm->branch, arm->binding);
 

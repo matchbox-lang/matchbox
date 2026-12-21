@@ -414,7 +414,9 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
     Operand value = compile_variable_initializer(compiler, ast, slots);
     Type type = get_node_representation(ast);
     bool direct = ast->binding.reference_type == RefNone && !ast->binding.destructure_count;
-    bool owns_storage = direct && !constant_binding && is_allocation_value(type);
+    bool owns_tuple = value.owns_tuple_arrays && ast->binding.binding_type == BindingFixed;
+    owns_tuple = owns_tuple && !is_top_level_scope(ast->binding.scope);
+    bool owns_storage = direct && !constant_binding && (is_allocation_value(type) || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
 

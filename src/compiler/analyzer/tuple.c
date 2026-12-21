@@ -108,9 +108,19 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
         element->type = expected;
     }
 
-    if (analysis != TupleElementMoved) {
-        consume_owned_value(analyzer, ast);
+    if (analysis == TupleElementMoved) {
+        return;
     }
+
+    Type type = get_type_representation(element->type);
+
+    if (is_array_type(type.kind)) {
+        consume_transferred_value(analyzer, ast);
+
+        return;
+    }
+
+    consume_owned_value(analyzer, ast);
 }
 
 static TupleElement get_expected_tuple_element(Type type, size_t index)
@@ -641,6 +651,12 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
 
     if (!same_reference || !compatible) {
         semantic_error("Tuple element assignment type does not match", ast->index.token);
+    }
+
+    Type field = get_type_representation(type);
+
+    if (!compound && is_owned_type(field)) {
+        record_escaping_allocation(analyzer, ast->index.target);
     }
 
     consume_owned_value(analyzer, ast->index.value);

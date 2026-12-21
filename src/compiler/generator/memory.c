@@ -71,7 +71,7 @@ static void copy_memory_element(Compiler* compiler, Operand buffer, Operand sour
     emit_memory_access(compiler, load, destination, source.reg, position);
     emit_memory_access(compiler, store, destination, buffer.reg, offset + position);
 
-    Operand value = {destination, true, slots, false, false};
+    Operand value = {destination, true, slots, false, false, false};
 
     release_operand(compiler, value);
 }
@@ -142,7 +142,7 @@ Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Ty
 
     emit_instruction(compiler, opcode, reg, buffer.reg, offset.reg);
 
-    Operand value = {reg, true, slots, false, false};
+    Operand value = {reg, true, slots, false, false, false};
     value = normalize_integer_operand(compiler, value, type);
     value.temporary = false;
 

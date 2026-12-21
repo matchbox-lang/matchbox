@@ -1,0 +1,16 @@
+func read_tuple_field(take_first: bool) -> i32 {
+    let pair = ([1, 2], ([3, 4], 5))
+
+    if take_first {
+        let row = pair[0]
+
+        return row[1]
+    }
+
+    return pair[1][0][0]
+}
+
+test "tuple array field cleanup" {
+    assert(read_tuple_field(true) == 2)
+    assert(read_tuple_field(false) == 3)
+}

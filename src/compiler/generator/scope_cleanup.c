@@ -1,6 +1,6 @@
 #include "compiler/generator/scope_cleanup.h"
-#include "compiler/generator/memory.h"
 #include "compiler/generator/storage_layout.h"
+#include "compiler/generator/value_ownership.h"
 
 static void emit_block_cleanup(Compiler* compiler, const BlockCleanup* block)
 {
@@ -11,9 +11,7 @@ static void emit_block_cleanup(Compiler* compiler, const BlockCleanup* block)
             continue;
         }
 
-        int reg = get_register_position(&compiler->layout, binding);
-
-        emit_free(compiler, reg);
+        emit_binding_cleanup(compiler, binding);
     }
 }
 

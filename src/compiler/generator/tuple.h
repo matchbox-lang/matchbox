@@ -20,6 +20,7 @@ Operand compile_tuple_length(Compiler* compiler, ASTNode* ast, bool discard);
 Operand compile_zero_tuple(Compiler* compiler, Type type);
 Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right);
+void emit_tuple_cleanup(Compiler* compiler, Type type, int reg);
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source);
 Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
 size_t get_tuple_element_offset(const TupleType* tuple, size_t index);

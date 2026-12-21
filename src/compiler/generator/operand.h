@@ -12,6 +12,7 @@ typedef struct Operand
     size_t slots;
     bool pair;
     bool allocation;
+    bool owns_tuple_arrays;
 } Operand;
 
 int allocate_register(Compiler* compiler);

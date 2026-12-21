@@ -337,6 +337,12 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
     validate_reference_access(ast, symbol, token);
     mark_address_taken(symbol);
 
+    Type type = get_node_representation(expression);
+
+    if (requested == RefExclusive && type.kind == TypeTuple) {
+        record_escaping_allocation(analyzer, expression);
+    }
+
     Vector* origins = get_reference_origins(ast);
 
     add_reference_origin(origins, symbol);

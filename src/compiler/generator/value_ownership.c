@@ -2,11 +2,13 @@
 #include "builtin/builtin.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
+#include "compiler/ast/query.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/storage_layout.h"
+#include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
 
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
@@ -33,6 +35,20 @@ void discard_value(Compiler* compiler, Operand value)
     }
 
     release_operand(compiler, value);
+}
+
+void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
+{
+    int reg = get_register_position(&compiler->layout, binding);
+    Type type = get_node_representation(binding);
+
+    if (type.kind == TypeTuple) {
+        emit_tuple_cleanup(compiler, type, reg);
+
+        return;
+    }
+
+    emit_free(compiler, reg);
 }
 
 bool is_allocation_value(Type type)

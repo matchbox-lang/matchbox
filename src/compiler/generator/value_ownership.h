@@ -5,6 +5,7 @@
 
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type);
 void discard_value(Compiler* compiler, Operand value);
+void emit_binding_cleanup(Compiler* compiler, ASTNode* binding);
 bool is_allocation_value(Type type);
 Operand own_value(Compiler* compiler, Operand value, Type type);
 

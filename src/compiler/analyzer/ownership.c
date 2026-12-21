@@ -426,6 +426,8 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
         return true;
     }
 
+    record_escaping_allocation(analyzer, expression);
+
     for (size_t i = 0; i < count; i++) {
         consume_destructured_field(analyzer, binding, expression, i);
     }
@@ -478,7 +480,9 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool transfers_alloc
         return;
     }
 
-    if (!transfers_allocation) {
+    Type representation = get_type_representation(type);
+
+    if (!transfers_allocation || representation.kind == TypeTuple) {
         record_escaping_allocation(analyzer, ast);
     }
 
@@ -929,15 +933,21 @@ void record_escaping_allocation(Analyzer* analyzer, ASTNode* ast)
         ast = ast->constructor_call.expr;
     }
 
-    if (!is_identifier(ast)) {
+    if (!ast) {
         return;
     }
 
-    ASTNode* binding = ast->identifier.symbol;
-    Type type = get_node_representation(binding);
-    bool pointer = type.kind == TypeArray || type.kind == TypeString;
+    Type type = get_node_representation(ast);
+    bool tuple = type.kind == TypeTuple && is_owned_type(type);
+    bool pointer = is_identifier(ast) && (type.kind == TypeArray || type.kind == TypeString);
 
-    if (!pointer || contains_vector_item(&analyzer->escaping_allocations, binding)) {
+    if (!tuple && !pointer) {
+        return;
+    }
+
+    ASTNode* binding = get_root_binding(ast);
+
+    if (!binding || contains_vector_item(&analyzer->escaping_allocations, binding)) {
         return;
     }
 

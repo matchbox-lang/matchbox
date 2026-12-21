@@ -285,7 +285,7 @@ static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buf
     size_t slots = get_type_slot_count(type.kind);
     int reg = allocate_registers(compiler, slots);
     Opcode opcode = get_memory_load_opcode(type);
-    Operand left = {reg, true, slots, false, false};
+    Operand left = {reg, true, slots, false, false, false};
 
     emit_memory_access(compiler, opcode, reg, buffer.reg, offset);
 
@@ -337,7 +337,7 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
 
     compile_index_load(compiler, ast, destination);
 
-    Operand result = {destination, true, slots, false, false};
+    Operand result = {destination, true, slots, false, false, false};
 
     return normalize_integer_operand(compiler, result, ast->index.type_id);
 }

@@ -305,6 +305,19 @@ Operand compile_zero_tuple(Compiler* compiler, Type type)
     return make_typed_operand(reg, true, type);
 }
 
+static void emit_tuple_operand_cleanup(Compiler* compiler, Operand operand, Type type)
+{
+    if (operand.owns_tuple_arrays) {
+        emit_tuple_cleanup(compiler, type, operand.reg);
+
+        return;
+    }
+
+    if (operand.allocation) {
+        emit_free(compiler, operand.reg);
+    }
+}
+
 Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right)
 {
@@ -338,6 +351,10 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
         emit_instruction(compiler, OpNot, result.reg, result.reg, 0);
     }
 
+    emit_tuple_operand_cleanup(compiler, right, right_type);
+    emit_tuple_operand_cleanup(compiler, left, left_type);
+
+    result.owns_tuple_arrays = same_shape && result_type.kind == TypeTuple && is_owned_type(result_type);
     compiler->register_count = previous_register_count;
 
     return result;

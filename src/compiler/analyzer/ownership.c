@@ -1029,13 +1029,17 @@ static void validate_selected_destructured_field(Analyzer* analyzer, ASTNode* bi
     validate_destructured_field(binding->binding.expr, index, binding->binding.token);
 }
 
-void validate_destructuring_source(Analyzer* analyzer, ASTNode* binding)
+void validate_global_destructuring_source(Analyzer* analyzer, ASTNode* binding)
 {
     ASTNode* expression = binding->binding.expr;
     ASTNode* owner = get_root_binding(expression);
     Type type = get_node_representation(expression);
 
-    if (!owner || type.kind != TypeTuple || !is_owned_projection(expression)) {
+    Scope* scope = get_scope(owner);
+
+    bool global = scope && is_top_level_scope(scope);
+
+    if (!global || type.kind != TypeTuple || !is_owned_projection(expression)) {
         return;
     }
 

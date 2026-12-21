@@ -1,0 +1,12 @@
+func destructure_local() -> i32 {
+    let source = (items: [1, 2], flag: true)
+    let items, flag = source
+
+    assert(flag)
+
+    return items[1]
+}
+
+test "destructure in a function" {
+    assert(destructure_local() == 2)
+}

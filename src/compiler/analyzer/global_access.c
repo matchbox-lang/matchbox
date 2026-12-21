@@ -348,7 +348,7 @@ static void validate_initializer_global_access(Analyzer* analyzer, ASTNode* ast)
 
     analyzer->aggregate_projection = ast->binding.destructure_count && projection;
     validate_node_global_access(analyzer, expression);
-    validate_destructuring_source(analyzer, ast);
+    validate_global_destructuring_source(analyzer, ast);
     analyzer->aggregate_projection = previous;
 }
 

@@ -60,6 +60,16 @@ static Opcode get_right_shift_opcode(TypeKind kind)
     return get_width_opcode(kind, OpLsrI64, OpLsrI32, OpLsrI16, OpLsrI8);
 }
 
+static Opcode get_and_opcode(TypeKind kind)
+{
+    return kind == TypeBool ? OpAnd : get_width_opcode(kind, OpBandI64, OpBandI32, OpBandI16, OpBandI8);
+}
+
+static Opcode get_or_opcode(TypeKind kind)
+{
+    return kind == TypeBool ? OpOr : get_width_opcode(kind, OpBorI64, OpBorI32, OpBorI16, OpBorI8);
+}
+
 Opcode get_integer_opcode(TypeKind kind, IntegerOperation operation)
 {
     switch (operation) {
@@ -74,9 +84,9 @@ Opcode get_integer_opcode(TypeKind kind, IntegerOperation operation)
         case IntRem:
             return get_remainder_opcode(kind);
         case IntBand:
-            return get_width_opcode(kind, OpBandI64, OpBandI32, OpBandI16, OpBandI8);
+            return get_and_opcode(kind);
         case IntBor:
-            return get_width_opcode(kind, OpBorI64, OpBorI32, OpBorI16, OpBorI8);
+            return get_or_opcode(kind);
         case IntBxor:
             return get_width_opcode(kind, OpBxorI64, OpBxorI32, OpBxorI16, OpBxorI8);
         case IntBnot:

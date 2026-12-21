@@ -5,13 +5,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-typedef enum OwnedMembers
-{
-    OwnedMembersArrays,
-    OwnedMembersConcatenated,
-    OwnedMembersNone
-} OwnedMembers;
-
 typedef struct Operand
 {
     int reg;

@@ -42,10 +42,18 @@ void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
     int reg = get_register_position(&compiler->layout, binding);
     Type type = get_node_representation(binding);
 
+    OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
+
     if (type.kind == TypeTuple) {
-        emit_tuple_cleanup(compiler, type, reg, OwnedMembersArrays);
+        OwnedMembers tuple_members = members == OwnedMembersNone ? OwnedMembersArrays : members;
+
+        emit_tuple_cleanup(compiler, type, reg, tuple_members);
 
         return;
+    }
+
+    if (is_array_type(type.kind) && members != OwnedMembersNone) {
+        emit_array_members_cleanup(compiler, type, reg, members);
     }
 
     emit_free(compiler, reg);

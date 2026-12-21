@@ -13,6 +13,7 @@ typedef struct SymbolStorage
     int global_position;
     int register_position;
     bool allocation;
+    OwnedMembers owned_members;
 } SymbolStorage;
 
 static SymbolStorage* find_symbol_storage(const StorageLayout* layout, const ASTNode* symbol)
@@ -29,6 +30,7 @@ static SymbolStorage* add_symbol_storage(StorageLayout* layout, const ASTNode* s
     storage->global_position = -1;
     storage->register_position = -1;
     storage->allocation = false;
+    storage->owned_members = OwnedMembersNone;
     
     StringView key = create_string_view((const char*)&storage->symbol, sizeof(storage->symbol));
 
@@ -114,6 +116,13 @@ void free_storage_layout(StorageLayout* layout)
     free_table(&layout->symbols);
 }
 
+OwnedMembers get_binding_owned_members(const StorageLayout* layout, const ASTNode* symbol)
+{
+    const SymbolStorage* storage = find_symbol_storage(layout, symbol);
+
+    return storage ? storage->owned_members : OwnedMembersNone;
+}
+
 int get_global_position(const StorageLayout* layout, const ASTNode* symbol)
 {
     const SymbolStorage* storage = find_symbol_storage(layout, symbol);
@@ -170,6 +179,14 @@ void set_binding_allocation(StorageLayout* layout, const ASTNode* symbol, bool a
     SymbolStorage* storage = find_symbol_storage(layout, symbol);
 
     storage->allocation = allocation;
+    storage->owned_members = OwnedMembersNone;
+}
+
+void set_binding_owned_members(StorageLayout* layout, const ASTNode* symbol, OwnedMembers members)
+{
+    SymbolStorage* storage = find_symbol_storage(layout, symbol);
+
+    storage->owned_members = members;
 }
 
 void set_register_position(StorageLayout* layout, const ASTNode* symbol, int position)

@@ -1,0 +1,21 @@
+func append_labels(stop: bool) -> i32 {
+    let labels = ["a", "b"]
+    labels += ["c", "d"]
+
+    assert(labels == ["ac", "bd"])
+
+    if stop {
+        return 1
+    }
+
+    labels += ["!", "?"]
+
+    assert(labels == ["ac!", "bd?"])
+
+    return 2
+}
+
+test "local string array append" {
+    assert(append_labels(true) == 1)
+    assert(append_labels(false) == 2)
+}

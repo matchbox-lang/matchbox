@@ -16,6 +16,8 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/scope_cleanup.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
@@ -265,6 +267,12 @@ static void compile_array_binary_body(Compiler* compiler, const BinaryOperation*
         return;
     }
 
+    bool replaces_owned_strings = left.reg == result.reg && left.owned_members == OwnedMembersConcatenated;
+
+    if (replaces_owned_strings) {
+        emit_free(compiler, left_value.reg);
+    }
+
     Type result_leaf = get_array_leaf_type(operation->result_type);
 
     store_memory_value_at_offset(compiler, result, value, offsets->result, result_leaf);
@@ -483,9 +491,106 @@ Operand compile_array_binary(Compiler* compiler, ASTNode* ast, Type left_type, T
     return result;
 }
 
+static bool is_binding_read(const ASTNode* expression, const ASTNode* binding)
+{
+    return is_identifier(expression) && expression->identifier.symbol == binding;
+}
+
+static size_t count_array_comparison_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    if (ast->type != ASTBinary || !is_equality_token(ast->binary.operator.type)) {
+        return 0;
+    }
+
+    size_t left = is_binding_read(ast->binary.left_expr, binding);
+    size_t right = is_binding_read(ast->binary.right_expr, binding);
+
+    return left + right;
+}
+
+static size_t count_array_append_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    return ast->assignment.symbol == binding && ast->assignment.operator.type == TokenPlusEqual;
+}
+
+static size_t count_builtin_array_comparison_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    size_t count = 0;
+
+    for (size_t i = 0; i < ast->builtin_call.args.count; i++) {
+        const ASTNode* argument = ast->builtin_call.args.data[i];
+        count += count_array_comparison_reads(argument, binding);
+    }
+
+    return count;
+}
+
+static size_t count_string_array_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    switch (ast->type) {
+        case ASTAssignment:
+            return count_array_append_reads(ast, binding);
+        case ASTBuiltinCall:
+            return count_builtin_array_comparison_reads(ast, binding);
+        default:
+            return count_array_comparison_reads(ast, binding);
+    }
+}
+
+static bool is_pooled_string_array(const ASTNode* expression)
+{
+    if (!expression || expression->type != ASTArray) {
+        return false;
+    }
+
+    for (size_t i = 0; i < expression->array.elements.count; i++) {
+        ASTNode* element = expression->array.elements.data[i];
+
+        if (element->type != ASTString) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool can_own_appended_strings(const Compiler* compiler, const ASTNode* ast, Type type)
+{
+    Type element = get_type_representation(type.array->element_type);
+
+    if (element.kind != TypeString || ast->assignment.operator.type != TokenPlusEqual) {
+        return false;
+    }
+
+    const ASTNode* binding = ast->assignment.symbol;
+    const BlockCleanup* block = compiler->block_cleanup;
+
+    if (!block || block->count >= block->nodes->count || block->nodes->data[block->count] != ast) {
+        return false;
+    }
+
+    if (!is_binding_node(binding) || !has_binding_allocation(&compiler->layout, binding)) {
+        return false;
+    }
+
+    if (!contains_vector_item(block->nodes, binding) || !is_pooled_string_array(binding->binding.expr)) {
+        return false;
+    }
+
+    size_t safe_reads = 0;
+
+    for (size_t i = 0; i < block->nodes->count; i++) {
+        const ASTNode* statement = block->nodes->data[i];
+        safe_reads += count_string_array_reads(statement, binding);
+    }
+
+    return safe_reads == binding->binding.read_count;
+}
+
 void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
 {
-    Type left_type = get_node_representation(ast->assignment.symbol);
+    ASTNode* symbol = ast->assignment.symbol;
+    Type left_type = get_node_representation(symbol);
     Type right_type = get_node_representation(ast->assignment.expr);
     Type operand_type = get_type_representation(ast->assignment.operand_type);
     TokenType operator_type = get_assignment_binary_token(ast->assignment.operator.type);
@@ -499,12 +604,20 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     };
 
     int previous_register_count = compiler->register_count;
-    Operand left = load_variable_value(compiler, ast->assignment.symbol);
+    Operand left = load_variable_value(compiler, symbol);
     left = materialize_operand(compiler, left);
+
+    left.owned_members = get_binding_owned_members(&compiler->layout, symbol);
+    bool owns_previous = left.owned_members == OwnedMembersConcatenated;
+
     Operand right = compile_expression(compiler, ast->assignment.expr, false);
     right = materialize_operand(compiler, right);
     compile_array_binary_loop(compiler, &operation, left, right, left);
     discard_array_operand(compiler, right, right_type);
+
+    if (!owns_previous && can_own_appended_strings(compiler, ast, left_type)) {
+        set_binding_owned_members(&compiler->layout, symbol, OwnedMembersConcatenated);
+    }
 
     compiler->register_count = previous_register_count;
 }

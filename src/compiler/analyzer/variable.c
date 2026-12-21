@@ -256,7 +256,11 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
 
     validate_assignment_type(ast, symbol, destination_type);
 
-    if (get_reference_type(symbol) == RefNone) {
+    Type type = get_type_representation(destination_type);
+    bool replaces_array = is_variable_parameter(symbol) && is_array_type(type.kind);
+    bool transfers_value = get_reference_type(symbol) == RefNone || replaces_array;
+
+    if (transfers_value) {
         consume_transferred_value(analyzer, ast->assignment.expr);
     } else {
         consume_owned_value(analyzer, ast->assignment.expr);

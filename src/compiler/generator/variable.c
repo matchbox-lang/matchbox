@@ -204,24 +204,24 @@ static void compile_compound_assignment(Compiler* compiler, ASTNode* ast, Intege
     store_assignment_value(compiler, ast->assignment.symbol, result);
 }
 
-static Operand compile_assignment_value(Compiler* compiler, ASTNode* expression, Type type, bool reference)
+static Operand compile_assignment_value(Compiler* compiler, ASTNode* expression, Type type, bool transfers_value)
 {
-    if (reference) {
-        return compile_converted_expression(compiler, expression, type, false);
+    if (transfers_value) {
+        return compile_owned_expression(compiler, expression, type);
     }
 
-    return compile_owned_expression(compiler, expression, type);
+    return compile_converted_expression(compiler, expression, type, false);
 }
 
-static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Type type)
+static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Type type, bool replaces_referent)
 {
-    bool owns_allocation = has_binding_allocation(&compiler->layout, symbol) && is_allocation_value(type);
+    bool has_allocation = replaces_referent || has_binding_allocation(&compiler->layout, symbol);
 
-    if (!owns_allocation) {
+    if (!has_allocation || !is_allocation_value(type)) {
         return;
     }
 
-    Operand previous = load_variable(compiler, symbol);
+    Operand previous = load_variable_value(compiler, symbol);
     previous.allocation = true;
 
     discard_value(compiler, previous);
@@ -243,9 +243,11 @@ static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_node_representation(symbol);
-    Operand value = compile_assignment_value(compiler, expression, type, reference);
+    bool replaces_referent = reference && is_array_type(type.kind);
+    bool transfers_value = !reference || replaces_referent;
+    Operand value = compile_assignment_value(compiler, expression, type, transfers_value);
 
-    discard_replaced_allocation(compiler, symbol, type);
+    discard_replaced_allocation(compiler, symbol, type, replaces_referent);
     store_assignment_value(compiler, symbol, value);
 }
 

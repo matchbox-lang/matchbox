@@ -1,5 +1,6 @@
 #include "compiler/generator/value_ownership.h"
 #include "builtin/builtin.h"
+#include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
@@ -7,9 +8,175 @@
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
+
+static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_string_arrays);
+
+static size_t count_member_comparison_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    if (ast->type != ASTBinary || !is_equality_token(ast->binary.operator.type)) {
+        return 0;
+    }
+
+    size_t left = get_root_binding(ast->binary.left_expr) == binding;
+    size_t right = get_root_binding(ast->binary.right_expr) == binding;
+
+    return left + right;
+}
+
+static size_t count_append_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    return ast->assignment.symbol == binding && ast->assignment.operator.type == TokenPlusEqual;
+}
+
+static size_t count_builtin_comparison_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    size_t count = 0;
+
+    for (size_t i = 0; i < ast->builtin_call.args.count; i++) {
+        const ASTNode* argument = ast->builtin_call.args.data[i];
+
+        count += count_member_comparison_reads(argument, binding);
+    }
+
+    return count;
+}
+
+static size_t count_safe_binding_reads(const ASTNode* ast, const ASTNode* binding)
+{
+    switch (ast->type) {
+        case ASTAssignment:
+            return count_append_reads(ast, binding);
+        case ASTBuiltinCall:
+            return count_builtin_comparison_reads(ast, binding);
+        default:
+            return count_member_comparison_reads(ast, binding);
+    }
+}
+
+static bool is_pooled_string_array(const ASTNode* expression)
+{
+    if (!expression || expression->type != ASTArray) {
+        return false;
+    }
+
+    for (size_t i = 0; i < expression->array.elements.count; i++) {
+        ASTNode* element = expression->array.elements.data[i];
+
+        if (element->type != ASTString) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, bool* has_string_arrays)
+{
+    if (!expression || expression->type != ASTTuple) {
+        return false;
+    }
+
+    for (size_t i = 0; i < expression->tuple.elements.count; i++) {
+        TupleStorageElement element = get_tuple_storage_element(type, i);
+
+        if (element.reference != RefNone) {
+            continue;
+        }
+
+        const ASTNode* value = expression->tuple.elements.data[i];
+
+        if (!has_safe_append_initializer(value, element.type, has_string_arrays)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_string_arrays)
+{
+    type = get_type_representation(type);
+
+    if (type.kind == TypeTuple) {
+        return has_safe_tuple_initializer(expression, type, has_string_arrays);
+    }
+
+    if (!is_array_type(type.kind)) {
+        return true;
+    }
+
+    Type leaf = get_array_leaf_type(type);
+    leaf = get_type_representation(leaf);
+
+    if (leaf.kind == TypeTuple) {
+        return false;
+    }
+
+    if (leaf.kind != TypeString) {
+        return true;
+    }
+
+    *has_string_arrays = true;
+
+    return is_pooled_string_array(expression);
+}
+
+static bool is_local_append_target(const Compiler* compiler, const ASTNode* ast)
+{
+    const ASTNode* binding = ast->assignment.symbol;
+    const BlockCleanup* block = compiler->block_cleanup;
+
+    if (!block || block->count >= block->nodes->count || block->nodes->data[block->count] != ast) {
+        return false;
+    }
+
+    if (!is_binding_node(binding) || !has_binding_allocation(&compiler->layout, binding)) {
+        return false;
+    }
+
+    return contains_vector_item(block->nodes, binding);
+}
+
+static bool has_pooled_append_initializer(const ASTNode* binding)
+{
+    Type type = get_node_representation(binding);
+    const ASTNode* initializer = binding->binding.expr;
+    bool has_string_arrays = false;
+    bool safe_initializer = has_safe_append_initializer(initializer, type, &has_string_arrays);
+
+    return safe_initializer && has_string_arrays;
+}
+
+static bool has_only_safe_binding_reads(const Vector* statements, const ASTNode* binding)
+{
+    size_t safe_reads = 0;
+
+    for (size_t i = 0; i < statements->count; i++) {
+        const ASTNode* statement = statements->data[i];
+        safe_reads += count_safe_binding_reads(statement, binding);
+    }
+
+    return safe_reads == binding->binding.read_count;
+}
+
+bool can_own_appended_members(const Compiler* compiler, const ASTNode* ast)
+{
+    if (ast->assignment.operator.type != TokenPlusEqual || !is_local_append_target(compiler, ast)) {
+        return false;
+    }
+
+    const ASTNode* binding = ast->assignment.symbol;
+
+    if (!has_pooled_append_initializer(binding)) {
+        return false;
+    }
+
+    return has_only_safe_binding_reads(compiler->block_cleanup->nodes, binding);
+}
 
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 {

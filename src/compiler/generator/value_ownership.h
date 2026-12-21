@@ -3,6 +3,7 @@
 
 #include "compiler/generator/operand.h"
 
+bool can_own_appended_members(const Compiler* compiler, const ASTNode* ast);
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type);
 void discard_value(Compiler* compiler, Operand value);
 void emit_binding_cleanup(Compiler* compiler, ASTNode* binding);

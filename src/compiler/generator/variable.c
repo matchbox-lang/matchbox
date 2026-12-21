@@ -271,6 +271,12 @@ static void compile_tuple_compound_assignment(Compiler* compiler, ASTNode* ast, 
 
     Operand left = load_variable_value(compiler, symbol);
     left = materialize_operand(compiler, left);
+    left.owned_members = get_binding_owned_members(&compiler->layout, symbol);
+    bool starts_owning_members = left.owned_members == OwnedMembersNone && can_own_appended_members(compiler, ast);
+
+    if (starts_owning_members) {
+        left.owned_members = OwnedMembersArrays;
+    }
 
     Operand right = compile_expression(compiler, expression, false);
     Operand result = emit_tuple_binary_value(
@@ -279,6 +285,10 @@ static void compile_tuple_compound_assignment(Compiler* compiler, ASTNode* ast, 
     store_assignment_value(compiler, symbol, result);
     release_operand(compiler, right);
     release_operand(compiler, left);
+
+    if (starts_owning_members) {
+        set_binding_owned_members(&compiler->layout, symbol, result.owned_members);
+    }
 }
 
 static void compile_assignment_operator(Compiler* compiler, ASTNode* ast)

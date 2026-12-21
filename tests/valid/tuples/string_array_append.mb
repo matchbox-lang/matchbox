@@ -1,0 +1,23 @@
+func append_fields(stop: bool) -> i32 {
+    let fields = (labels: ["a", "b"], n: 1)
+    fields += (labels: ["c", "d"], n: 2)
+
+    assert(fields.labels == ["ac", "bd"])
+    assert(fields.n == 3)
+
+    if stop {
+        return 3
+    }
+
+    fields += (labels: ["!", "?"], n: 3)
+
+    assert(fields.labels == ["ac!", "bd?"])
+    assert(fields.n == 6)
+
+    return 6
+}
+
+test "append to string arrays in tuples" {
+    assert(append_fields(true) == 3)
+    assert(append_fields(false) == 6)
+}

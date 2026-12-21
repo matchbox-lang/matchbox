@@ -4,6 +4,7 @@
 #include "common/array_type.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -435,27 +436,66 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     compiler->register_count = previous_register_count;
 }
 
-Operand compile_array_copy(Compiler* compiler, ASTNode* ast, bool discard)
+static Operand finish_indexed_array_copy(Compiler* compiler, Operand result, Operand owner)
 {
-    ASTNode* argument = ast->builtin_call.args.data[0];
-    Type type = get_node_representation(argument);
-    Operand source = compile_expression(compiler, argument, false);
+    if (!owner.allocation) {
+        return result;
+    }
 
-    return emit_array_copy(compiler, ast->builtin_call.builtin, type, source, discard);
+    emit_free(compiler, owner.reg);
+
+    if (!result.temporary) {
+        release_operand(compiler, owner);
+
+        return result;
+    }
+
+    emit_operand_mov(compiler, owner.reg, result);
+    release_operand(compiler, result);
+
+    result.reg = owner.reg;
+
+    return result;
 }
 
-Operand compile_array_index(Compiler* compiler, ASTNode* ast)
+static Operand compile_indexed_array(Compiler* compiler, ASTNode* ast, const Builtin* builtin, bool discard)
 {
-    Operand source = compile_index_address(compiler, ast);
+    Operand owner = no_operand();
+    Operand source = compile_index_address(compiler, ast, &owner);
 
-    if (!ast->index.moves_value) {
+    if (!builtin && !ast->index.moves_value && !owner.allocation) {
         return source;
     }
 
     Type type = get_node_representation(ast);
-    const Builtin* builtin = resolve_builtin("copy", &type, 1);
 
-    return emit_array_copy(compiler, builtin, type, source, false);
+    if (!builtin) {
+        builtin = resolve_builtin("copy", &type, 1);
+    }
+
+    Operand result = emit_array_copy(compiler, builtin, type, source, discard);
+
+    return finish_indexed_array_copy(compiler, result, owner);
+}
+
+Operand compile_array_copy(Compiler* compiler, ASTNode* ast, bool discard)
+{
+    ASTNode* argument = ast->builtin_call.args.data[0];
+    const Builtin* builtin = ast->builtin_call.builtin;
+
+    if (is_inline_array_index(argument)) {
+        return compile_indexed_array(compiler, argument, builtin, discard);
+    }
+
+    Type type = get_node_representation(argument);
+    Operand source = compile_expression(compiler, argument, false);
+
+    return emit_array_copy(compiler, builtin, type, source, discard);
+}
+
+Operand compile_array_index(Compiler* compiler, ASTNode* ast)
+{
+    return compile_indexed_array(compiler, ast, NULL, false);
 }
 
 Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard)

@@ -136,7 +136,7 @@ Operand compile_tuple_address(Compiler* compiler, ASTNode* ast)
         return reference_variable(compiler, ast->identifier.symbol);
     }
 
-    return compile_index_address(compiler, ast);
+    return compile_index_address(compiler, ast, NULL);
 }
 
 Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type)

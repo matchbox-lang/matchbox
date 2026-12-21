@@ -306,7 +306,7 @@ static Operand compile_temporary_reference(Compiler* compiler, ASTNode* ast)
 static Operand compile_prefix_reference(Compiler* compiler, ASTNode* expression)
 {
     if (expression->type == ASTIndex) {
-        return compile_index_address(compiler, expression);
+        return compile_index_address(compiler, expression, NULL);
     }
 
     return reference_variable(compiler, expression->identifier.symbol);

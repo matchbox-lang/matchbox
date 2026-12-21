@@ -141,9 +141,30 @@ static void offset_buffer_by_runtime_index(Compiler* compiler, Operand buffer, A
     release_pointer_padding(compiler);
 }
 
-static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast)
+static Operand compile_index_target(Compiler* compiler, ASTNode* ast, Operand* owner)
 {
-    Operand buffer = compile_expression(compiler, ast->index.target, false);
+    if (owner && is_inline_array_index(ast) && !ast->index.moves_value) {
+        return compile_index_address(compiler, ast, owner);
+    }
+
+    return compile_expression(compiler, ast, false);
+}
+
+static Operand preserve_index_owner(Operand buffer, Operand* owner)
+{
+    if (owner && buffer.allocation) {
+        *owner = buffer;
+        buffer.temporary = false;
+        buffer.allocation = false;
+    }
+
+    return buffer;
+}
+
+static Operand compile_runtime_index_address(Compiler* compiler, ASTNode* ast, Operand* owner)
+{
+    Operand buffer = compile_index_target(compiler, ast->index.target, owner);
+    buffer = preserve_index_owner(buffer, owner);
     buffer = materialize_operand(compiler, buffer);
 
     offset_buffer_by_runtime_index(compiler, buffer, ast);
@@ -200,13 +221,13 @@ static ASTNode* get_index_base(ASTNode* ast, size_t* offset)
     return base;
 }
 
-static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* offset)
+static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* offset, Operand* owner)
 {
     resolve_index_constant(compiler, ast);
 
     ASTNode* base = get_index_base(ast, offset);
     if (base == ast) {
-        return compile_runtime_index_address(compiler, ast);
+        return compile_runtime_index_address(compiler, ast, owner);
     }
 
     Type type = get_node_representation(base);
@@ -215,12 +236,13 @@ static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* of
         return compile_tuple_address(compiler, base);
     }
 
-    return compile_expression(compiler, base, false);
+    return compile_index_target(compiler, base, owner);
 }
 
 static void compile_runtime_index_load(Compiler* compiler, ASTNode* ast, int destination)
 {
-    Operand buffer = compile_expression(compiler, ast->index.target, false);
+    Operand owner = no_operand();
+    Operand buffer = compile_index_target(compiler, ast->index.target, &owner);
     buffer = materialize_operand(compiler, buffer);
 
     Operand offset = compile_runtime_index_offset(compiler, ast, buffer);
@@ -229,6 +251,7 @@ static void compile_runtime_index_load(Compiler* compiler, ASTNode* ast, int des
     emit_instruction(compiler, opcode, destination, buffer.reg, offset.reg);
     release_operand(compiler, offset);
     discard_value(compiler, buffer);
+    discard_value(compiler, owner);
 }
 
 static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination)
@@ -242,11 +265,13 @@ static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination
     }
 
     size_t offset;
-    Operand buffer = compile_index_buffer(compiler, ast, &offset);
+    Operand owner = no_operand();
+    Operand buffer = compile_index_buffer(compiler, ast, &offset, &owner);
     Opcode opcode = get_memory_load_opcode(ast->index.type_id);
 
     emit_memory_access(compiler, opcode, destination, buffer.reg, offset);
     discard_value(compiler, buffer);
+    discard_value(compiler, owner);
 }
 
 static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset)
@@ -279,7 +304,7 @@ static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type 
 {
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
-    Operand buffer = compile_index_address(compiler, ast);
+    Operand buffer = compile_index_address(compiler, ast, NULL);
     Operand value = load_tuple_slots(compiler, buffer, 0, type);
 
     emit_operand_mov(compiler, reg, value);
@@ -317,10 +342,11 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
     return normalize_integer_operand(compiler, result, ast->index.type_id);
 }
 
-Operand compile_index_address(Compiler* compiler, ASTNode* ast)
+Operand compile_index_address(Compiler* compiler, ASTNode* ast, Operand* owner)
 {
     size_t offset;
-    Operand buffer = compile_index_buffer(compiler, ast, &offset);
+    Operand buffer = compile_index_buffer(compiler, ast, &offset, owner);
+    buffer = preserve_index_owner(buffer, owner);
     Operand address = offset_buffer(compiler, buffer, offset);
 
     address.allocation = false;
@@ -341,7 +367,7 @@ void compile_index_assignment(Compiler* compiler, ASTNode* ast)
     Type type = get_type_representation(ast->index.type_id);
     bool copies_array = ast->index.operator.type == TokenEqual && is_array_type(type.kind);
     size_t offset;
-    Operand buffer = compile_index_buffer(compiler, ast, &offset);
+    Operand buffer = compile_index_buffer(compiler, ast, &offset, NULL);
     buffer = materialize_operand(compiler, buffer);
 
     if (copies_array) {

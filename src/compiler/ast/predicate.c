@@ -63,6 +63,18 @@ bool is_index(const ASTNode* ast)
     return ast && (ast->type == ASTIndex || ast->type == ASTIndexAssignment);
 }
 
+bool is_inline_array_index(const ASTNode* ast)
+{
+    if (!ast || ast->type != ASTIndex) {
+        return false;
+    }
+
+    Type source = get_node_representation(ast->index.target);
+    Type result = get_node_representation(ast);
+
+    return is_contiguous_type(source.kind) && is_array_type(result.kind);
+}
+
 bool is_none(const ASTNode* ast)
 {
     return ast && ast->type == ASTNone;

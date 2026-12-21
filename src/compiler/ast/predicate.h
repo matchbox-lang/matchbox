@@ -10,6 +10,7 @@ bool is_function_call(const ASTNode* ast);
 bool is_function_definition(const ASTNode* ast);
 bool is_identifier(const ASTNode* ast);
 bool is_index(const ASTNode* ast);
+bool is_inline_array_index(const ASTNode* ast);
 bool is_none(const ASTNode* ast);
 bool is_parameter(const ASTNode* ast);
 bool is_prefix(const ASTNode* ast);

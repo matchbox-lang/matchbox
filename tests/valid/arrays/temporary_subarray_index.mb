@@ -1,0 +1,11 @@
+func make_matrix() -> i32[2][2] {
+    return [[1, 2], [3, 4]]
+}
+
+test "temporary subarray index" {
+    var row: usize = 1
+    let copied = copy(make_matrix()[row])
+
+    assert(make_matrix()[row][0] == 3)
+    assert(copied[1] == 4)
+}

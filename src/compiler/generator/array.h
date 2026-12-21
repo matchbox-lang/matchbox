@@ -10,7 +10,7 @@ Operand compile_array_copy(Compiler* compiler, ASTNode* ast, bool discard);
 Operand compile_array_index(Compiler* compiler, ASTNode* ast);
 Operand compile_array_length(Compiler* compiler, ASTNode* ast, bool discard);
 Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type);
-void compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offset, ASTNode* expression, Type type);
+bool compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offset, ASTNode* expression, Type type);
 Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
     Type result_type, Type operand_type, Operand left, Operand right);
 Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type, Operand source, bool discard);

@@ -16,6 +16,7 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
@@ -33,7 +34,7 @@ typedef struct ArrayBinaryOffsets
     size_t result_stride;
 } ArrayBinaryOffsets;
 
-static void compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset);
+static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset);
 
 static Operand compile_array_new(Compiler* compiler, Type type)
 {
@@ -62,6 +63,50 @@ static Operand compile_array_new(Compiler* compiler, Type type)
     result.allocation = true;
 
     return result;
+}
+
+static bool has_owned_tuple_fields(Type type)
+{
+    Type leaf = get_array_leaf_type(type);
+    leaf = get_type_representation(leaf);
+
+    return leaf.kind == TypeTuple && is_owned_type(leaf);
+}
+
+static void emit_array_tuple_cleanup(Compiler* compiler, Operand array, Type type)
+{
+    Type leaf = get_array_leaf_type(type);
+    size_t stride = get_type_storage_size(leaf);
+    size_t size = get_type_storage_size(type);
+    int register_count = compiler->register_count;
+    Operand offset = compile_usize_literal(compiler, 0);
+    Operand end = compile_usize_literal(compiler, size);
+    int condition = allocate_register(compiler);
+    Opcode compare = get_three_way_opcode(TypeUsize, TokenEqualEqual);
+    CodeObject* code = get_current_code_object(compiler);
+    size_t start = count_code_object(code);
+    compiler->peephole_barrier = start;
+
+    emit_instruction(compiler, compare, condition, offset.reg, end.reg);
+
+    size_t exit_jump = emit_jump(compiler, OpBz, condition);
+    Operand element = load_memory_value(compiler, array, offset, leaf);
+
+    emit_tuple_cleanup(compiler, leaf, element.reg);
+    advance_offset(compiler, offset, stride);
+    emit_loop_jump(compiler, start);
+    patch_jump(compiler, exit_jump);
+
+    compiler->register_count = register_count;
+}
+
+static void discard_array_operand(Compiler* compiler, Operand value, Type type)
+{
+    if (value.allocation && value.owns_tuple_arrays) {
+        emit_array_tuple_cleanup(compiler, value, type);
+    }
+
+    discard_value(compiler, value);
 }
 
 static Operand create_array_binary_offset(Compiler* compiler, size_t stride,
@@ -251,7 +296,7 @@ static void compile_array_binary_loop(Compiler* compiler, const BinaryOperation*
     compiler->register_count = previous_register_count;
 }
 
-static void compile_array_element(Compiler* compiler, ASTNode* ast, Operand array, size_t position, size_t offset)
+static bool compile_array_element(Compiler* compiler, ASTNode* ast, Operand array, size_t position, size_t offset)
 {
     Type array_type = get_node_representation(ast);
     const ArrayType* info = array_type.array;
@@ -267,21 +312,19 @@ static void compile_array_element(Compiler* compiler, ASTNode* ast, Operand arra
     ASTNode* element = ast->array.elements.data[position];
 
     if (element->type == ASTArray) {
-        compile_array_into(compiler, element, array, offset);
-
-        return;
+        return compile_array_into(compiler, element, array, offset);
     }
 
     if (is_array_type(type.kind)) {
-        compile_inline_array_store(compiler, array, offset, element, type);
-
-        return;
+        return compile_inline_array_store(compiler, array, offset, element, type);
     }
 
     Operand value = compile_converted_expression(compiler, element, type, false);
 
     store_memory_value(compiler, array, value, offset, type);
     release_operand(compiler, value);
+
+    return value.owns_tuple_arrays;
 }
 
 static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand value, Type type, size_t offset,
@@ -331,17 +374,22 @@ static void compile_array_fill_into(Compiler* compiler, ASTNode* ast, Operand ar
     release_operand(compiler, value);
 }
 
-static void compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset)
+static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset)
 {
     if (ast->array.fill) {
         compile_array_fill_into(compiler, ast, array, offset);
 
-        return;
+        return false;
     }
 
+    bool owns_fields = true;
+
     for (size_t i = 0; i < ast->array.elements.count; i++) {
-        compile_array_element(compiler, ast, array, i, offset);
+        bool owns_element = compile_array_element(compiler, ast, array, i, offset);
+        owns_fields = owns_fields && owns_element;
     }
+
+    return owns_fields;
 }
 
 static Operand create_array_binary_result(Compiler* compiler, TokenType operator_type, Type type, bool same_shape)
@@ -354,7 +402,10 @@ static Operand create_array_binary_result(Compiler* compiler, TokenType operator
         return make_operand(reg, true);
     }
 
-    return compile_array_new(compiler, type);
+    Operand result = compile_array_new(compiler, type);
+    result.owns_tuple_arrays = has_owned_tuple_fields(type);
+
+    return result;
 }
 
 static void emit_array_binary_result(Compiler* compiler, const BinaryOperation* operation,
@@ -373,7 +424,8 @@ Operand compile_array(Compiler* compiler, ASTNode* ast)
 {
     Operand array = compile_array_new(compiler, ast->array.type_id);
 
-    compile_array_into(compiler, ast, array, 0);
+    bool owns_fields = compile_array_into(compiler, ast, array, 0);
+    array.owns_tuple_arrays = owns_fields && has_owned_tuple_fields(ast->array.type_id);
 
     return array;
 }
@@ -402,8 +454,8 @@ Operand compile_array_binary(Compiler* compiler, ASTNode* ast, Type left_type, T
     operation.operand_type = get_type_representation(operation.operand_type);
 
     emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
-    discard_value(compiler, right);
-    discard_value(compiler, left);
+    discard_array_operand(compiler, right, right_type);
+    discard_array_operand(compiler, left, left_type);
 
     compiler->register_count = previous_register_count;
 
@@ -431,7 +483,7 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     Operand right = compile_expression(compiler, ast->assignment.expr, false);
     right = materialize_operand(compiler, right);
     compile_array_binary_loop(compiler, &operation, left, right, left);
-    discard_value(compiler, right);
+    discard_array_operand(compiler, right, right_type);
 
     compiler->register_count = previous_register_count;
 }
@@ -520,19 +572,23 @@ Operand compile_array_prefix(Compiler* compiler, ASTNode* ast, Type type)
     source = materialize_operand(compiler, source);
 
     compile_array_prefix_loop(compiler, ast->prefix.operator.type, source, result, type);
-    discard_value(compiler, source);
+    discard_array_operand(compiler, source, type);
+
+    result.owns_tuple_arrays = has_owned_tuple_fields(type);
 
     compiler->register_count = previous_register_count;
 
     return result;
 }
 
-void compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offset, ASTNode* expression, Type type)
+bool compile_inline_array_store(Compiler* compiler, Operand buffer, size_t offset, ASTNode* expression, Type type)
 {
     Operand value = compile_owned_expression(compiler, expression, type);
 
     store_memory_value(compiler, buffer, value, offset, type);
     discard_value(compiler, value);
+
+    return value.owns_tuple_arrays;
 }
 
 Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left_type, Type right_type,
@@ -560,8 +616,8 @@ Operand emit_array_binary(Compiler* compiler, TokenType operator_type, Type left
     right = materialize_operand(compiler, right);
 
     emit_array_binary_result(compiler, &operation, left, right, result, same_shape);
-    discard_value(compiler, right);
-    discard_value(compiler, left);
+    discard_array_operand(compiler, right, right_type);
+    discard_array_operand(compiler, left, left_type);
 
     compiler->register_count = previous_register_count;
 
@@ -593,6 +649,7 @@ Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type
 
     compile_array_prefix_loop(compiler, operator_type, source, result, type);
 
+    result.owns_tuple_arrays = has_owned_tuple_fields(type);
     compiler->register_count = previous_register_count;
 
     return result;

@@ -307,7 +307,7 @@ Operand compile_zero_tuple(Compiler* compiler, Type type)
 
 static void emit_tuple_operand_cleanup(Compiler* compiler, Operand operand, Type type)
 {
-    if (operand.owns_tuple_arrays) {
+    if (type.kind == TypeTuple && operand.owns_tuple_arrays) {
         emit_tuple_cleanup(compiler, type, operand.reg);
 
         return;

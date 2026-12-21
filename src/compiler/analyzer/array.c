@@ -270,7 +270,7 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
     if (count && expected_base.kind == TypeUnknown) {
         ASTNode* element = ast->array.elements.data[0];
 
-        analyze_array_element(analyzer, element, expected, ast->array.token);
+        analyze_array_element(analyzer, element, expected, ast->array.token, false);
 
         expected = get_node_data_type(element);
         expected_base = get_type_representation(expected);
@@ -278,7 +278,7 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
     }
 
     for (size_t i = start; i < count; i++) {
-        analyze_array_element(analyzer, ast->array.elements.data[i], expected, ast->array.token);
+        analyze_array_element(analyzer, ast->array.elements.data[i], expected, ast->array.token, false);
     }
 
     return expected;
@@ -296,7 +296,7 @@ static void analyze_array_fill(Analyzer* analyzer, ASTNode* ast)
 
     Type leaf = get_array_leaf_type(ast->array.type_id);
 
-    analyze_array_element(analyzer, ast->array.elements.data[0], leaf, token);
+    analyze_array_element(analyzer, ast->array.elements.data[0], leaf, token, false);
 }
 
 void analyze_array(Analyzer* analyzer, ASTNode* ast)
@@ -370,7 +370,7 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
     return array_binary_result_type(analyzer, shape, result);
 }
 
-void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
+void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool transfers_value)
 {
     apply_literal_type(element, expected);
     analyze_node(analyzer, element);
@@ -386,6 +386,12 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
     if (references || (expected.kind != TypeUnknown && !compatible)
         || actual.kind == TypeVoid) {
         semantic_error("Array element type does not match", token);
+    }
+
+    if (transfers_value) {
+        consume_transferred_value(analyzer, element);
+
+        return;
     }
 
     consume_owned_value(analyzer, element);

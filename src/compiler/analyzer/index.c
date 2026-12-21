@@ -215,7 +215,10 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
     if (source.kind == TypeTuple) {
         analyze_tuple_index_value(analyzer, ast);
     } else {
-        analyze_array_element(analyzer, ast->index.value, ast->index.type_id, ast->index.token);
+        Type element = get_type_representation(ast->index.type_id);
+        bool transfers_value = ast->index.operator.type == TokenEqual && is_array_type(element.kind);
+
+        analyze_array_element(analyzer, ast->index.value, ast->index.type_id, ast->index.token, transfers_value);
     }
 
     if (ast->index.constant && !is_slice_type(source.kind)) {

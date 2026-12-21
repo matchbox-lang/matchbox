@@ -249,10 +249,14 @@ static void compile_index_load(Compiler* compiler, ASTNode* ast, int destination
     discard_value(compiler, buffer);
 }
 
-static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset)
+static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset,
+    bool copies_array)
 {
-    Type type = ast->index.type_id;
-    type = get_type_representation(type);
+    Type type = get_type_representation(ast->index.type_id);
+
+    if (copies_array) {
+        return compile_owned_expression(compiler, ast->index.value, type);
+    }
 
     if (ast->index.operator.type == TokenEqual) {
         return compile_converted_expression(compiler, ast->index.value, type, false);
@@ -339,13 +343,21 @@ void compile_index_assignment(Compiler* compiler, ASTNode* ast)
         return;
     }
 
+    Type type = get_type_representation(ast->index.type_id);
+    bool copies_array = ast->index.operator.type == TokenEqual && is_array_type(type.kind);
     size_t offset;
     Operand buffer = compile_index_buffer(compiler, ast, &offset);
     buffer = materialize_operand(compiler, buffer);
-    Operand value = compile_index_value(compiler, ast, buffer, offset);
+    Operand value = compile_index_value(compiler, ast, buffer, offset, copies_array);
 
-    store_memory_value(compiler, buffer, value, offset, ast->index.type_id);
-    release_operand(compiler, value);
+    store_memory_value(compiler, buffer, value, offset, type);
+
+    if (copies_array) {
+        discard_value(compiler, value);
+    } else {
+        release_operand(compiler, value);
+    }
+
     release_operand(compiler, buffer);
 }
 

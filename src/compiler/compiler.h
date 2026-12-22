@@ -38,6 +38,7 @@ typedef struct Compiler
     int register_count;
     int frame_base_count;
     bool repl_mode;
+    OwnedMembers result_owned_members;
     bool test_mode;
     size_t test_index;
 } Compiler;

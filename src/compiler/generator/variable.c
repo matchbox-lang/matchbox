@@ -1,6 +1,7 @@
 #include "compiler/generator/variable.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -443,17 +444,81 @@ void compile_assignment(Compiler* compiler, ASTNode* ast)
     compile_assignment_operator(compiler, ast);
 }
 
-static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, size_t slots)
+static bool borrows_tuple_parameter_strings(const ASTNode* source)
 {
-    Type type = get_node_representation(ast);
+    if (!is_identifier(source)) {
+        return false;
+    }
 
+    ASTNode* symbol = source->identifier.symbol;
+
+    return is_parameter(symbol) && get_reference_type(symbol) == RefNone;
+}
+
+static bool borrows_tuple_call_strings(Compiler* compiler, const ASTNode* source)
+{
+    if (source->type != ASTFunctionCall || get_reference_type(source) != RefNone) {
+        return false;
+    }
+
+    ASTNode* definition = source->function_call.symbol;
+    OwnedMembers members = get_function_result_owned_members(&compiler->layout, definition);
+
+    return members != OwnedMembersConcatenated;
+}
+
+static bool borrows_destructured_string(Compiler* compiler, const ASTNode* expression)
+{
+    if (expression->type != ASTIndex || !is_identifier(expression->index.target)) {
+        return false;
+    }
+
+    const ASTNode* source = expression->index.target->identifier.symbol;
+
+    if (!is_binding_node(source) || !source->binding.destructure_count) {
+        return false;
+    }
+
+    Type type = get_node_representation(source);
+    const ASTNode* initializer = source->binding.expr;
+
+    if (type.kind != TypeTuple) {
+        return false;
+    }
+
+    return borrows_tuple_parameter_strings(initializer) || borrows_tuple_call_strings(compiler, initializer);
+}
+
+static bool borrows_string_initializer(Compiler* compiler, const ASTNode* binding, Type type)
+{
+    bool fixed = binding->binding.binding_type == BindingFixed && !binding->binding.address_taken;
+
+    if (type.kind != TypeString || !fixed || get_reference_type(binding) != RefNone) {
+        return false;
+    }
+
+    const ASTNode* expression = binding->binding.expr;
+
+    if (!expression) {
+        return false;
+    }
+
+    if (expression->type == ASTFunctionCall) {
+        return function_returns_pooled_string(expression->function_call.symbol);
+    }
+
+    return expression->type == ASTString || borrows_destructured_string(compiler, expression);
+}
+
+static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, Type type, size_t slots, bool borrows)
+{
     if (is_none(ast->binding.expr)) {
         return compile_zero_value(compiler, type, slots);
     }
 
     bool reference = get_reference_type(ast) != RefNone;
     bool projection = ast->binding.destructure_count && type.kind == TypeTuple;
-    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection;
+    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection && !borrows;
 
     if (owns_value) {
         return compile_owned_expression(compiler, ast->binding.expr, type);
@@ -464,13 +529,22 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, si
 
 static void record_array_member_ownership(Compiler* compiler, ASTNode* binding, Type type, Operand value)
 {
-    bool owns_members = is_array_type(type.kind) && value.owned_members == OwnedMembersArrays;
+    bool owns_members = is_array_type(type.kind) && value.owned_members != OwnedMembersNone;
+    bool owns_storage = has_binding_allocation(&compiler->layout, binding);
 
-    if (!owns_members || is_top_level_scope(binding->binding.scope)) {
+    if (!owns_members || !owns_storage || is_top_level_scope(binding->binding.scope)) {
         return;
     }
 
-    if (has_binding_allocation(&compiler->layout, binding) && has_only_non_escaping_member_reads(binding)) {
+    bool keeps_members;
+
+    if (value.owned_members == OwnedMembersArrays) {
+        keeps_members = binding->binding.destructure_count || has_only_non_escaping_member_reads(binding);
+    } else {
+        keeps_members = can_own_string_array_members(compiler, binding);
+    }
+
+    if (keeps_members) {
         set_binding_owned_members(&compiler->layout, binding, value.owned_members);
     }
 }
@@ -491,11 +565,13 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
         return;
     }
 
-    Operand value = compile_variable_initializer(compiler, ast, slots);
     Type type = get_node_representation(ast);
+    bool borrows = borrows_string_initializer(compiler, ast, type);
+    Operand value = compile_variable_initializer(compiler, ast, type, slots, borrows);
     bool direct = ast->binding.reference_type == RefNone && !constant_binding;
-    bool owns_tuple = type.kind == TypeTuple && value.owned_members != OwnedMembersNone;
-    bool owns_storage = direct && (is_allocation_value(type) || owns_tuple);
+    bool empty_tuple = is_none(ast->binding.expr) && is_owned_type(type);
+    bool owns_tuple = type.kind == TypeTuple && (empty_tuple || value.owned_members != OwnedMembersNone);
+    bool owns_storage = direct && !borrows && (is_allocation_value(type) || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
     record_array_member_ownership(compiler, ast, type, value);
@@ -580,6 +656,7 @@ Operand move_binding_allocation(Compiler* compiler, ASTNode* binding, Operand va
 
     store_variable(compiler, binding, empty);
     result.allocation = true;
+    result.owned_members = get_binding_owned_members(&compiler->layout, binding);
 
     return result;
 }

@@ -66,7 +66,17 @@ static void discard_abandoned_functions(Compiler* compiler, Vector* functions)
     references->count = count;
 }
 
-static void recover_global_storage(Compiler* compiler)
+static void recover_function_results(Compiler* compiler, const StorageLayout* previous)
+{
+    for (size_t i = 0; i < compiler->function_references.count; i++) {
+        ASTNode* function = compiler->function_references.data[i];
+        OwnedMembers members = get_function_result_owned_members(previous, function);
+
+        set_function_result_owned_members(&compiler->layout, function, members);
+    }
+}
+
+static void recover_storage_layout(Compiler* compiler)
 {
     StorageLayout previous = compiler->layout;
     Vector* nodes = &compiler->ast->compound.statements;
@@ -83,6 +93,7 @@ static void recover_global_storage(Compiler* compiler)
         }
     }
 
+    recover_function_results(compiler, &previous);
     free_storage_layout(&previous);
 }
 
@@ -93,7 +104,7 @@ static void recover_compiler(Compiler* compiler)
     rebuild_analyzer(&compiler->analyzer, &compiler->repl_submission_boundaries, &functions);
     discard_abandoned_functions(compiler, &functions);
     free_vector(&functions);
-    recover_global_storage(compiler);
+    recover_storage_layout(compiler);
 
     compiler->statement_index = compiler->ast->compound.statements.count;
     compiler->function = compiler->module->functions.data[0];
@@ -102,6 +113,7 @@ static void recover_compiler(Compiler* compiler)
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
     compiler->block_cleanup = NULL;
+    compiler->result_owned_members = OwnedMembersNone;
     compiler->function->max_stack_count = 0;
 }
 
@@ -369,6 +381,7 @@ void init_compiler(Compiler* compiler, ModuleObject* module)
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
     compiler->repl_mode = false;
+    compiler->result_owned_members = OwnedMembersNone;
     compiler->test_mode = false;
     compiler->test_index = 0;
 }

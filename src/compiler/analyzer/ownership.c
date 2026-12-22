@@ -396,6 +396,17 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
     }
 }
 
+static void consume_array_destructuring_source(Analyzer* analyzer, ASTNode* expression, Type type)
+{
+    Type element = get_type_representation(type.array->element_type);
+
+    if (is_identifier(expression) && element.kind == TypeTuple) {
+        track_non_escaping_member_read(expression->identifier.symbol);
+    }
+
+    consume_transferred_value(analyzer, expression);
+}
+
 bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
     if (!binding->binding.destructure_count || !is_aggregate_value(expression)) {
@@ -413,7 +424,7 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
     set_reference_origins_from_expression(analyzer, binding, expression);
 
     if (is_array_type(type.kind)) {
-        consume_transferred_value(analyzer, expression);
+        consume_array_destructuring_source(analyzer, expression, type);
 
         return true;
     }
@@ -498,7 +509,7 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
 void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
-    bool transfers_tuple = ast->type == ASTIdentifier || ast->type == ASTIndex;
+    bool transfers_tuple = ast->type == ASTIdentifier || ast->type == ASTIndex || ast->type == ASTConstructorCall;
     bool escapes = type.kind == TypeTuple && !transfers_tuple;
 
     consume_value(analyzer, ast, escapes);

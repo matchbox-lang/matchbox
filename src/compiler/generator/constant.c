@@ -265,12 +265,7 @@ Operand compile_integer_value(Compiler* compiler, uint64_t value, Type type)
 Operand compile_string(Compiler* compiler, ASTNode* ast)
 {
     StringObject* literal = ast->string_literal.value;
-    StringObject* string = copy_string_object(literal->chars, literal->length);
-    Value value = POINTER_VALUE(string);
-
-    push_vector_item(&compiler->module->objects, string);
-
-    size_t position = make_constant(compiler, value);
+    size_t position = add_string_constant(compiler->module, literal->chars, literal->length);
     int reg = emit_ldc(compiler, position);
 
     return make_operand(reg, true);

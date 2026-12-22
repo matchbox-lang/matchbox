@@ -6,6 +6,7 @@
 #include "common/memory.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -832,17 +833,24 @@ void compile_call_with_argument(Compiler* compiler, FunctionObject* function,
 
 Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
 {
-    uint16_t position = get_function_position(compiler, ast->function_call.symbol);
+    ASTNode* definition = ast->function_call.symbol;
+    uint16_t position = get_function_position(compiler, definition);
     FunctionObject* function = get_vector_at(&compiler->module->functions, position);
-    Vector* params = &ast->function_call.symbol->function_definition.params;
+    Vector* params = &definition->function_definition.params;
+    OwnedMembers members = get_function_result_owned_members(&compiler->layout, definition);
     Type type = get_node_representation(ast);
     ReferenceType reference = get_reference_type(ast);
-    bool allocation = reference == RefNone && is_allocation_value(type);
-    bool owns_members = owns_tuple_arrays(type, reference);
-    bool drop_result = discard && !allocation && !owns_members;
+    bool pooled = type.kind == TypeString && function_returns_pooled_string(definition);
+    bool allocation = reference == RefNone && is_allocation_value(type) && !pooled;
+
+    if (members == OwnedMembersNone && owns_tuple_arrays(type, reference)) {
+        members = OwnedMembersArrays;
+    }
+
+    bool drop_result = discard && !allocation && members == OwnedMembersNone;
     Operand result = compile_call(compiler, function, position, &ast->function_call.args, params, drop_result);
     result.allocation = allocation;
-    result.owned_members = owns_members ? OwnedMembersArrays : OwnedMembersNone;
+    result.owned_members = members;
 
     if (discard && !drop_result) {
         discard_typed_value(compiler, result, type);
@@ -876,6 +884,20 @@ static void compile_function_body(Compiler* compiler, ASTNode* ast)
     emit_ret(compiler);
 }
 
+static OwnedMembers initial_function_result_owned_members(const ASTNode* function)
+{
+    Type type = get_type_representation(function->function_definition.return_type_id);
+
+    if (!is_array_type(type.kind) || function->function_definition.return_reference_type != RefNone) {
+        return OwnedMembersNone;
+    }
+
+    Type leaf = get_array_leaf_type(type);
+    Type representation = get_type_representation(leaf);
+
+    return representation.kind == TypeString ? OwnedMembersConcatenated : OwnedMembersNone;
+}
+
 void compile_function_definition(Compiler* compiler, ASTNode* ast)
 {
     if (is_generic_function(ast)) {
@@ -892,7 +914,12 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     FunctionObject* previous_function = compiler->function;
     LoopJumps* previous_loop_jumps = compiler->loop_jumps;
     const BlockCleanup* previous_block_cleanup = compiler->block_cleanup;
+    OwnedMembers previous_result_owned_members = compiler->result_owned_members;
     FunctionObject* function = create_defined_function_object(compiler, ast);
+
+    set_function_result_owned_members(&compiler->layout, ast, OwnedMembersNone);
+
+    compiler->result_owned_members = initial_function_result_owned_members(ast);
 
     compiler->frame_base_count = get_call_area_count(function);
     compiler->register_count = compiler->frame_base_count;
@@ -904,6 +931,10 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
     push_vector_item(&compiler->module->functions, function);
     push_vector_item(&compiler->function_references, ast);
     compile_function_body(compiler, ast);
+
+    set_function_result_owned_members(&compiler->layout, ast, compiler->result_owned_members);
+
+    compiler->result_owned_members = previous_result_owned_members;
 
     optimize_bytecode(compiler->module, &function->code, 0);
 
@@ -960,10 +991,16 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     ASTNode* expression = ast->return_statement.expr;
     Operand value;
 
-    if (reference) {
-        value = compile_converted_expression(compiler, expression, return_type, true);
+    bool pooled = return_type.kind == TypeString && function_returns_pooled_string(function);
+
+    if (reference || pooled) {
+        value = compile_converted_expression(compiler, expression, return_type, reference);
     } else {
         value = compile_transferred_value(compiler, expression, return_type);
+    }
+
+    if (value.owned_members != compiler->result_owned_members) {
+        compiler->result_owned_members = OwnedMembersNone;
     }
 
     emit_scope_cleanup(compiler, NULL);

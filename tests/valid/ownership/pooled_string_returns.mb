@@ -1,0 +1,26 @@
+func label() -> string {
+    return "Hello"
+}
+
+func mixed_label(pooled: bool) -> string {
+    if pooled {
+        return "Hello"
+    }
+
+    return string('H', "ello")
+}
+
+test "pooled string results" {
+    let first = "Hello"
+    let second = "Hello"
+
+    label()
+
+    assert(label() == first)
+    assert(first == second)
+}
+
+test "mixed string results" {
+    assert(mixed_label(true) == "Hello")
+    assert(mixed_label(false) == "Hello")
+}

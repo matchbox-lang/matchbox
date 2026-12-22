@@ -27,8 +27,14 @@ void analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 
     Type type = get_node_data_type(expression);
     size_t leaves = count_type_leaves(type);
+    Type base = get_type_representation(type);
 
-    consume_owned_value(analyzer, expression);
+    if (base.kind == TypeTuple) {
+        consume_direct_binding_value(analyzer, expression);
+    } else {
+        consume_owned_value(analyzer, expression);
+    }
+
     copy_tuple_references(analyzer, ast, expression, 0, 0, leaves);
     consume_exclusive_reference(analyzer, expression);
 }

@@ -1,0 +1,17 @@
+func first_row() -> (items: i32[2], flag: bool) {
+    let rows = [
+        (items: [1, 2], flag: true),
+        (items: [3, 4], flag: false)
+    
+    ]
+    let first, _ = rows
+
+    return first
+}
+
+test "return a destructured tuple array element" {
+    let row = first_row()
+
+    assert(row.items[1] == 2)
+    assert(row.flag)
+}

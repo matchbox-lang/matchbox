@@ -123,6 +123,13 @@ OwnedMembers get_binding_owned_members(const StorageLayout* layout, const ASTNod
     return storage ? storage->owned_members : OwnedMembersNone;
 }
 
+OwnedMembers get_function_result_owned_members(const StorageLayout* layout, const ASTNode* function)
+{
+    const SymbolStorage* storage = find_symbol_storage(layout, function);
+
+    return storage ? storage->owned_members : OwnedMembersNone;
+}
+
 int get_global_position(const StorageLayout* layout, const ASTNode* symbol)
 {
     const SymbolStorage* storage = find_symbol_storage(layout, symbol);
@@ -185,6 +192,21 @@ void set_binding_allocation(StorageLayout* layout, const ASTNode* symbol, bool a
 void set_binding_owned_members(StorageLayout* layout, const ASTNode* symbol, OwnedMembers members)
 {
     SymbolStorage* storage = find_symbol_storage(layout, symbol);
+
+    storage->owned_members = members;
+}
+
+void set_function_result_owned_members(StorageLayout* layout, const ASTNode* function, OwnedMembers members)
+{
+    SymbolStorage* storage = find_symbol_storage(layout, function);
+
+    if (!storage && members == OwnedMembersNone) {
+        return;
+    }
+
+    if (!storage) {
+        storage = add_symbol_storage(layout, function);
+    }
 
     storage->owned_members = members;
 }

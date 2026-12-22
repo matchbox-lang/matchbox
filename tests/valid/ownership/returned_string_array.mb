@@ -1,0 +1,15 @@
+func make_labels(value: string) -> string[2] {
+    return [value + "!", "tail"]
+}
+
+test "replace an owned string array element" {
+    for index in 0..100 {
+        let labels = make_labels("head")
+
+        assert(labels == ["head!", "tail"])
+
+        labels[0] = "fresh"
+
+        assert(labels == ["fresh", "tail"])
+    }
+}

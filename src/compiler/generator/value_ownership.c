@@ -18,6 +18,10 @@ static bool has_safe_append_initializer(const ASTNode* expression, Type type, bo
 
 static size_t count_member_comparison_reads(const ASTNode* ast, const ASTNode* binding)
 {
+    if (ast->type == ASTPrefix && ast->prefix.operator.type == TokenKeywordNot) {
+        return count_member_comparison_reads(ast->prefix.expr, binding);
+    }
+
     if (ast->type != ASTBinary || !is_equality_token(ast->binary.operator.type)) {
         return 0;
     }
@@ -46,11 +50,24 @@ static size_t count_builtin_comparison_reads(const ASTNode* ast, const ASTNode* 
     return count;
 }
 
+static size_t count_pooled_string_replacement(const ASTNode* ast, const ASTNode* binding)
+{
+    ASTNode* target = ast->index.target;
+    Type type = get_type_representation(ast->index.type_id);
+    bool direct = is_identifier(target) && target->identifier.symbol == binding;
+    bool pooled = ast->index.value->type == ASTString && ast->index.operator.type == TokenEqual;
+    Type source = get_node_representation(target);
+
+    return direct && pooled && is_array_type(source.kind) && type.kind == TypeString;
+}
+
 static size_t count_safe_binding_reads(const ASTNode* ast, const ASTNode* binding)
 {
     switch (ast->type) {
         case ASTAssignment:
             return count_append_reads(ast, binding);
+        case ASTIndexAssignment:
+            return count_pooled_string_replacement(ast, binding);
         case ASTBuiltinCall:
             return count_builtin_comparison_reads(ast, binding);
         default:
@@ -208,6 +225,17 @@ bool can_own_appended_members(const Compiler* compiler, const ASTNode* ast)
     return has_only_safe_binding_reads(compiler->block_cleanup->nodes, binding);
 }
 
+bool can_own_string_array_members(const Compiler* compiler, const ASTNode* binding)
+{
+    const BlockCleanup* block = compiler->block_cleanup;
+
+    if (!block || binding->binding.address_taken) {
+        return false;
+    }
+
+    return has_only_safe_binding_reads(block->nodes, binding);
+}
+
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 {
     Operand value = compile_converted_expression(compiler, ast, type, false);
@@ -246,6 +274,8 @@ void discard_typed_value(Compiler* compiler, Operand value, Type type)
 {
     if (type.kind == TypeTuple && value.owned_members != OwnedMembersNone) {
         emit_tuple_cleanup(compiler, type, value.reg, value.owned_members);
+    } else if (is_array_type(type.kind) && value.allocation && value.owned_members != OwnedMembersNone) {
+        emit_array_members_cleanup(compiler, type, value.reg, value.owned_members);
     }
 
     discard_value(compiler, value);

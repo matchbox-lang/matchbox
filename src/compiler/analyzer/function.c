@@ -18,6 +18,7 @@
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/control_flow.h"
+#include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
@@ -692,8 +693,14 @@ static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast
     Type destination)
 {
     size_t leaves = count_type_leaves(source);
+    Type base = get_type_representation(destination);
 
-    consume_owned_value(analyzer, argument);
+    if (base.kind == TypeTuple) {
+        consume_direct_binding_value(analyzer, argument);
+    } else {
+        consume_owned_value(analyzer, argument);
+    }
+
     copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
     analyze_type_constructor(analyzer, ast, destination);
 }
@@ -1038,6 +1045,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->return_statement.expr);
     consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
+    record_function_string_return(function, ast->return_statement.expr);
     consume_direct_binding_value(analyzer, ast->return_statement.expr);
     record_return_initializations(analyzer);
 

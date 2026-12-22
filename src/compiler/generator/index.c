@@ -16,6 +16,7 @@
 #include "compiler/generator/memory.h"
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
@@ -300,6 +301,21 @@ static Operand compile_index_value(Compiler* compiler, ASTNode* ast, Operand buf
     return emit_binary_operator(compiler, operator, type, left, right);
 }
 
+static bool moves_owned_tuple_from_array(Compiler* compiler, ASTNode* ast)
+{
+    ASTNode* target = ast->index.target;
+
+    if (!ast->index.moves_value || !is_identifier(target)) {
+        return false;
+    }
+
+    ASTNode* binding = target->identifier.symbol;
+    bool destructuring = is_binding_node(binding) && binding->binding.destructure_count;
+    OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
+
+    return destructuring && members == OwnedMembersArrays;
+}
+
 static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type type)
 {
     size_t slots = get_value_slot_count(type);
@@ -309,9 +325,18 @@ static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type 
 
     emit_operand_mov(compiler, reg, value);
 
+    Operand result = make_typed_operand(reg, true, type);
+
+    if (moves_owned_tuple_from_array(compiler, ast)) {
+        Operand empty = compile_zero_tuple(compiler, type);
+
+        store_tuple_slots(compiler, buffer, empty, 0);
+        result.owned_members = OwnedMembersArrays;
+    }
+
     compiler->register_count = reg + slots;
 
-    return make_typed_operand(reg, true, type);
+    return result;
 }
 
 Operand compile_index(Compiler* compiler, ASTNode* ast)
@@ -354,6 +379,43 @@ Operand compile_index_address(Compiler* compiler, ASTNode* ast, Operand* owner)
     return address;
 }
 
+static bool replaces_owned_string(const Compiler* compiler, ASTNode* ast, Type type)
+{
+    ASTNode* target = ast->index.target;
+
+    if (type.kind != TypeString || !is_identifier(target)) {
+        return false;
+    }
+
+    ASTNode* binding = target->identifier.symbol;
+    OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
+
+    return members == OwnedMembersConcatenated && ast->index.operator.type == TokenEqual;
+}
+
+static Operand compile_owned_string_replacement(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset,
+    Type type)
+{
+    Operand value = compile_owned_expression(compiler, ast->index.value, type);
+    int previous = allocate_register(compiler);
+    Opcode load = get_memory_load_opcode(type);
+
+    emit_memory_access(compiler, load, previous, buffer.reg, offset);
+    emit_free(compiler, previous);
+    release_register(compiler);
+
+    return value;
+}
+
+static Operand compile_index_replacement(Compiler* compiler, ASTNode* ast, Operand buffer, size_t offset, Type type)
+{
+    if (replaces_owned_string(compiler, ast, type)) {
+        return compile_owned_string_replacement(compiler, ast, buffer, offset, type);
+    }
+
+    return compile_index_value(compiler, ast, buffer, offset);
+}
+
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type source = get_node_representation(ast->index.target);
@@ -373,7 +435,7 @@ void compile_index_assignment(Compiler* compiler, ASTNode* ast)
     if (copies_array) {
         compile_inline_array_store(compiler, buffer, offset, ast->index.value, type);
     } else {
-        Operand value = compile_index_value(compiler, ast, buffer, offset);
+        Operand value = compile_index_replacement(compiler, ast, buffer, offset, type);
 
         store_memory_value(compiler, buffer, value, offset, type);
         release_operand(compiler, value);

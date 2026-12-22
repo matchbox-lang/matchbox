@@ -1,5 +1,7 @@
 #include "compiler/ast/function_effects.h"
 #include "common/memory.h"
+#include "compiler/ast/query.h"
+#include "compiler/ast/reference.h"
 
 static void free_tuple_reference_effect(TupleReferenceEffect* effect)
 {
@@ -60,6 +62,13 @@ FunctionEffects* create_function_effects(ASTNode* function)
     return effects;
 }
 
+bool function_returns_pooled_string(const ASTNode* function)
+{
+    const FunctionEffects* effects = function->function_definition.effects;
+
+    return effects && effects->returns_pooled_string && !effects->returns_owned_string;
+}
+
 TupleReferenceEffect* get_tuple_reference_effect(ASTNode* function, ASTNode* symbol)
 {
     FunctionEffects* effects = function->function_definition.effects;
@@ -86,5 +95,26 @@ TupleReferenceEffect* get_tuple_reference_effect(ASTNode* function, ASTNode* sym
     push_vector_item(references, effect);
 
     return effect;
+}
+
+void record_function_string_return(ASTNode* function, const ASTNode* expression)
+{
+    Type type = get_node_representation(expression);
+
+    if (type.kind != TypeString || get_reference_type(expression) != RefNone) {
+        return;
+    }
+
+    FunctionEffects* effects = function->function_definition.effects;
+
+    if (!effects) {
+        effects = create_function_effects(function);
+    }
+
+    if (expression->type == ASTString) {
+        effects->returns_pooled_string = true;
+    } else {
+        effects->returns_owned_string = true;
+    }
 }
 

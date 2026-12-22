@@ -35,7 +35,7 @@ typedef struct ArrayBinaryOffsets
     size_t result_stride;
 } ArrayBinaryOffsets;
 
-static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset);
+static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset, Vector* pooled);
 
 static Operand compile_array_new(Compiler* compiler, Type type)
 {
@@ -318,35 +318,47 @@ static void compile_array_binary_loop(Compiler* compiler, const BinaryOperation*
     compiler->register_count = previous_register_count;
 }
 
-static bool compile_array_element(Compiler* compiler, ASTNode* ast, Operand array, size_t position, size_t offset)
+static bool record_array_element_ownership(const ASTNode* element, Type type, Operand value, size_t offset,
+    Vector* pooled)
 {
-    Type array_type = get_node_representation(ast);
-    const ArrayType* info = array_type.array;
-    Type type = info->element_type;
-    type = get_type_representation(type);
-
-    if (ast->array.flat) {
-        type = get_array_leaf_type(ast->array.type_id);
+    if (type.kind != TypeString) {
+        return value.owned_members != OwnedMembersNone;
     }
 
-    size_t stride = get_type_storage_size(type);
-    offset += position * stride;
-    ASTNode* element = ast->array.elements.data[position];
+    if (element->type != ASTString) {
+        return value.allocation;
+    }
 
+    void* position = (void*)(uintptr_t)offset;
+
+    push_vector_item(pooled, position);
+
+    return true;
+}
+
+static bool compile_array_leaf(Compiler* compiler, ASTNode* element, Operand array, Type type, size_t offset,
+    Vector* pooled)
+{
+    Operand value = compile_converted_expression(compiler, element, type, false);
+
+    store_memory_value(compiler, array, value, offset, type);
+    release_operand(compiler, value);
+
+    return record_array_element_ownership(element, type, value, offset, pooled);
+}
+
+static bool compile_array_element(Compiler* compiler, ASTNode* element, Operand array, Type type, size_t offset,
+    Vector* pooled)
+{
     if (element->type == ASTArray) {
-        return compile_array_into(compiler, element, array, offset);
+        return compile_array_into(compiler, element, array, offset, pooled);
     }
 
     if (is_array_type(type.kind)) {
         return compile_inline_array_store(compiler, array, offset, element, type);
     }
 
-    Operand value = compile_converted_expression(compiler, element, type, false);
-
-    store_memory_value(compiler, array, value, offset, type);
-    release_operand(compiler, value);
-
-    return value.owned_members != OwnedMembersNone;
+    return compile_array_leaf(compiler, element, array, type, offset, pooled);
 }
 
 static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand value, Type type, size_t offset,
@@ -368,7 +380,6 @@ static void compile_array_fill_loop(Compiler* compiler, Operand array, Operand v
     CodeObject* code = get_current_code_object(compiler);
     size_t start = count_code_object(code);
     compiler->peephole_barrier = start;
-
     emit_instruction(compiler, compare, condition, index.reg, end.reg);
 
     size_t exit_jump = emit_jump(compiler, OpBz, condition);
@@ -396,7 +407,18 @@ static void compile_array_fill_into(Compiler* compiler, ASTNode* ast, Operand ar
     release_operand(compiler, value);
 }
 
-static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset)
+static Type get_array_initializer_element_type(const ASTNode* ast)
+{
+    if (ast->array.flat) {
+        return get_array_leaf_type(ast->array.type_id);
+    }
+
+    Type type = get_node_representation(ast);
+
+    return get_type_representation(type.array->element_type);
+}
+
+static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, size_t offset, Vector* pooled)
 {
     if (ast->array.fill) {
         compile_array_fill_into(compiler, ast, array, offset);
@@ -404,10 +426,14 @@ static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, 
         return false;
     }
 
+    Type type = get_array_initializer_element_type(ast);
+    size_t stride = get_type_storage_size(type);
     bool owns_fields = true;
 
     for (size_t i = 0; i < ast->array.elements.count; i++) {
-        bool owns_element = compile_array_element(compiler, ast, array, i, offset);
+        ASTNode* element = ast->array.elements.data[i];
+        size_t position = offset + i * stride;
+        bool owns_element = compile_array_element(compiler, element, array, type, position, pooled);
         owns_fields = owns_fields && owns_element;
     }
 
@@ -444,16 +470,55 @@ static void emit_array_binary_result(Compiler* compiler, const BinaryOperation* 
     }
 }
 
+static void copy_pooled_array_elements(Compiler* compiler, Operand array, Type leaf, const Vector* pooled)
+{
+    Opcode load = get_memory_load_opcode(leaf);
+    Opcode store = get_memory_store_opcode(leaf);
+
+    for (size_t i = 0; i < pooled->count; i++) {
+        size_t offset = (uintptr_t)pooled->data[i];
+        int reg = allocate_register(compiler);
+        Operand borrowed = make_operand(reg, true);
+
+        emit_memory_access(compiler, load, reg, array.reg, offset);
+
+        Operand copy = own_value(compiler, borrowed, leaf);
+
+        emit_memory_access(compiler, store, copy.reg, array.reg, offset);
+        release_operand(compiler, copy);
+    }
+}
+
+static OwnedMembers finish_array_member_ownership(Compiler* compiler, Operand array, Type type, const Vector* pooled)
+{
+    Type leaf = get_array_leaf_type(type);
+    leaf = get_type_representation(leaf);
+
+    if (leaf.kind != TypeString) {
+        return get_array_owned_members(leaf, false);
+    }
+
+    if (pooled->count == count_array_leaves(type)) {
+        return OwnedMembersNone;
+    }
+
+    copy_pooled_array_elements(compiler, array, leaf, pooled);
+
+    return OwnedMembersConcatenated;
+}
+
 Operand compile_array(Compiler* compiler, ASTNode* ast)
 {
-    Operand array = compile_array_new(compiler, ast->array.type_id);
+    Type type = ast->array.type_id;
+    Operand array = compile_array_new(compiler, type);
+    Vector pooled = {0};
+    bool owns_fields = compile_array_into(compiler, ast, array, 0, &pooled);
 
-    bool owns_fields = compile_array_into(compiler, ast, array, 0);
     if (owns_fields) {
-        Type leaf = get_array_leaf_type(ast->array.type_id);
-
-        array.owned_members = get_array_owned_members(leaf, false);
+        array.owned_members = finish_array_member_ownership(compiler, array, type, &pooled);
     }
+
+    free_vector(&pooled);
 
     return array;
 }
@@ -691,9 +756,15 @@ void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMem
         return;
     }
 
+    Type pointer_type = {.kind = TypeUsize};
     Operand array = make_operand(reg, false);
+    Operand zero = compile_usize_literal(compiler, 0);
+    Operand present = emit_numeric_comparison(compiler, TokenNotEqual, pointer_type, array, zero);
+    size_t skip = emit_condition_jump(compiler, present);
 
+    release_operand(compiler, present);
     emit_array_cleanup_loop(compiler, array, type, leaf, owned_members);
+    patch_jump(compiler, skip);
 }
 
 Operand emit_array_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source)

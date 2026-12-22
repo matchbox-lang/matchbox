@@ -1,0 +1,18 @@
+test "inline character array append" {
+    let labels = ["a", "b"]
+    let punctuation = ['!', '?']
+
+    labels += ['c', 'd']
+    labels += punctuation
+
+    assert(labels == ["ac!", "bd?"])
+}
+
+test "inline character matrix append" {
+    let labels = [["a", "b"], ["c", "d"]]
+
+    labels += [['e', 'f'], ['g', 'h']]
+    labels += ['i', 'j', 'k', 'l']
+
+    assert(labels == [["aei", "bfj"], ["cgk", "dhl"]])
+}

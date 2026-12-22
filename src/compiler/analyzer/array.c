@@ -8,6 +8,7 @@
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/ast.h"
@@ -39,13 +40,13 @@ static void validate_array_nominal_types(Token token, Type left, Type right)
     }
 }
 
-static Type array_binary_result_type(Analyzer* analyzer, Type shape, Type leaf)
+static Type array_type_with_leaf(Analyzer* analyzer, Type shape, Type leaf)
 {
     if (shape.kind == TypeNominal || !is_array_type(shape.kind)) {
         return leaf;
     }
 
-    Type element = array_binary_result_type(analyzer, shape.array->element_type, leaf);
+    Type element = array_type_with_leaf(analyzer, shape.array->element_type, leaf);
     Type result = find_array_type(&analyzer->array_types, element, shape.array->count);
 
     if (result.kind != TypeUnknown) {
@@ -261,7 +262,54 @@ static Type resolve_array_initializer_type(Analyzer* analyzer, ASTNode* ast, siz
     return type;
 }
 
-static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected)
+static void validate_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)
+{
+    Type actual = get_node_data_type(element);
+    bool references = has_value_references(analyzer, element);
+    bool compatible = can_assign_type(actual, expected, RefNone, RefNone);
+
+    if (actual.kind == TypeUnknown) {
+        semantic_error("Array element requires an explicit type", token);
+    }
+
+    bool mismatched = expected.kind != TypeUnknown && !compatible;
+    if (references || mismatched || actual.kind == TypeVoid) {
+        semantic_error("Array element type does not match", token);
+    }
+
+    Type type = get_type_representation(actual);
+
+    if (copies_arrays && is_array_type(type.kind)) {
+        consume_transferred_value(analyzer, element);
+
+        return;
+    }
+
+    consume_owned_value(analyzer, element);
+}
+
+static Type analyze_append_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
+{
+    apply_literal_type(element, expected);
+
+    bool array_literal = element->type == ASTArray && !element->array.fill;
+    if (expected.kind == TypeArray && array_literal) {
+        analyze_array_append_operand(analyzer, element);
+    } else {
+        analyze_node(analyzer, element);
+    }
+
+    Type actual = get_node_data_type(element);
+    Type leaf = get_array_operand_type(actual);
+    bool char_operand = leaf.kind == TypeChar && array_shapes_equal(actual, expected);
+    Type element_type = char_operand ? actual : expected;
+
+    validate_array_element(analyzer, element, element_type, token, true);
+
+    return element_type;
+}
+
+static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected, bool append_operand)
 {
     Type expected_base = get_type_representation(expected);
     size_t count = ast->array.elements.count;
@@ -273,7 +321,10 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
         analyze_array_element(analyzer, element, expected, ast->array.token, true);
 
         expected = get_node_data_type(element);
-        expected_base = get_type_representation(expected);
+        start = 1;
+    } else if (count && append_operand) {
+        ASTNode* element = ast->array.elements.data[0];
+        expected = analyze_append_element(analyzer, element, expected, ast->array.token);
         start = 1;
     }
 
@@ -299,14 +350,8 @@ static void analyze_array_fill(Analyzer* analyzer, ASTNode* ast)
     analyze_array_element(analyzer, ast->array.elements.data[0], leaf, token, false);
 }
 
-void analyze_array(Analyzer* analyzer, ASTNode* ast)
+static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool append_operand)
 {
-    if (ast->array.fill) {
-        analyze_array_fill(analyzer, ast);
-
-        return;
-    }
-
     size_t count = ast->array.elements.count;
     size_t expected_count = count;
     Type expected = resolve_array_initializer_type(analyzer, ast, &expected_count);
@@ -316,18 +361,42 @@ void analyze_array(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Array initializer count does not match its type", ast->array.token);
     }
 
-    expected = analyze_array_elements(analyzer, ast, expected);
-    expected_base = get_type_representation(expected);
+    Type element = analyze_array_elements(analyzer, ast, expected, append_operand);
+
+    if (append_operand && !types_equal(element, expected)) {
+        Type shape = get_type_representation(ast->array.type_id);
+        Type leaf = get_array_operand_type(element);
+        ast->array.type_id = array_type_with_leaf(analyzer, shape, leaf);
+
+        return;
+    }
 
     if (ast->array.type_id.kind != TypeUnknown) {
         return;
     }
 
-    ast->array.type_id = find_array_type(&analyzer->array_types, expected, count);
+    ast->array.type_id = find_array_type(&analyzer->array_types, element, count);
 
     if (ast->array.type_id.kind == TypeUnknown) {
-        ast->array.type_id = add_array_type(&analyzer->array_types, expected, count);
+        ast->array.type_id = add_array_type(&analyzer->array_types, element, count);
     }
+}
+
+void analyze_array(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->array.fill) {
+        analyze_array_fill(analyzer, ast);
+
+        return;
+    }
+
+    analyze_array_literal(analyzer, ast, false);
+}
+
+void analyze_array_append_operand(Analyzer* analyzer, ASTNode* ast)
+{
+    clear_tuple_references(analyzer, ast);
+    analyze_array_literal(analyzer, ast, true);
 }
 
 Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
@@ -367,7 +436,7 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
 
     Type shape = is_array_type(left_base.kind) ? left_shape : right_shape;
 
-    return array_binary_result_type(analyzer, shape, result);
+    return array_type_with_leaf(analyzer, shape, result);
 }
 
 void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)
@@ -375,28 +444,7 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
     apply_literal_type(element, expected);
     analyze_node(analyzer, element);
 
-    Type actual = get_node_data_type(element);
-    bool references = has_value_references(analyzer, element);
-    bool compatible = can_assign_type(actual, expected, RefNone, RefNone);
-
-    if (actual.kind == TypeUnknown) {
-        semantic_error("Array element requires an explicit type", token);
-    }
-
-    if (references || (expected.kind != TypeUnknown && !compatible)
-        || actual.kind == TypeVoid) {
-        semantic_error("Array element type does not match", token);
-    }
-
-    Type type = get_type_representation(actual);
-
-    if (copies_arrays && is_array_type(type.kind)) {
-        consume_transferred_value(analyzer, element);
-
-        return;
-    }
-
-    consume_owned_value(analyzer, element);
+    validate_array_element(analyzer, element, expected, token, copies_arrays);
 }
 
 bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)

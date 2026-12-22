@@ -202,6 +202,26 @@ static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* a
     mark_address_taken(symbol);
 }
 
+static void analyze_assignment_operand(Analyzer* analyzer, ASTNode* ast, Type type, ReferenceType reference)
+{
+    ASTNode* expression = ast->assignment.expr;
+
+    apply_declared_type(expression, type, reference);
+
+    Type base = get_type_representation(type);
+    Type leaf = get_array_operand_type(base);
+    bool literal = expression->type == ASTArray && !expression->array.fill;
+    bool array_append = ast->assignment.operator.type == TokenPlusEqual && base.kind == TypeArray;
+
+    if (literal && array_append && leaf.kind == TypeString) {
+        analyze_array_append_operand(analyzer, expression);
+
+        return;
+    }
+
+    analyze_node(analyzer, expression);
+}
+
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     bool reassigns_binding = ast->assignment.operator.type == TokenEqual && is_binding_node(symbol);
@@ -218,8 +238,7 @@ static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTN
         reference = RefNone;
     }
 
-    apply_declared_type(ast->assignment.expr, destination_type, reference);
-    analyze_node(analyzer, ast->assignment.expr);
+    analyze_assignment_operand(analyzer, ast, destination_type, reference);
 
     return destination_type;
 }

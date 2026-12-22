@@ -34,3 +34,11 @@ test "variable parameters" {
     replace(^values, [3, 4])
     assert(values == [3, 4])
 }
+
+test "replace array with nested inline values" {
+    var values = [[(1, true)], [(2, false)]]
+
+    replace(^values, [[(3, false)], [(4, true)]])
+
+    assert(values == [[(3, false)], [(4, true)]])
+}

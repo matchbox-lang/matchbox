@@ -6,6 +6,7 @@
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/tuple.h"
+#include "compiler/analyzer/validation.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
@@ -206,6 +207,34 @@ static void validate_index_assignment_operator(ASTNode* ast)
     }
 }
 
+static bool is_referenced_projection(const ASTNode* target)
+{
+    while (is_index(target) && get_reference_type(target) == RefNone) {
+        target = target->index.target;
+    }
+
+    return get_reference_type(target) != RefNone;
+}
+
+static void validate_index_replacement(const ASTNode* ast, Type source)
+{
+    bool reference_field = source.kind == TypeTuple && get_reference_type(ast) != RefNone;
+    bool rebinds_reference = reference_field && ast->index.operator.type == TokenEqual;
+
+    if (rebinds_reference || !is_referenced_projection(ast)) {
+        return;
+    }
+
+    Type type = get_type_representation(ast->index.type_id);
+    bool inline_array = source.kind != TypeTuple && is_array_type(type.kind);
+
+    if (inline_array) {
+        type = get_array_leaf_type(type);
+    }
+
+    validate_reference_replacement(type, ast->index.operator, false);
+}
+
 void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_index(analyzer, ast);
@@ -225,6 +254,7 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
     }
 
     validate_index_assignment_operator(ast);
+    validate_index_replacement(ast, source);
 }
 
 static void validate_projection_step(const ASTNode* ast)

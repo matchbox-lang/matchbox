@@ -1,0 +1,7 @@
+func replace_text(values: ^string[]) {
+    values[0] = "updated"
+}
+
+var values = ["first", "second"]
+
+replace_text(values)

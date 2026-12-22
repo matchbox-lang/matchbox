@@ -1,14 +1,10 @@
-func append(labels: ^string[2]) {
-    let punctuation = ['!', '?']
-
-    labels += punctuation
-}
-
 test "string array compound assignment" {
     let labels = ["a", "b"]
-    labels += ["c", "d"]
+    let punctuation = ['!', '?']
     
-    append(^labels)
+    labels += ["c", "d"]
+    labels += punctuation
+
     assert(labels == ["ac!", "bd?"])
 }
 

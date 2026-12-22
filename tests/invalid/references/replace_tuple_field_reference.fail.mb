@@ -1,0 +1,7 @@
+func replace(value: ^(items: i32[2], n: i32)) {
+    value.items = [3, 4]
+}
+
+let pair = (items: [1, 2], n: 0)
+
+replace(^pair)

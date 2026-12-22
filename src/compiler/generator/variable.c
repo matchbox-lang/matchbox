@@ -19,6 +19,7 @@
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include "compiler/lexer/token.h"
+#include "compiler/cleanup.h"
 #include "compiler/scope.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -243,7 +244,7 @@ static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_node_representation(symbol);
-    bool replaces_referent = reference && is_array_type(type.kind);
+    bool replaces_referent = reference && get_cleanup_type(type) == CleanupAllocation;
     bool transfers_value = !reference || replaces_referent;
     Operand value = compile_assignment_value(compiler, expression, type, transfers_value);
 

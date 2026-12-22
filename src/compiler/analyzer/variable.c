@@ -9,11 +9,13 @@
 #include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
+#include "compiler/analyzer/validation.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/lexer/token.h"
+#include "compiler/cleanup.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
@@ -191,6 +193,12 @@ static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* a
         semantic_error("Compound assignment cannot change element types", ast->assignment.operator);
     }
 
+    if (get_reference_type(symbol) != RefNone) {
+        Type replaced_type = get_array_leaf_type(left_base);
+
+        validate_reference_replacement(replaced_type, ast->assignment.operator, false);
+    }
+
     mark_address_taken(symbol);
 }
 
@@ -257,10 +265,16 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     validate_assignment_type(ast, symbol, destination_type);
 
     Type type = get_type_representation(destination_type);
-    bool replaces_array = is_variable_parameter(symbol) && is_array_type(type.kind);
-    bool transfers_value = get_reference_type(symbol) == RefNone || replaces_array;
+    bool replaces_referent = is_variable_parameter(symbol);
 
-    if (transfers_value) {
+    if (replaces_referent) {
+        validate_variable_parameter_assignment(analyzer, ast, symbol);
+        validate_reference_replacement(type, ast->assignment.operator, true);
+    }
+
+    bool transfers_allocation = replaces_referent && get_cleanup_type(type) == CleanupAllocation;
+
+    if (get_reference_type(symbol) == RefNone || transfers_allocation) {
         consume_transferred_value(analyzer, ast->assignment.expr);
     } else {
         consume_owned_value(analyzer, ast->assignment.expr);
@@ -269,8 +283,6 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     validate_assignment_operator(ast, symbol);
 
     if (is_variable_parameter(symbol)) {
-        validate_variable_parameter_assignment(analyzer, ast, symbol);
-
         return;
     }
 

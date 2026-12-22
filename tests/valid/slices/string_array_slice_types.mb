@@ -1,5 +1,5 @@
-func replace_text(values: ^string[]) {
-    values[0] = "updated"
+func last_text(values: ^string[]) -> string {
+    return values[1]
 }
 
 func first_text(values: &string[]) -> string {
@@ -9,9 +9,9 @@ func first_text(values: &string[]) -> string {
 test "string array slice element access" {
     var values = ["first", "second"]
 
-    replace_text(values)
-
+    let last = last_text(values)
     let first = first_text(values)
 
-    assert(first == "updated")
+    assert(last == "second")
+    assert(first == "first")
 }

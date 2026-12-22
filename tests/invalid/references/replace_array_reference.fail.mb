@@ -1,0 +1,7 @@
+func replace[T](var value: ^T, next: T) {
+    value = next
+}
+
+var values = ["c", "d"]
+
+replace(^values, ["a", "b"])

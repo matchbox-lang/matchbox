@@ -1,5 +1,6 @@
 #include "compiler/analyzer/validation.h"
 #include "compiler/ast/query.h"
+#include "compiler/cleanup.h"
 #include "compiler/constant.h"
 #include "compiler/diagnostics.h"
 
@@ -215,4 +216,15 @@ static void validate_node(const ASTNode* ast, bool check_zero)
 void validate_constant_expressions(const ASTNode* ast, size_t start)
 {
     validate_nodes(&ast->compound.statements, start, true);
+}
+
+void validate_reference_replacement(Type type, Token token, bool releases_allocation)
+{
+    CleanupType cleanup = get_cleanup_type(type);
+
+    if (cleanup == CleanupNone || (cleanup == CleanupAllocation && releases_allocation)) {
+        return;
+    }
+
+    semantic_error("Cannot replace a value requiring cleanup through a reference", token);
 }

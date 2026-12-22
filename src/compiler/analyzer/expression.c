@@ -5,7 +5,9 @@
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple.h"
+#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/literal.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/lexer/token.h"
@@ -187,14 +189,18 @@ static void infer_negated_integer_literal_type(ASTNode* ast)
     apply_integer_literal_type(ast, (Type){.kind = TypeI64});
 }
 
-static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast)
+static void analyze_constant_expression(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference)
 {
     Scope* previous = analyzer->constant_scope;
     FunctionPath* previous_functions = analyzer->constant_functions;
     analyzer->constant_scope = analyzer->current_scope;
     analyzer->constant_functions = analyzer->function_path;
 
-    analyze_node(analyzer, ast->prefix.expr);
+    if (expected.kind == TypeUnknown) {
+        analyze_node(analyzer, ast->prefix.expr);
+    } else {
+        analyze_compound_operand(analyzer, ast->prefix.expr, expected, reference);
+    }
 
     analyzer->constant_scope = previous;
     analyzer->constant_functions = previous_functions;
@@ -281,10 +287,43 @@ Type analyze_binary_operand_types(Token operator, Type left_type, Type right_typ
     return resolve_binary_result_type(operator.type, *operand_type);
 }
 
+void analyze_compound_operand(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference)
+{
+    bool constant = ast->type == ASTPrefix && ast->prefix.operator.type == TokenKeywordConst;
+
+    if (constant && expected.kind != TypeUnknown) {
+        clear_tuple_references(analyzer, ast);
+        analyze_constant_expression(analyzer, ast, expected, reference);
+
+        return;
+    }
+
+    apply_declared_type(ast, expected, reference);
+
+    Type base = get_type_representation(expected);
+    bool array_literal = ast->type == ASTArray && !ast->array.fill;
+
+    if (base.kind == TypeArray && array_literal) {
+        analyze_array_compound_operand(analyzer, ast);
+
+        return;
+    }
+
+    if (base.kind == TypeTuple && is_tuple_literal(ast)) {
+        analyze_tuple_compound_operand(analyzer, ast);
+
+        return;
+    }
+
+    analyze_node(analyzer, ast);
+}
+
 void analyze_prefix(Analyzer* analyzer, ASTNode* ast)
 {
     if (ast->prefix.operator.type == TokenKeywordConst) {
-        analyze_constant_expression(analyzer, ast);
+        Type expected = {.kind = TypeUnknown};
+
+        analyze_constant_expression(analyzer, ast, expected, RefNone);
 
         return;
     }

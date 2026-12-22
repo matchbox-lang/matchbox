@@ -210,6 +210,10 @@ static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)
 
     ASTNode* element = ast->array.elements.data[0];
 
+    while (element->type == ASTPrefix && element->prefix.operator.type == TokenKeywordConst) {
+        element = element->prefix.expr;
+    }
+
     if (element->type == ASTArray) {
         return true;
     }
@@ -288,28 +292,20 @@ static void validate_array_element(Analyzer* analyzer, ASTNode* element, Type ex
     consume_owned_value(analyzer, element);
 }
 
-static Type analyze_append_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
+static Type analyze_compound_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
 {
-    apply_literal_type(element, expected);
-
-    bool array_literal = element->type == ASTArray && !element->array.fill;
-    if (expected.kind == TypeArray && array_literal) {
-        analyze_array_append_operand(analyzer, element);
-    } else {
-        analyze_node(analyzer, element);
-    }
+    analyze_compound_operand(analyzer, element, expected, RefNone);
 
     Type actual = get_node_data_type(element);
-    Type leaf = get_array_operand_type(actual);
-    bool char_operand = leaf.kind == TypeChar && array_shapes_equal(actual, expected);
-    Type element_type = char_operand ? actual : expected;
+    bool compatible = can_assign_type(actual, expected, RefNone, RefNone);
+    Type element_type = compatible ? expected : actual;
 
     validate_array_element(analyzer, element, element_type, token, true);
 
     return element_type;
 }
 
-static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected, bool append_operand)
+static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected, bool compound_operand)
 {
     Type expected_base = get_type_representation(expected);
     size_t count = ast->array.elements.count;
@@ -322,9 +318,9 @@ static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expect
 
         expected = get_node_data_type(element);
         start = 1;
-    } else if (count && append_operand) {
+    } else if (count && compound_operand) {
         ASTNode* element = ast->array.elements.data[0];
-        expected = analyze_append_element(analyzer, element, expected, ast->array.token);
+        expected = analyze_compound_array_element(analyzer, element, expected, ast->array.token);
         start = 1;
     }
 
@@ -350,7 +346,7 @@ static void analyze_array_fill(Analyzer* analyzer, ASTNode* ast)
     analyze_array_element(analyzer, ast->array.elements.data[0], leaf, token, false);
 }
 
-static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool append_operand)
+static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool compound_operand)
 {
     size_t count = ast->array.elements.count;
     size_t expected_count = count;
@@ -361,17 +357,17 @@ static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool append_
         semantic_error("Array initializer count does not match its type", ast->array.token);
     }
 
-    Type element = analyze_array_elements(analyzer, ast, expected, append_operand);
+    Type element = analyze_array_elements(analyzer, ast, expected, compound_operand);
+    bool inferred_element = compound_operand && !types_equal(element, expected);
 
-    if (append_operand && !types_equal(element, expected)) {
-        Type shape = get_type_representation(ast->array.type_id);
-        Type leaf = get_array_operand_type(element);
-        ast->array.type_id = array_type_with_leaf(analyzer, shape, leaf);
-
+    if (ast->array.type_id.kind != TypeUnknown && !inferred_element) {
         return;
     }
 
-    if (ast->array.type_id.kind != TypeUnknown) {
+    if (inferred_element && ast->array.flat) {
+        Type shape = get_type_representation(ast->array.type_id);
+        ast->array.type_id = array_type_with_leaf(analyzer, shape, element);
+
         return;
     }
 
@@ -391,12 +387,6 @@ void analyze_array(Analyzer* analyzer, ASTNode* ast)
     }
 
     analyze_array_literal(analyzer, ast, false);
-}
-
-void analyze_array_append_operand(Analyzer* analyzer, ASTNode* ast)
-{
-    clear_tuple_references(analyzer, ast);
-    analyze_array_literal(analyzer, ast, true);
 }
 
 Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)
@@ -437,6 +427,12 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
     Type shape = is_array_type(left_base.kind) ? left_shape : right_shape;
 
     return array_type_with_leaf(analyzer, shape, result);
+}
+
+void analyze_array_compound_operand(Analyzer* analyzer, ASTNode* ast)
+{
+    clear_tuple_references(analyzer, ast);
+    analyze_array_literal(analyzer, ast, true);
 }
 
 void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)

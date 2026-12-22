@@ -9,6 +9,7 @@ void analyze_moving_tuple_arguments(Analyzer* analyzer, Vector* arguments, const
 void analyze_tuple(Analyzer* analyzer, ASTNode* ast);
 void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast, bool arguments_moved);
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
+void analyze_tuple_compound_operand(Analyzer* analyzer, ASTNode* ast);
 void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token);
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value);
 void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast);

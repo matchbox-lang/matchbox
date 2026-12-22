@@ -1,0 +1,17 @@
+test "inline tuple operands" {
+    let value = (label: "a", labels: ["b", "c"], values: [10, 20])
+
+    value += (label: 'd', labels: ['e', 'f'], values: u8[2](2))
+
+    assert(value.label == "ad")
+    assert(value.labels == ["be", "cf"])
+    assert(value.values == [12, 22])
+}
+
+test "inline tuple array operands" {
+    let values = [(label: "a", n: 1), (label: "b", n: 2)]
+
+    values += [(label: 'c', n: 3), (label: 'd', n: 4)]
+
+    assert(values == [(label: "ac", n: 4), (label: "bd", n: 6)])
+}

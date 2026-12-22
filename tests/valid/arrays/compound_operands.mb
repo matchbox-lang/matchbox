@@ -1,0 +1,21 @@
+test "mixed numeric matrix operands" {
+    let integers = [[10, 20], [30, 40]]
+    let floats = [f64[2](1.0), f64[2](2.0)]
+
+    integers += [u8[2](1), u8[2](2)]
+    floats += [f32[2](1.5), f32[2](2.5)]
+
+    assert(integers == [[11, 21], [32, 42]])
+    assert(floats == [f64[2](2.5), f64[2](4.5)])
+}
+
+test "constant character operands" {
+    let labels = ["a", "b"]
+    let matrix = [["a", "b"], ["c", "d"]]
+
+    labels += const ['c', 'd']
+    matrix += [const ['e', 'f'], ['g', 'h']]
+
+    assert(labels == ["ac", "bd"])
+    assert(matrix == [["ae", "bf"], ["cg", "dh"]])
+}

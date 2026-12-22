@@ -19,9 +19,10 @@
 
 typedef enum TupleElementAnalysis
 {
-    TupleElementUnanalyzed,
     TupleElementAnalyzed,
-    TupleElementMoved
+    TupleElementCompoundOperand,
+    TupleElementMoved,
+    TupleElementUnanalyzed
 } TupleElementAnalysis;
 
 static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, TupleElement left, TupleElement right,
@@ -50,6 +51,12 @@ static void validate_tuple_prefix_element(Token operator, TupleElement element)
 static void prepare_tuple_element(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference,
     TupleElementAnalysis analysis)
 {
+    if (analysis == TupleElementCompoundOperand) {
+        analyze_compound_operand(analyzer, ast, expected, reference);
+
+        return;
+    }
+
     if (analysis == TupleElementUnanalyzed) {
         apply_declared_type(ast, expected, reference);
         analyze_node(analyzer, ast);
@@ -100,11 +107,14 @@ static void analyze_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleElement
         semantic_error("Invalid tuple element type", token);
     }
 
-    if (expected.kind != TypeUnknown && (!compatible || element->reference != reference)) {
+    bool accepts_operand_type = analysis == TupleElementCompoundOperand;
+    bool mismatch = (!compatible && !accepts_operand_type) || element->reference != reference;
+    
+    if (expected.kind != TypeUnknown && mismatch) {
         semantic_error("Tuple element type does not match", token);
     }
 
-    if (expected.kind != TypeUnknown) {
+    if (expected.kind != TypeUnknown && compatible) {
         element->type = expected;
     }
 
@@ -467,11 +477,9 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, TupleElementAn
         semantic_error("Tuple fields must have unique field names", ast->tuple.token);
     }
 
-    ast->tuple.type_id = declared;
-
-    if (declared.kind != TypeNominal) {
-        ast->tuple.type_id = (Type){.kind = TypeTuple, .tuple = tuple};
-    }
+    Type inferred = {.kind = TypeTuple, .tuple = tuple};
+    bool preserves_type = analysis != TupleElementCompoundOperand || types_equal(inferred, declared_base);
+    ast->tuple.type_id = declared.kind == TypeNominal && preserves_type ? declared : inferred;
 
     for (size_t i = 0; i < count; i++) {
         collect_tuple_element_references(analyzer, ast, ast->tuple.elements.data[i], tuple->elements[i]);
@@ -571,6 +579,12 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
     }
 
     return (Type){.kind = TypeTuple, .tuple = tuple};
+}
+
+void analyze_tuple_compound_operand(Analyzer* analyzer, ASTNode* ast)
+{
+    clear_tuple_references(analyzer, ast);
+    analyze_tuple_value(analyzer, ast, TupleElementCompoundOperand);
 }
 
 void analyze_tuple_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token)

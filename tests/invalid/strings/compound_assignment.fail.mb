@@ -1,2 +1,2 @@
 var value = "Hello"
-value += "World"
+value -= "World"

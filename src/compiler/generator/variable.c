@@ -228,6 +228,27 @@ static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Typ
     discard_value(compiler, previous);
 }
 
+static void compile_string_append(Compiler* compiler, ASTNode* ast, Type type)
+{
+    ASTNode* symbol = ast->assignment.symbol;
+    ASTNode* expression = ast->assignment.expr;
+    Type right_type = get_node_representation(expression);
+    Operand left = load_variable_value(compiler, symbol);
+    bool simple_operand = is_identifier(expression) || expression->type == ASTString;
+    
+    simple_operand = simple_operand || expression->type == ASTCharacter;
+
+    if (!simple_operand) {
+        left = own_value(compiler, left, type);
+    }
+
+    Operand right = compile_converted_expression(compiler, expression, right_type, false);
+    Operand result = emit_binary_builtin(compiler, TokenPlus, type, right_type, left, right);
+
+    discard_replaced_allocation(compiler, symbol, type, false);
+    store_assignment_value(compiler, symbol, result);
+}
+
 static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
 {
     ASTNode* symbol = ast->assignment.symbol;
@@ -381,6 +402,13 @@ void compile_assignment(Compiler* compiler, ASTNode* ast)
 
     if (compound && type.kind == TypeTuple) {
         compile_tuple_compound_assignment(compiler, ast, type);
+
+        return;
+    }
+
+    bool appends_string = type.kind == TypeString && ast->assignment.operator.type == TokenPlusEqual;
+    if (appends_string) {
+        compile_string_append(compiler, ast, type);
 
         return;
     }

@@ -1,0 +1,30 @@
+var greeting = "Hello"
+greeting += " World!"
+
+assert(greeting == "Hello World!")
+
+test "string append" {
+    let suffix = "abc"
+    var text = "Start"
+    text += suffix[1..3]
+    text += '!'
+    text += suffix
+
+    assert(suffix == "abc")
+    assert(text == "Startbc!abc")
+
+    text += text
+
+    assert(text == "Startbc!abcStartbc!abc")
+}
+
+func replace_greeting() -> string {
+    greeting = "replaced"
+    return "?"
+}
+
+test "append with replacement" {
+    greeting += replace_greeting()
+
+    assert(greeting == "Hello World!?")
+}

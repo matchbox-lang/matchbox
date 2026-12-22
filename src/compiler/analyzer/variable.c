@@ -273,6 +273,22 @@ static void validate_variable_parameter_assignment(Analyzer* analyzer, ASTNode* 
     }
 }
 
+static void analyze_string_append(ASTNode* ast, ASTNode* symbol, Type destination_type)
+{
+    Type right = get_node_data_type(ast->assignment.expr);
+    Token operator = ast->assignment.operator;
+    operator.type = TokenPlus;
+
+    analyze_binary_operand_types(operator, destination_type, right, &ast->assignment.operand_type);
+    validate_assignment_target(ast, symbol);
+
+    if (get_reference_type(symbol) == RefNone) {
+        return;
+    }
+
+    validate_reference_replacement(destination_type, ast->assignment.operator, false);
+}
+
 static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destination_type, bool initializes_binding)
 {
     ASTNode* symbol = ast->assignment.symbol;
@@ -493,6 +509,13 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
 
     if (compound && aggregate) {
         analyze_aggregate_compound_assignment(analyzer, ast, symbol);
+
+        return;
+    }
+
+    bool appends_string = base.kind == TypeString && ast->assignment.operator.type == TokenPlusEqual;
+    if (appends_string) {
+        analyze_string_append(ast, symbol, destination_type);
 
         return;
     }

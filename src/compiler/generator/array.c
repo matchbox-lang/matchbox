@@ -518,8 +518,9 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     compile_array_binary_loop(compiler, &operation, left, right, left);
     discard_array_operand(compiler, right, right_type);
 
-    Type element = get_type_representation(left_type.array->element_type);
-    bool appends_strings = element.kind == TypeString && !owns_previous;
+    Type leaf = get_array_leaf_type(left_type);
+    leaf = get_type_representation(leaf);
+    bool appends_strings = leaf.kind == TypeString && !owns_previous;
 
     if (appends_strings && can_own_appended_members(compiler, ast)) {
         set_binding_owned_members(&compiler->layout, symbol, OwnedMembersConcatenated);

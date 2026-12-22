@@ -66,7 +66,7 @@ static bool is_pooled_string_array(const ASTNode* expression)
     for (size_t i = 0; i < expression->array.elements.count; i++) {
         ASTNode* element = expression->array.elements.data[i];
 
-        if (element->type != ASTString) {
+        if (element->type != ASTString && !is_pooled_string_array(element)) {
             return false;
         }
     }

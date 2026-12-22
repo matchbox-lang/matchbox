@@ -180,7 +180,9 @@ static void compile_for_value(Compiler* compiler, ASTNode* binding, const ForOpe
     value = convert_operand(compiler, value, type, destination);
     int reg = get_register_position(&compiler->layout, binding);
 
-    record_binding_allocation(compiler, binding, value.allocation);
+    bool owns_storage = value.allocation || value.owned_members != OwnedMembersNone;
+
+    record_binding_allocation(compiler, binding, owns_storage);
     emit_operand_to_register(compiler, reg, value);
     release_operand(compiler, value);
 }
@@ -303,6 +305,19 @@ static size_t compile_for_entry(Compiler* compiler, const ForOperands* operands)
     return skip;
 }
 
+static void record_for_source(Compiler* compiler, ASTNode* ast, Operand source, Type element_type)
+{
+    set_register_position(&compiler->layout, ast, source.reg);
+    set_binding_allocation(&compiler->layout, ast, true);
+
+    Type element = get_type_representation(element_type);
+
+    // Tuple copies produced by iteration can still share string elements with the source
+    if (element.kind == TypeTuple && source.owned_members == OwnedMembersArrays) {
+        set_binding_owned_members(&compiler->layout, ast, source.owned_members);
+    }
+}
+
 static void compile_for_loop(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)
 {
     const BlockCleanup* outer = compiler->block_cleanup;
@@ -311,8 +326,7 @@ static void compile_for_loop(Compiler* compiler, ASTNode* ast, const ForOperands
     BlockCleanup scope = {.previous = outer, .nodes = &nodes, .count = operands->source.allocation};
 
     if (operands->source.allocation) {
-        set_register_position(&compiler->layout, ast, operands->source.reg);
-        set_binding_allocation(&compiler->layout, ast, true);
+        record_for_source(compiler, ast, operands->source, element_type);
     }
 
     compiler->block_cleanup = &scope;

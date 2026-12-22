@@ -55,7 +55,7 @@ static ASTNode* find_reference_symbol(Analyzer* analyzer, ASTNode* variable)
         symbol_error(" is uninitialized", variable->identifier.token);
     }
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
     if (is_moved(symbol) || moves->count) {
         symbol_error(" is moved", variable->identifier.token);

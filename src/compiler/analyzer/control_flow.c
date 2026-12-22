@@ -323,6 +323,15 @@ Type analyze_else_branch(Analyzer* analyzer, ASTNode* branch, Type type, bool mo
     return analyze_scoped_branch(analyzer, branch, NULL, type, moves_result);
 }
 
+static void track_tuple_iteration_read(ASTNode* source, Type element_type)
+{
+    Type element = get_type_representation(element_type);
+
+    if (element.kind == TypeTuple && is_identifier(source)) {
+        track_non_escaping_member_read(source->identifier.symbol);
+    }
+}
+
 void analyze_for(Analyzer* analyzer, ASTNode* ast)
 {
     if (ast->for_statement.end) {
@@ -335,12 +344,15 @@ void analyze_for(Analyzer* analyzer, ASTNode* ast)
 
     Type type = analyze_for_array(analyzer, ast);
     type = get_type_representation(type);
-    
+    ASTNode* source = ast->for_statement.array;
+    Type element_type = type.array->element_type;
     Vector origins = {0};
 
-    collect_for_origins(ast->for_statement.array, &origins);
+    track_tuple_iteration_read(source, element_type);
+
+    collect_for_origins(source, &origins);
     adjust_for_shared_access_counts(&origins, 1);
-    analyze_for_ownership(analyzer, ast, type.array->element_type);
+    analyze_for_ownership(analyzer, ast, element_type);
     adjust_for_shared_access_counts(&origins, -1);
     free_vector(&origins);
 }

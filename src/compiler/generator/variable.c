@@ -462,6 +462,20 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, si
     return compile_converted_expression(compiler, ast->binding.expr, type, reference);
 }
 
+static void record_array_member_ownership(Compiler* compiler, ASTNode* binding, Type type, Operand value)
+{
+    bool owns_members = is_array_type(type.kind) && value.owned_members == OwnedMembersArrays;
+
+    if (!owns_members || is_top_level_scope(binding->binding.scope)) {
+        return;
+    }
+
+    // A shallow copy or replacement could leave another value using these allocations
+    if (has_binding_allocation(&compiler->layout, binding) && has_only_non_escaping_member_reads(binding)) {
+        set_binding_owned_members(&compiler->layout, binding, value.owned_members);
+    }
+}
+
 void compile_binding(Compiler* compiler, ASTNode* ast)
 {
     set_register_position(&compiler->layout, ast, compiler->register_count);
@@ -485,6 +499,7 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
     bool owns_storage = direct && (is_allocation_value(type) || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
+    record_array_member_ownership(compiler, ast, type, value);
 
     if (!value.temporary) {
         int reg = allocate_registers(compiler, slots);

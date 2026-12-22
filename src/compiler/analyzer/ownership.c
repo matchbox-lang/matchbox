@@ -65,13 +65,13 @@ static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, con
     }
 
     if (move->restores) {
-        forget_tuple_moves(symbol, move->leaf_offset, 1);
+        mark_leaves_present(symbol, move->leaf_offset, 1);
 
         return true;
     }
 
     remove_tuple_references(analyzer, symbol, move->leaf_offset, 1);
-    record_tuple_move(symbol, move->leaf_offset, 1);
+    mark_leaves_missing(symbol, move->leaf_offset, 1);
 
     return true;
 }
@@ -109,7 +109,7 @@ static void apply_binding_move_effects(Analyzer* analyzer, ASTNode* symbol, cons
         return;
     }
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
     if (!moves->count) {
         initialize_variable(symbol);
@@ -172,9 +172,9 @@ static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
 
     set_tuple_reference_vector(analyzer, symbol, &state->tuple_references);
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
-    copy_tuple_moves(moves, &state->tuple_moves);
+    copy_missing_leaves(moves, &state->missing_leaves);
     *get_shared_access_count(symbol) = state->shared_access_count;
     *get_exclusive_access_count(symbol) = state->exclusive_access_count;
     set_moved_state(symbol, state->moved);
@@ -206,9 +206,9 @@ static void update_ownership_state(Analyzer* analyzer, OwnershipState* state)
     copy_reference_origins(&state->reference_origins, origins);
     copy_tuple_reference_vector(&state->tuple_references, symbol_tuple_references);
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
-    copy_tuple_moves(&state->tuple_moves, moves);
+    copy_missing_leaves(&state->missing_leaves, moves);
 
     state->shared_access_count = *get_shared_access_count(symbol);
     state->exclusive_access_count = *get_exclusive_access_count(symbol);
@@ -229,7 +229,7 @@ static void capture_symbol_ownership(Analyzer* analyzer, Vector* states, ASTNode
 
     init_vector(&state->reference_origins);
     init_vector(&state->tuple_references);
-    init_vector(&state->tuple_moves);
+    init_vector(&state->missing_leaves);
     update_ownership_state(analyzer, state);
     push_vector_item(states, state);
 }
@@ -265,7 +265,7 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
     }
 
     remove_tuple_references(analyzer, owner, offset, leaves);
-    record_tuple_move(owner, offset, leaves);
+    mark_leaves_missing(owner, offset, leaves);
 }
 
 static size_t count_index_leaves(ASTNode* ast)
@@ -358,8 +358,8 @@ static void validate_destructured_field(ASTNode* expression, size_t index, Token
     TupleElement element = type.tuple->elements[index];
     size_t offset = get_ownership_binding_offset(expression);
     size_t leaves = count_tuple_element_leaves(element);
-    Vector* moves = get_tuple_moves(owner);
-    bool unavailable = tuple_moves_overlap(moves, offset + element.leaf_offset, leaves);
+    Vector* moves = get_missing_leaves(owner);
+    bool unavailable = missing_leaves_overlap(moves, offset + element.leaf_offset, leaves);
 
     if (unavailable) {
         semantic_error("Tuple field is uninitialized or moved", token);
@@ -459,7 +459,7 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
     if (type.kind == TypeTuple) {
         size_t leaves = count_type_leaves(type);
 
-        record_tuple_move(symbol, 0, leaves);
+        mark_leaves_missing(symbol, 0, leaves);
     } else {
         set_moved_state(symbol, true);
     }
@@ -522,8 +522,8 @@ static void init_ownership_state_copy(OwnershipState* destination, OwnershipStat
 
     init_vector(&destination->reference_origins);
     init_vector(&destination->tuple_references);
-    init_vector(&destination->tuple_moves);
-    copy_tuple_moves(&destination->tuple_moves, &source->tuple_moves);
+    init_vector(&destination->missing_leaves);
+    copy_missing_leaves(&destination->missing_leaves, &source->missing_leaves);
     copy_tuple_reference_vector(&destination->tuple_references, &source->tuple_references);
     copy_reference_origins(&destination->reference_origins, &source->reference_origins);
 }
@@ -547,7 +547,7 @@ void free_ownership_states(Vector* states)
         OwnershipState* state = get_vector_at(states, i);
         free_vector(&state->reference_origins);
         free_tuple_reference_vector(&state->tuple_references);
-        free_vector(&state->tuple_moves);
+        free_vector(&state->missing_leaves);
         free_memory(state);
     }
 
@@ -579,7 +579,7 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
     init_ownership_state_copy(&merged, then_state);
     merge_reference_origins(&merged.reference_origins, &else_state->reference_origins);
     merge_tuple_reference_vectors(&merged.tuple_references, &else_state->tuple_references);
-    merge_tuple_moves(&merged.tuple_moves, &else_state->tuple_moves);
+    merge_missing_leaves(&merged.missing_leaves, &else_state->missing_leaves);
 
     merged.binding_state = merge_binding_states(then_state->binding_state, else_state->binding_state);
     merged.moved = then_state->moved || else_state->moved;
@@ -588,7 +588,7 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
     apply_ownership_state(analyzer, &merged);
     free_vector(&merged.reference_origins);
     free_tuple_reference_vector(&merged.tuple_references);
-    free_vector(&merged.tuple_moves);
+    free_vector(&merged.missing_leaves);
 }
 
 static void adjust_binding_access_counts(ReferenceType reference, const Vector* origins, const Vector* tuple_references,
@@ -688,7 +688,7 @@ static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
     Type type = get_node_representation(symbol);
-    Vector* moves = &state->tuple_moves;
+    Vector* moves = &state->missing_leaves;
 
     if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol) || !moves->count) {
         return;
@@ -731,7 +731,7 @@ static void record_return_ownership(ASTNode* function, OwnershipState* state)
 static void record_tuple_slot_move(ASTNode* function, OwnershipState* state, void* move)
 {
     size_t offset = (uintptr_t)move - 1;
-    bool existing = tuple_moves_overlap(&state->tuple_moves, offset, 1);
+    bool existing = missing_leaves_overlap(&state->missing_leaves, offset, 1);
 
     if (!existing) {
         add_function_tuple_move(function, state->symbol, offset, false);
@@ -741,8 +741,8 @@ static void record_tuple_slot_move(ASTNode* function, OwnershipState* state, voi
 static void record_tuple_slot_restoration(ASTNode* function, OwnershipState* state, void* move)
 {
     size_t offset = (uintptr_t)move - 1;
-    Vector* moves = get_tuple_moves(state->symbol);
-    bool moved = tuple_moves_overlap(moves, offset, 1);
+    Vector* moves = get_missing_leaves(state->symbol);
+    bool moved = missing_leaves_overlap(moves, offset, 1);
 
     if (!moved) {
         add_function_tuple_move(function, state->symbol, offset, true);
@@ -755,22 +755,22 @@ static void record_tuple_move_effects(ASTNode* function, OwnershipState* state)
         return;
     }
 
-    Vector* moves = get_tuple_moves(state->symbol);
+    Vector* moves = get_missing_leaves(state->symbol);
 
     for (size_t i = 0; i < moves->count; i++) {
         record_tuple_slot_move(function, state, moves->data[i]);
     }
 
-    for (size_t i = 0; i < state->tuple_moves.count; i++) {
-        record_tuple_slot_restoration(function, state, state->tuple_moves.data[i]);
+    for (size_t i = 0; i < state->missing_leaves.count; i++) {
+        record_tuple_slot_restoration(function, state, state->missing_leaves.data[i]);
     }
 }
 
 static void record_binding_move_effect(ASTNode* function, OwnershipState* state)
 {
-    Vector* moves = get_tuple_moves(state->symbol);
-    bool unchanged = tuple_moves_include(&state->tuple_moves, moves);
-    bool restored = !tuple_moves_include(moves, &state->tuple_moves);
+    Vector* moves = get_missing_leaves(state->symbol);
+    bool unchanged = missing_leaves_include(&state->missing_leaves, moves);
+    bool restored = !missing_leaves_include(moves, &state->missing_leaves);
     bool moved = is_moved(state->symbol) || !unchanged || restored;
 
     if (!moved || state->moved) {
@@ -830,9 +830,9 @@ static void record_function_binding_move(ASTNode* function, OwnershipState* stat
     record_binding_move_effect(function, state);
     set_moved_state(symbol, state->moved);
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
-    copy_tuple_moves(moves, &state->tuple_moves);
+    copy_missing_leaves(moves, &state->missing_leaves);
     record_function_binding_initialization(function, state);
 }
 
@@ -872,7 +872,7 @@ static void merge_tuple_return_moves(ASTNode* function)
     for (size_t i = 0; i < effects->tuple_field_changes.count; i++) {
         TupleMoveEffect* move = effects->tuple_field_changes.data[i];
 
-        record_tuple_move(move->symbol, move->leaf_offset, 1);
+        mark_leaves_missing(move->symbol, move->leaf_offset, 1);
     }
 
     free_vector_items(&effects->tuple_field_changes);
@@ -975,7 +975,7 @@ void restore_aggregate_element(ASTNode* ast)
         return;
     }
 
-    Vector* moves = get_tuple_moves(owner);
+    Vector* moves = get_missing_leaves(owner);
 
     if (!moves->count) {
         return;
@@ -984,7 +984,7 @@ void restore_aggregate_element(ASTNode* ast)
     size_t offset = get_ownership_binding_offset(ast);
     size_t leaves = count_index_leaves(ast);
 
-    forget_tuple_moves(owner, offset, leaves);
+    mark_leaves_present(owner, offset, leaves);
 
     if (!moves->count) {
         initialize_variable(owner);
@@ -1008,7 +1008,7 @@ void validate_aggregate_projection(ASTNode* ast)
         return;
     }
 
-    Vector* moves = get_tuple_moves(owner);
+    Vector* moves = get_missing_leaves(owner);
     bool restoring = ast->type == ASTIndexAssignment && ast->index.operator.type == TokenEqual;
 
     if (!moves->count || restoring) {
@@ -1018,7 +1018,7 @@ void validate_aggregate_projection(ASTNode* ast)
     size_t offset = get_ownership_binding_offset(ast);
     size_t leaves = count_index_leaves(ast);
 
-    bool moved = tuple_moves_overlap(moves, offset, leaves);
+    bool moved = missing_leaves_overlap(moves, offset, leaves);
 
     if (moved) {
         semantic_error("Tuple field is uninitialized or moved", ast->index.token);
@@ -1096,8 +1096,8 @@ static void validate_loop_reference_origins(OwnershipState* entry, Token token)
 
 static void validate_loop_tuple_moves(OwnershipState* entry, Token token)
 {
-    Vector* moves = get_tuple_moves(entry->symbol);
-    bool unchanged = tuple_moves_include(&entry->tuple_moves, moves);
+    Vector* moves = get_missing_leaves(entry->symbol);
+    bool unchanged = missing_leaves_include(&entry->missing_leaves, moves);
 
     if (!unchanged) {
         semantic_error("Cannot move an outer tuple element across iterations", token);

@@ -251,7 +251,8 @@ static void emit_owned_storage_cleanup(Compiler* compiler, Type type, int reg, O
 void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
 {
     Operand value = load_binding_for_cleanup(compiler, binding);
-    Type type = get_node_representation(binding);
+    const ASTNode* storage = binding->type == ASTFor ? binding->for_statement.array : binding;
+    Type type = get_node_representation(storage);
     OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
 
     emit_owned_storage_cleanup(compiler, type, value.reg, members);

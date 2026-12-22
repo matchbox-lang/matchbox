@@ -105,9 +105,10 @@ typedef struct ASTNode
             size_t shared_access_count;
             size_t exclusive_access_count;
             bool moved;
-            Vector tuple_moves;
+            Vector missing_leaves;
             bool reference_access_active;
             size_t read_count;
+            size_t non_escaping_read_count;
             size_t discarded_read_count;
             bool discarded_reads_analyzed;
             bool address_taken;
@@ -257,7 +258,7 @@ typedef struct ASTNode
             size_t shared_access_count;
             size_t exclusive_access_count;
             bool moved;
-            Vector tuple_moves;
+            Vector missing_leaves;
             ASTNode* default_value;
             bool variable;
             bool variadic;

@@ -20,21 +20,23 @@ typedef enum BindingState
     BindingInitialized
 } BindingState;
 
-void copy_tuple_moves(Vector* destination, const Vector* source);
-void forget_tuple_moves(ASTNode* binding, size_t start, size_t leaves);
+void copy_missing_leaves(Vector* destination, const Vector* source);
 BindingState get_binding_state(const ASTNode* ast);
-Vector* get_tuple_moves(ASTNode* binding);
+Vector* get_missing_leaves(ASTNode* binding);
 bool has_no_value_reads(ASTNode* ast);
+bool has_only_non_escaping_member_reads(const ASTNode* binding);
 void initialize_variable(ASTNode* ast);
 bool is_initialized(const ASTNode* ast);
 bool is_moved(ASTNode* symbol);
 void mark_address_taken(ASTNode* symbol);
-void merge_tuple_moves(Vector* destination, const Vector* source);
-void record_tuple_move(ASTNode* binding, size_t start, size_t leaves);
+void mark_leaves_missing(ASTNode* binding, size_t start, size_t leaves);
+void mark_leaves_present(ASTNode* binding, size_t start, size_t leaves);
+void merge_missing_leaves(Vector* destination, const Vector* source);
+bool missing_leaves_include(const Vector* destination, const Vector* source);
+bool missing_leaves_overlap(const Vector* missing, size_t start, size_t leaves);
 bool requires_variable_initializer(const ASTNode* ast);
 void set_moved_state(ASTNode* symbol, bool moved);
+void track_non_escaping_member_read(ASTNode* symbol);
 void track_variable_read(ASTNode* symbol);
-bool tuple_moves_include(const Vector* destination, const Vector* source);
-bool tuple_moves_overlap(const Vector* moves, size_t start, size_t leaves);
 
 #endif

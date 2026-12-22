@@ -165,7 +165,7 @@ static void analyze_aggregate_compound_assignment(Analyzer* analyzer, ASTNode* a
     validate_assignment_target(ast, symbol);
     validate_compound_assignment_target(ast, symbol);
 
-    const Vector* moves = get_tuple_moves(symbol);
+    const Vector* moves = get_missing_leaves(symbol);
 
     if (moves->count) {
         symbol_error(" is moved", ast->assignment.token);
@@ -321,7 +321,7 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
         return;
     }
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
     moves->count = 0;
 
     update_reference_binding(analyzer, ast, symbol, initializes_binding);
@@ -404,7 +404,7 @@ static void initialize_deferred_tuple(ASTNode* ast)
 
     size_t leaves = count_type_leaves(type);
 
-    record_tuple_move(ast, 0, leaves);
+    mark_leaves_missing(ast, 0, leaves);
 }
 
 static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
@@ -568,7 +568,7 @@ void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
         symbol_error(" is uninitialized", ast->identifier.token);
     }
 
-    Vector* moves = get_tuple_moves(symbol);
+    Vector* moves = get_missing_leaves(symbol);
 
     if (is_moved(symbol) || (moves->count && !analyzer->aggregate_projection)) {
         symbol_error(" is moved", ast->identifier.token);

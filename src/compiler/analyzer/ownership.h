@@ -9,12 +9,12 @@ typedef struct OwnershipState
     ASTNode* symbol;
     Vector reference_origins;
     Vector tuple_references;
-    Vector tuple_moves;
+    Vector missing_leaves;
     size_t shared_access_count;
     size_t exclusive_access_count;
     BindingState binding_state;
-    bool moved;
     bool reference_access_active;
+    bool moved;
 } OwnershipState;
 
 void analyze_ownership_branch(Analyzer* analyzer, Vector* states, ASTNode* branch,

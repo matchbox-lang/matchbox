@@ -1,0 +1,23 @@
+func select_items(stop: bool) -> i32[1] {
+    for index, value in [([1], false), ([2], true), ([3], true)] {
+        if index == 0 {
+            continue
+        }
+
+        if stop {
+            break
+        }
+
+        return value[0]
+    }
+
+    return [0]
+}
+
+test "move an array out of tuple iteration" {
+    let selected = select_items(false)
+    let stopped = select_items(true)
+
+    assert(selected[0] == 2)
+    assert(stopped[0] == 0)
+}

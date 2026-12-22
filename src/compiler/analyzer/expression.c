@@ -6,6 +6,7 @@
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/tuple_reference.h"
+#include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
@@ -230,6 +231,13 @@ static void apply_scalar_binary_literal_types(ASTNode* ast, Type left_type, Type
     apply_binary_integer_literal_types(ast->binary.left_expr, ast->binary.right_expr);
 }
 
+static void track_array_operator_read(ASTNode* operand)
+{
+    if (is_identifier(operand)) {
+        track_non_escaping_member_read(operand->identifier.symbol);
+    }
+}
+
 void analyze_binary(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_node(analyzer, ast->binary.left_expr);
@@ -243,6 +251,9 @@ void analyze_binary(Analyzer* analyzer, ASTNode* ast)
     bool aggregate = is_aggregate_type(left_type_base.kind) || is_aggregate_type(right_type_base.kind);
 
     if (aggregate) {
+        track_array_operator_read(ast->binary.left_expr);
+        track_array_operator_read(ast->binary.right_expr);
+
         ast->binary.type_id = analyze_value_binary_types(
             analyzer, ast->binary.operator, left_type, right_type, &ast->binary.operand_type);
 
@@ -340,6 +351,7 @@ void analyze_prefix(Analyzer* analyzer, ASTNode* ast)
     Type type = get_node_data_type(ast->prefix.expr);
 
     validate_prefix_operand_type(ast->prefix.operator, type);
+    track_array_operator_read(ast->prefix.expr);
 }
 
 Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type)

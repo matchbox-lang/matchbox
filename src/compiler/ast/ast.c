@@ -267,14 +267,14 @@ ASTNode* create_ast_node(ASTNodeType type)
             break;
         case ASTParameter:
             init_vector(&ast->parameter.reference_origins);
-            init_vector(&ast->parameter.tuple_moves);
+            init_vector(&ast->parameter.missing_leaves);
             break;
         case ASTPrefix:
             init_vector(&ast->prefix.reference_origins);
             break;
         case ASTBinding:
             init_vector(&ast->binding.reference_origins);
-            init_vector(&ast->binding.tuple_moves);
+            init_vector(&ast->binding.missing_leaves);
             break;
         default:
             break;
@@ -690,7 +690,7 @@ void free_ast_node(ASTNode* ast)
             free_ast_node(ast->parameter.default_value);
             free_string_object(ast->parameter.id);
             free_vector(&ast->parameter.reference_origins);
-            free_vector(&ast->parameter.tuple_moves);
+            free_vector(&ast->parameter.missing_leaves);
             break;
         case ASTPrefix:
             free_ast_node(ast->prefix.expr);
@@ -721,7 +721,7 @@ void free_ast_node(ASTNode* ast)
             free_string_object(ast->binding.id);
             free_ast_node(ast->binding.expr);
             free_vector(&ast->binding.reference_origins);
-            free_vector(&ast->binding.tuple_moves);
+            free_vector(&ast->binding.missing_leaves);
             break;
         case ASTIdentifier:
             free_string_object(ast->identifier.id);

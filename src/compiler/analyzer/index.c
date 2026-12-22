@@ -81,7 +81,7 @@ static void resolve_tuple_field(ASTNode* ast)
     ast->index.index->integer_literal.value = index;
 }
 
-void analyze_index(Analyzer* analyzer, ASTNode* ast)
+static void analyze_index_access(Analyzer* analyzer, ASTNode* ast)
 {
     Type literal_type = get_index_literal_type(ast->index.index);
     bool previous = analyzer->aggregate_projection;
@@ -235,9 +235,26 @@ static void validate_index_replacement(const ASTNode* ast, Type source)
     validate_reference_replacement(type, ast->index.operator, false);
 }
 
+void analyze_index(Analyzer* analyzer, ASTNode* ast)
+{
+    analyze_index_access(analyzer, ast);
+
+    Type type = get_node_representation(ast);
+    Type source = get_node_representation(ast->index.target);
+    bool scalar = is_integer_type(type.kind) || is_float_type(type.kind);
+    bool leaf = scalar || type.kind == TypeBool || type.kind == TypeChar || type.kind == TypeString;
+    bool reads_leaf = leaf && is_aggregate_type(source.kind);
+
+    if (reads_leaf && get_reference_type(ast) == RefNone) {
+        ASTNode* binding = get_root_binding(ast);
+
+        track_non_escaping_member_read(binding);
+    }
+}
+
 void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 {
-    analyze_index(analyzer, ast);
+    analyze_index_access(analyzer, ast);
     validate_index_mutation(ast);
     Type source = get_node_representation(ast->index.target);
 

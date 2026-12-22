@@ -323,7 +323,7 @@ static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* orig
         return;
     }
 
-    Vector* moves = get_tuple_moves(origin);
+    Vector* moves = get_missing_leaves(origin);
     bool available = is_initialized(origin) && !is_moved(origin) && !moves->count;
 
     if (!available) {

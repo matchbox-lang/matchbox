@@ -21,12 +21,13 @@ static void clear_variable_analysis(ASTNode* ast, Vector* functions)
     ast->binding.scope = NULL;
     ast->binding.binding_state = BindingUninitialized;
     ast->binding.moved = false;
-    ast->binding.tuple_moves.count = 0;
+    ast->binding.missing_leaves.count = 0;
     ast->binding.shared_access_count = 0;
     ast->binding.exclusive_access_count = 0;
     ast->binding.reference_access_active = false;
     ast->binding.reference_origins.count = 0;
     ast->binding.read_count = 0;
+    ast->binding.non_escaping_read_count = 0;
     ast->binding.discarded_read_count = 0;
     ast->binding.discarded_reads_analyzed = false;
     ast->binding.address_taken = false;
@@ -158,7 +159,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->parameter.exclusive_access_count = 0;
             ast->parameter.moved = false;
             ast->parameter.reference_origins.count = 0;
-            ast->parameter.tuple_moves.count = 0;
+            ast->parameter.missing_leaves.count = 0;
             clear_node_analysis(ast->parameter.default_value, functions);
             break;
         case ASTIdentifier:

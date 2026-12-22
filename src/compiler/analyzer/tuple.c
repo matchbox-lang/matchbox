@@ -667,12 +667,6 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Tuple element assignment type does not match", ast->index.token);
     }
 
-    Type field = get_type_representation(type);
-
-    if (!compound && is_owned_type(field)) {
-        record_escaping_allocation(analyzer, ast->index.target);
-    }
-
     consume_owned_value(analyzer, ast->index.value);
     update_tuple_index_references(analyzer, ast);
 }

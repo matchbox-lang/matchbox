@@ -1,0 +1,31 @@
+var global_pair = (items: [1, 2], extra: [3, 4])
+
+func replace_global_items() -> i32[2] {
+    let items, _ = global_pair
+    
+    global_pair.items = [5, 6]
+
+    return items
+}
+
+let original_items = replace_global_items()
+
+assert(original_items[1] == 2)
+assert(global_pair.items[0] == 5)
+assert(global_pair.extra[1] == 4)
+
+test "replace partially moved tuple" {
+    var pair = ([1, 2], [3, 4])
+    let first, _ = pair
+
+    if first[0] == 1 {
+        let replacement = ([1, 2], [3, 4])
+        pair = replacement
+    } else {
+        pair = ([5, 6], [7, 8])
+    }
+
+    assert(first[1] == 2)
+    assert(pair[0][1] == 2)
+    assert(pair[1][1] == 4)
+}

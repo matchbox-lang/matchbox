@@ -24,6 +24,7 @@ void apply_ownership_states(Analyzer* analyzer, Vector* states);
 void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope);
 void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast);
 bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression);
+void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast);
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast);
 void consume_transferred_value(Analyzer* analyzer, ASTNode* ast);
 void copy_ownership_states(Vector* destination, Vector* source);

@@ -218,7 +218,17 @@ static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Typ
 {
     bool has_allocation = replaces_referent || has_binding_allocation(&compiler->layout, symbol);
 
-    if (!has_allocation || !is_allocation_value(type)) {
+    if (!has_allocation) {
+        return;
+    }
+
+    if (type.kind == TypeTuple) {
+        emit_binding_cleanup(compiler, symbol);
+
+        return;
+    }
+
+    if (!is_allocation_value(type)) {
         return;
     }
 
@@ -389,6 +399,23 @@ static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand
     release_operand(compiler, value);
 }
 
+void clear_tuple_storage_slot(Compiler* compiler, ASTNode* binding, size_t offset)
+{
+    if (!is_top_level_scope(binding->binding.scope)) {
+        int slot = get_local_position(compiler, binding) + (int)offset;
+
+        emit_instruction(compiler, OpLdi, slot, 0, 0);
+
+        return;
+    }
+
+    size_t slot = get_global_position(&compiler->layout, binding) + offset;
+    int zero = emit_ldi(compiler, 0);
+
+    emit_global_instruction(compiler, OpStg, zero, slot);
+    release_register(compiler);
+}
+
 void compile_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast->assignment.symbol);
@@ -425,7 +452,8 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, si
     }
 
     bool reference = get_reference_type(ast) != RefNone;
-    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !ast->binding.destructure_count;
+    bool projection = ast->binding.destructure_count && type.kind == TypeTuple;
+    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection;
 
     if (owns_value) {
         return compile_owned_expression(compiler, ast->binding.expr, type);
@@ -452,10 +480,9 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
 
     Operand value = compile_variable_initializer(compiler, ast, slots);
     Type type = get_node_representation(ast);
-    bool direct = ast->binding.reference_type == RefNone && !ast->binding.destructure_count;
-    bool owns_tuple = value.owned_members != OwnedMembersNone && ast->binding.binding_type == BindingFixed;
-    owns_tuple = owns_tuple && !is_top_level_scope(ast->binding.scope);
-    bool owns_storage = direct && !constant_binding && (is_allocation_value(type) || owns_tuple);
+    bool direct = ast->binding.reference_type == RefNone && !constant_binding;
+    bool owns_tuple = type.kind == TypeTuple && value.owned_members != OwnedMembersNone;
+    bool owns_storage = direct && (is_allocation_value(type) || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
 
@@ -506,6 +533,19 @@ bool is_direct_variable(Compiler* compiler, ASTNode* ast)
     return !is_top_level_scope(symbol->binding.scope) || is_compiling_top_level(compiler);
 }
 
+Operand load_tuple_storage(Compiler* compiler, ASTNode* binding, size_t offset, Type type)
+{
+    if (is_top_level_scope(binding->binding.scope)) {
+        size_t slot = get_global_position(&compiler->layout, binding) + offset;
+
+        return load_global_tuple(compiler, slot, type);
+    }
+
+    int slot = get_local_position(compiler, binding) + (int)offset;
+
+    return make_typed_operand(slot, false, type);
+}
+
 Operand load_variable_value(Compiler* compiler, ASTNode* symbol)
 {
     Operand value = load_variable(compiler, symbol);
@@ -548,4 +588,19 @@ Operand reference_variable(Compiler* compiler, ASTNode* ast)
     emit_instruction(compiler, OpRefl, reg, get_local_position(compiler, ast), 0);
 
     return make_operand(reg, true);
+}
+
+void store_tuple_storage(Compiler* compiler, ASTNode* binding, size_t offset, Operand value)
+{
+    if (is_top_level_scope(binding->binding.scope)) {
+        size_t slot = get_global_position(&compiler->layout, binding) + offset;
+
+        store_global_cells(compiler, slot, value);
+
+        return;
+    }
+
+    int slot = get_local_position(compiler, binding) + (int)offset;
+
+    emit_operand_mov(compiler, slot, value);
 }

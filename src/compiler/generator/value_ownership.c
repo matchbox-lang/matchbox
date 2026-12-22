@@ -12,6 +12,7 @@
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
+#include "compiler/scope.h"
 
 static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_string_arrays);
 
@@ -182,7 +183,7 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 {
     Operand value = compile_converted_expression(compiler, ast, type, false);
 
-    if (!is_array_type(type.kind) || !is_identifier(ast)) {
+    if (!is_identifier(ast)) {
         return own_value(compiler, value, type);
     }
 
@@ -192,7 +193,24 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
         return own_value(compiler, value, type);
     }
 
-    return move_binding_allocation(compiler, binding, value);
+    if (type.kind == TypeTuple) {
+        value = materialize_operand(compiler, value);
+        clear_tuple_allocations(compiler, type, binding, 0);
+
+        value.owned_members = get_binding_owned_members(&compiler->layout, binding);
+
+        if (value.owned_members == OwnedMembersNone) {
+            value.owned_members = OwnedMembersArrays;
+        }
+
+        return value;
+    }
+
+    if (is_array_type(type.kind)) {
+        return move_binding_allocation(compiler, binding, value);
+    }
+
+    return own_value(compiler, value, type);
 }
 
 void discard_value(Compiler* compiler, Operand value)
@@ -204,17 +222,21 @@ void discard_value(Compiler* compiler, Operand value)
     release_operand(compiler, value);
 }
 
-void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
+static Operand load_binding_for_cleanup(Compiler* compiler, ASTNode* binding)
 {
+    if (is_binding_node(binding) && is_top_level_scope(binding->binding.scope)) {
+        return load_variable_value(compiler, binding);
+    }
+
     int reg = get_register_position(&compiler->layout, binding);
-    Type type = get_node_representation(binding);
 
-    OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
+    return make_operand(reg, false);
+}
 
+static void emit_owned_storage_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members)
+{
     if (type.kind == TypeTuple) {
-        OwnedMembers tuple_members = members == OwnedMembersNone ? OwnedMembersArrays : members;
-
-        emit_tuple_cleanup(compiler, type, reg, tuple_members);
+        emit_tuple_cleanup(compiler, type, reg, members);
 
         return;
     }
@@ -224,6 +246,16 @@ void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
     }
 
     emit_free(compiler, reg);
+}
+
+void emit_binding_cleanup(Compiler* compiler, ASTNode* binding)
+{
+    Operand value = load_binding_for_cleanup(compiler, binding);
+    Type type = get_node_representation(binding);
+    OwnedMembers members = get_binding_owned_members(&compiler->layout, binding);
+
+    emit_owned_storage_cleanup(compiler, type, value.reg, members);
+    release_operand(compiler, value);
 }
 
 bool is_allocation_value(Type type)

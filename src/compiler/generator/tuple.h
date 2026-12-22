@@ -10,6 +10,7 @@ typedef struct TupleStorageElement
     size_t offset;
 } TupleStorageElement;
 
+void clear_tuple_allocations(Compiler* compiler, Type type, ASTNode* binding, size_t offset);
 Operand compile_tuple(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_address(Compiler* compiler, ASTNode* ast);
 Operand compile_tuple_binary(Compiler* compiler, ASTNode* ast, Type left_type, Type right_type);

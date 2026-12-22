@@ -1,5 +1,6 @@
 #include "compiler/generator/tuple.h"
 #include "common/tuple_type.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/generator/array.h"
@@ -14,6 +15,29 @@
 #include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
 #include "runtime/value.h"
+
+static ASTNode* find_owned_tuple_storage(Compiler* compiler, ASTNode* ast, size_t* offset);
+
+static void clear_tuple_element_allocation(Compiler* compiler, TupleStorageElement element, ASTNode* binding,
+    size_t offset)
+{
+    if (element.reference != RefNone) {
+        return;
+    }
+
+    Type type = get_type_representation(element.type);
+    size_t slot = offset + element.offset;
+
+    if (type.kind == TypeTuple) {
+        clear_tuple_allocations(compiler, type, binding, slot);
+
+        return;
+    }
+
+    if (is_array_type(type.kind)) {
+        clear_tuple_storage_slot(compiler, binding, slot);
+    }
+}
 
 static bool compile_tuple_element(Compiler* compiler, ASTNode* ast, Operand result, size_t position)
 {
@@ -124,6 +148,15 @@ static Operand copy_tuple_element(Compiler* compiler, const Builtin* builtin, Tu
     return emit_value_copy(compiler, builtin, element.type, source);
 }
 
+void clear_tuple_allocations(Compiler* compiler, Type type, ASTNode* binding, size_t offset)
+{
+    for (size_t i = 0; i < type.tuple->count; i++) {
+        TupleStorageElement element = get_tuple_storage_element(type, i);
+
+        clear_tuple_element_allocation(compiler, element, binding, offset);
+    }
+}
+
 Operand compile_tuple(Compiler* compiler, ASTNode* ast)
 {
     Type type = ast->tuple.type_id;
@@ -197,27 +230,72 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
     return result;
 }
 
-static int find_moved_array_slot(Compiler* compiler, ASTNode* ast, Type type)
+static ASTNode* find_tuple_binding_storage(Compiler* compiler, ASTNode* binding, size_t* offset)
 {
-    if (!ast->index.moves_value || !is_array_type(type.kind)) {
-        return -1;
+    Type type = get_node_representation(binding);
+
+    if (type.kind == TypeTuple && has_binding_allocation(&compiler->layout, binding)) {
+        return binding;
     }
 
-    ASTNode* binding = get_root_binding(ast);
+    if (is_binding_node(binding) && binding->binding.destructure_count) {
+        return find_owned_tuple_storage(compiler, binding->binding.expr, offset);
+    }
 
-    if (!binding || !has_binding_allocation(&compiler->layout, binding)) {
-        return -1;
+    return NULL;
+}
+
+static ASTNode* find_owned_tuple_storage(Compiler* compiler, ASTNode* ast, size_t* offset)
+{
+    if (get_reference_type(ast) != RefNone) {
+        return NULL;
+    }
+
+    if (ast->type == ASTIdentifier) {
+        return find_tuple_binding_storage(compiler, ast->identifier.symbol, offset);
+    }
+
+    if (!is_index(ast)) {
+        return NULL;
+    }
+
+    ASTNode* target = ast->index.target;
+    Type type = get_node_representation(target);
+
+    if (type.kind != TypeTuple) {
+        return NULL;
+    }
+
+    TupleStorageElement element = get_tuple_storage_element(type, ast->index.position);
+    *offset += element.offset;
+
+    return find_owned_tuple_storage(compiler, target, offset);
+}
+
+static Operand move_tuple_field(Compiler* compiler, ASTNode* ast, Type type, Operand value)
+{
+    if (!ast->index.moves_value) {
+        return value;
     }
 
     size_t offset = 0;
+    ASTNode* binding = find_owned_tuple_storage(compiler, ast, &offset);
 
-    for (ASTNode* projection = ast; projection->type == ASTIndex; projection = projection->index.target) {
-        Type tuple = get_node_representation(projection->index.target);
-        TupleStorageElement element = get_tuple_storage_element(tuple, projection->index.position);
-        offset += element.offset;
+    if (!binding) {
+        return value;
     }
 
-    return get_register_position(&compiler->layout, binding) + offset;
+    if (type.kind == TypeTuple) {
+        clear_tuple_allocations(compiler, type, binding, offset);
+
+        value.owned_members = OwnedMembersArrays;
+    } else if (is_array_type(type.kind)) {
+        clear_tuple_storage_slot(compiler, binding, offset);
+
+        value.allocation = true;
+    }
+
+    return value;
 }
 
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
@@ -239,13 +317,7 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
     value.reg = reg;
     value.temporary = true;
 
-    int moved_slot = find_moved_array_slot(compiler, ast, type);
-
-    if (moved_slot >= 0) {
-        emit_instruction(compiler, OpLdi, moved_slot, 0, 0);
-
-        value.allocation = true;
-    }
+    value = move_tuple_field(compiler, ast, type, value);
 
     if (!reference && element.reference != RefNone && !is_slice_type(type.kind)) {
         return dereference_operand(compiler, value, type);
@@ -254,8 +326,49 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
     return value;
 }
 
+static void replace_owned_tuple_field(Compiler* compiler, ASTNode* binding, size_t offset, Operand value, Type type)
+{
+    Operand previous = load_tuple_storage(compiler, binding, offset, type);
+
+    if (type.kind == TypeTuple) {
+        emit_tuple_cleanup(compiler, type, previous.reg, OwnedMembersArrays);
+    } else {
+        emit_free(compiler, previous.reg);
+    }
+
+    release_operand(compiler, previous);
+    store_tuple_storage(compiler, binding, offset, value);
+}
+
+static bool compile_owned_tuple_field_assignment(Compiler* compiler, ASTNode* ast, Type type)
+{
+    if (ast->index.operator.type != TokenEqual || !is_owned_type(type)) {
+        return false;
+    }
+
+    size_t offset = 0;
+    ASTNode* binding = find_owned_tuple_storage(compiler, ast, &offset);
+
+    if (!binding) {
+        return false;
+    }
+
+    Operand value = compile_owned_expression(compiler, ast->index.value, type);
+
+    replace_owned_tuple_field(compiler, binding, offset, value, type);
+    release_operand(compiler, value);
+
+    return true;
+}
+
 void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
 {
+    Type field = get_type_representation(ast->index.type_id);
+
+    if (compile_owned_tuple_field_assignment(compiler, ast, field)) {
+        return;
+    }
+
     Type type = get_node_representation(ast->index.target);
     size_t offset = get_tuple_element_offset(type.tuple, ast->index.position) * sizeof(Value);
     Operand buffer;

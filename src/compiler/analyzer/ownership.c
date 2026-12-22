@@ -413,7 +413,7 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
     set_reference_origins_from_expression(analyzer, binding, expression);
 
     if (is_array_type(type.kind)) {
-        consume_owned_value(analyzer, expression);
+        consume_transferred_value(analyzer, expression);
 
         return true;
     }
@@ -425,8 +425,6 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
 
         return true;
     }
-
-    record_escaping_allocation(analyzer, expression);
 
     for (size_t i = 0; i < count; i++) {
         consume_destructured_field(analyzer, binding, expression, i);
@@ -471,7 +469,7 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
-static void consume_value(Analyzer* analyzer, ASTNode* ast, bool transfers_allocation)
+static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
 {
     Type type = get_node_data_type(ast);
     ReferenceType reference = get_reference_type(ast);
@@ -480,9 +478,7 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool transfers_alloc
         return;
     }
 
-    Type representation = get_type_representation(type);
-
-    if (!transfers_allocation || representation.kind == TypeTuple) {
+    if (escapes) {
         record_escaping_allocation(analyzer, ast);
     }
 
@@ -499,14 +495,25 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool transfers_alloc
     }
 }
 
+void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast)
+{
+    Type type = get_node_representation(ast);
+    bool transfers_tuple = ast->type == ASTIdentifier || ast->type == ASTIndex;
+    bool escapes = type.kind == TypeTuple && !transfers_tuple;
+
+    consume_value(analyzer, ast, escapes);
+}
+
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
 {
-    consume_value(analyzer, ast, false);
+    consume_value(analyzer, ast, true);
 }
 
 void consume_transferred_value(Analyzer* analyzer, ASTNode* ast)
 {
-    consume_value(analyzer, ast, true);
+    Type type = get_node_representation(ast);
+
+    consume_value(analyzer, ast, type.kind == TypeTuple);
 }
 
 static void init_ownership_state_copy(OwnershipState* destination, OwnershipState* source)

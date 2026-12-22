@@ -267,6 +267,17 @@ void compile_block_with_bindings(Compiler* compiler, const Vector* bindings, Vec
     compiler->block_cleanup = outer;
 }
 
+static void discard_expression_result(Compiler* compiler, ASTNode* ast, Operand value)
+{
+    Type type = get_node_representation(ast);
+
+    if (type.kind == TypeTuple && value.owned_members != OwnedMembersNone) {
+        emit_tuple_cleanup(compiler, type, value.reg, value.owned_members);
+    }
+
+    discard_value(compiler, value);
+}
+
 Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
 {
     if (discard && compile_discarded_expression(compiler, ast)) {
@@ -284,7 +295,7 @@ Operand compile_expression(Compiler* compiler, ASTNode* ast, bool discard)
     Operand result = compile_value_expression(compiler, ast);
 
     if (discard) {
-        discard_value(compiler, result);
+        discard_expression_result(compiler, ast, result);
 
         return no_operand();
     }
@@ -373,10 +384,7 @@ void compile_global_cleanup(Compiler* compiler, Vector* nodes)
             continue;
         }
 
-        Operand value = load_variable_value(compiler, binding);
-
-        emit_free(compiler, value.reg);
-        release_operand(compiler, value);
+        emit_binding_cleanup(compiler, binding);
     }
 }
 

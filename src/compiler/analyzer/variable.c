@@ -304,11 +304,15 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     }
 
     bool transfers_allocation = replaces_referent && get_cleanup_type(type) == CleanupAllocation;
+    bool direct = get_reference_type(symbol) == RefNone;
+    ASTNode* expression = ast->assignment.expr;
 
-    if (get_reference_type(symbol) == RefNone || transfers_allocation) {
-        consume_transferred_value(analyzer, ast->assignment.expr);
+    if (direct && ast->assignment.operator.type == TokenEqual) {
+        consume_direct_binding_value(analyzer, expression);
+    } else if (direct || transfers_allocation) {
+        consume_transferred_value(analyzer, expression);
     } else {
-        consume_owned_value(analyzer, ast->assignment.expr);
+        consume_owned_value(analyzer, expression);
     }
 
     validate_assignment_operator(ast, symbol);
@@ -435,7 +439,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
 
     if (!destructured) {
-        consume_transferred_value(analyzer, expression);
+        consume_direct_binding_value(analyzer, expression);
         set_reference_origins_from_expression(analyzer, ast, expression);
     }
 

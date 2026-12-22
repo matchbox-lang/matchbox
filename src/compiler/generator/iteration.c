@@ -312,7 +312,6 @@ static void record_for_source(Compiler* compiler, ASTNode* ast, Operand source, 
 
     Type element = get_type_representation(element_type);
 
-    // Tuple copies produced by iteration can still share string elements with the source
     if (element.kind == TypeTuple && source.owned_members == OwnedMembersArrays) {
         set_binding_owned_members(&compiler->layout, ast, source.owned_members);
     }

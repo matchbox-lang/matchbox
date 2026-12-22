@@ -14,7 +14,7 @@
 #include "compiler/generator/variable.h"
 #include "compiler/scope.h"
 
-static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_string_arrays);
+static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_strings);
 
 static size_t count_member_comparison_reads(const ASTNode* ast, const ASTNode* binding)
 {
@@ -75,7 +75,7 @@ static bool is_pooled_string_array(const ASTNode* expression)
     return true;
 }
 
-static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, bool* has_string_arrays)
+static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, bool* has_strings)
 {
     if (!expression || expression->type != ASTTuple) {
         return false;
@@ -90,7 +90,7 @@ static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, boo
 
         const ASTNode* value = expression->tuple.elements.data[i];
 
-        if (!has_safe_append_initializer(value, element.type, has_string_arrays)) {
+        if (!has_safe_append_initializer(value, element.type, has_strings)) {
             return false;
         }
     }
@@ -98,12 +98,41 @@ static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, boo
     return true;
 }
 
-static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_string_arrays)
+static bool has_safe_tuple_array_initializer(const ASTNode* expression, Type type, bool* has_strings)
+{
+    if (!expression || expression->type != ASTArray) {
+        return false;
+    }
+
+    Type element = type.array->element_type;
+
+    if (expression->array.flat) {
+        element = get_array_leaf_type(type);
+    }
+
+    bool safe = true;
+
+    for (size_t i = 0; i < expression->array.elements.count && safe; i++) {
+        const ASTNode* value = expression->array.elements.data[i];
+
+        safe = has_safe_append_initializer(value, element, has_strings);
+    }
+
+    return safe;
+}
+
+static bool has_safe_append_initializer(const ASTNode* expression, Type type, bool* has_strings)
 {
     type = get_type_representation(type);
 
     if (type.kind == TypeTuple) {
-        return has_safe_tuple_initializer(expression, type, has_string_arrays);
+        return has_safe_tuple_initializer(expression, type, has_strings);
+    }
+
+    if (type.kind == TypeString) {
+        *has_strings = true;
+
+        return expression && expression->type == ASTString;
     }
 
     if (!is_array_type(type.kind)) {
@@ -114,14 +143,14 @@ static bool has_safe_append_initializer(const ASTNode* expression, Type type, bo
     leaf = get_type_representation(leaf);
 
     if (leaf.kind == TypeTuple) {
-        return false;
+        return has_safe_tuple_array_initializer(expression, type, has_strings);
     }
 
     if (leaf.kind != TypeString) {
         return true;
     }
 
-    *has_string_arrays = true;
+    *has_strings = true;
 
     return is_pooled_string_array(expression);
 }
@@ -146,10 +175,10 @@ static bool has_pooled_append_initializer(const ASTNode* binding)
 {
     Type type = get_node_representation(binding);
     const ASTNode* initializer = binding->binding.expr;
-    bool has_string_arrays = false;
-    bool safe_initializer = has_safe_append_initializer(initializer, type, &has_string_arrays);
+    bool has_strings = false;
+    bool safe_initializer = has_safe_append_initializer(initializer, type, &has_strings);
 
-    return safe_initializer && has_string_arrays;
+    return safe_initializer && has_strings;
 }
 
 static bool has_only_safe_binding_reads(const Vector* statements, const ASTNode* binding)
@@ -211,6 +240,15 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
     }
 
     return own_value(compiler, value, type);
+}
+
+void discard_typed_value(Compiler* compiler, Operand value, Type type)
+{
+    if (type.kind == TypeTuple && value.owned_members != OwnedMembersNone) {
+        emit_tuple_cleanup(compiler, type, value.reg, value.owned_members);
+    }
+
+    discard_value(compiler, value);
 }
 
 void discard_value(Compiler* compiler, Operand value)

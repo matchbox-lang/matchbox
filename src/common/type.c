@@ -318,6 +318,34 @@ bool integer_literal_fits_type(uint64_t value, bool negative, Type type)
     return negative ? value <= limit : value < limit;
 }
 
+static bool tuple_element_has_string_values(TupleElement element)
+{
+    return element.reference == RefNone && has_string_values(element.type);
+}
+
+bool has_string_values(Type type)
+{
+    type = get_type_representation(type);
+
+    if (type.kind == TypeArray) {
+        Type leaf = get_array_leaf_type(type);
+
+        return has_string_values(leaf);
+    }
+
+    if (type.kind != TypeTuple) {
+        return type.kind == TypeString;
+    }
+
+    size_t index = 0;
+
+    while (index < type.tuple->count && !tuple_element_has_string_values(type.tuple->elements[index])) {
+        index++;
+    }
+
+    return index < type.tuple->count;
+}
+
 bool is_aggregate_type(TypeKind kind)
 {
     return kind == TypeTuple || is_array_type(kind);

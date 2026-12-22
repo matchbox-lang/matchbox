@@ -1,0 +1,24 @@
+var calls = 0
+
+func create_tuple() -> (i32[1], i32[1]) {
+    calls += 1
+
+    let value = ([2], [3])
+
+    return value
+}
+
+test "returned tuple arrays" {
+    for index in 0..100 {
+        let sum = create_tuple() + create_tuple()
+
+        assert(sum[0][0] == 4)
+    }
+
+    create_tuple()
+    assert(create_tuple()[0][0] == 2)
+    let _, second = create_tuple()
+
+    assert(second[0] == 3)
+    assert(calls == 203)
+}

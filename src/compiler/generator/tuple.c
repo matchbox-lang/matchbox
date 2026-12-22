@@ -16,6 +16,8 @@
 #include "compiler/generator/variable.h"
 #include "runtime/value.h"
 
+static void emit_tuple_element_cleanup(Compiler* compiler, TupleStorageElement element, int reg, OwnedMembers members);
+static void emit_tuple_operand_cleanup(Compiler* compiler, Operand operand, Type type);
 static ASTNode* find_owned_tuple_storage(Compiler* compiler, ASTNode* ast, size_t* offset);
 
 static void clear_tuple_element_allocation(Compiler* compiler, TupleStorageElement element, ASTNode* binding,
@@ -216,13 +218,17 @@ Operand compile_tuple_copy(Compiler* compiler, ASTNode* ast, bool discard)
     Operand source = compile_expression(compiler, argument, false);
     Operand result = emit_tuple_copy(compiler, ast->builtin_call.builtin, type, source);
 
+    if (source.owned_members != OwnedMembersNone) {
+        emit_tuple_cleanup(compiler, type, source.reg, OwnedMembersArrays);
+    }
+
     emit_operand_mov(compiler, start, result);
 
     result.reg = start;
     compiler->register_count = start + result.slots;
 
     if (discard) {
-        release_operand(compiler, result);
+        discard_typed_value(compiler, result, type);
 
         return no_operand();
     }
@@ -298,6 +304,45 @@ static Operand move_tuple_field(Compiler* compiler, ASTNode* ast, Type type, Ope
     return value;
 }
 
+static void emit_tuple_cleanup_range(Compiler* compiler, Type type, int reg, OwnedMembers members,
+    size_t start, size_t end)
+{
+    for (size_t i = end; i > start; i--) {
+        TupleStorageElement element = get_tuple_storage_element(type, i - 1);
+
+        emit_tuple_element_cleanup(compiler, element, reg, members);
+    }
+}
+
+static Operand take_temporary_tuple_field(Compiler* compiler, ASTNode* ast, Operand tuple, Operand field,
+    TupleStorageElement element)
+{
+    Type source = get_node_representation(ast->index.target);
+
+    if (element.reference != RefNone) {
+        emit_tuple_cleanup(compiler, source, tuple.reg, tuple.owned_members);
+
+        return field;
+    }
+
+    Type type = get_type_representation(element.type);
+
+    size_t position = ast->index.position;
+
+    emit_tuple_cleanup_range(compiler, source, tuple.reg, tuple.owned_members, position + 1, source.tuple->count);
+    emit_tuple_cleanup_range(compiler, source, tuple.reg, tuple.owned_members, 0, position);
+
+    bool owns_string = type.kind == TypeString && tuple.owned_members == OwnedMembersConcatenated;
+
+    if (type.kind == TypeTuple) {
+        field.owned_members = tuple.owned_members;
+    } else if (is_array_type(type.kind) || owns_string) {
+        field.allocation = true;
+    }
+
+    return field;
+}
+
 Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
 {
     Type source_type = get_node_representation(ast->index.target);
@@ -312,12 +357,17 @@ Operand compile_tuple_index(Compiler* compiler, ASTNode* ast, bool reference)
     value.slots = slots;
 
     emit_operand_mov(compiler, reg, value);
-    release_operand(compiler, tuple);
 
     value.reg = reg;
     value.temporary = true;
 
-    value = move_tuple_field(compiler, ast, type, value);
+    if (tuple.owned_members != OwnedMembersNone) {
+        value = take_temporary_tuple_field(compiler, ast, tuple, value, element);
+    } else {
+        value = move_tuple_field(compiler, ast, type, value);
+    }
+
+    release_operand(compiler, tuple);
 
     if (!reference && element.reference != RefNone && !is_slice_type(type.kind)) {
         return dereference_operand(compiler, value, type);
@@ -468,9 +518,11 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
     emit_tuple_operand_cleanup(compiler, right, right_type);
     emit_tuple_operand_cleanup(compiler, left, left_type);
 
-    bool owns_arrays = same_shape && result_type.kind == TypeTuple && is_owned_type(result_type);
+    bool tuple_result = same_shape && result_type.kind == TypeTuple;
+    bool owns_arrays = tuple_result && is_owned_type(result_type);
+    bool owns_strings = tuple_result && operator_type == TokenPlus && has_string_values(result_type);
 
-    if (owns_arrays) {
+    if (owns_arrays || owns_strings) {
         result.owned_members = operator_type == TokenPlus ? OwnedMembersConcatenated : OwnedMembersArrays;
     }
 
@@ -479,7 +531,7 @@ Operand emit_tuple_binary_value(Compiler* compiler, TokenType operator_type, Typ
     return result;
 }
 
-static void emit_tuple_array_cleanup(Compiler* compiler, TupleStorageElement element, int reg, OwnedMembers members)
+static void emit_tuple_element_cleanup(Compiler* compiler, TupleStorageElement element, int reg, OwnedMembers members)
 {
     if (element.reference != RefNone) {
         return;
@@ -490,6 +542,12 @@ static void emit_tuple_array_cleanup(Compiler* compiler, TupleStorageElement ele
 
     if (type.kind == TypeTuple) {
         emit_tuple_cleanup(compiler, type, slot, members);
+
+        return;
+    }
+
+    if (type.kind == TypeString && members == OwnedMembersConcatenated) {
+        emit_free(compiler, slot);
 
         return;
     }
@@ -509,11 +567,7 @@ void emit_tuple_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers mem
 {
     type = get_type_representation(type);
 
-    for (size_t i = type.tuple->count; i > 0; i--) {
-        TupleStorageElement element = get_tuple_storage_element(type, i - 1);
-
-        emit_tuple_array_cleanup(compiler, element, reg, members);
-    }
+    emit_tuple_cleanup_range(compiler, type, reg, members, 0, type.tuple->count);
 }
 
 Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, Operand source)
@@ -551,6 +605,10 @@ Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type
 
         emit_tuple_prefix_element(compiler, operator_type, element, result, source);
     }
+
+    emit_tuple_operand_cleanup(compiler, source, type);
+
+    result.owned_members = is_owned_type(type) ? OwnedMembersArrays : OwnedMembersNone;
 
     return result;
 }

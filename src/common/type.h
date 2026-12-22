@@ -75,6 +75,7 @@ Type get_reference_target_type(Type type);
 Type get_type_representation(Type type);
 bool integer_literal_fits_float(uint64_t value, Type type);
 bool integer_literal_fits_type(uint64_t value, bool negative, Type type);
+bool has_string_values(Type type);
 bool is_aggregate_type(TypeKind kind);
 bool is_array_type(TypeKind kind);
 bool is_contiguous_type(TypeKind kind);

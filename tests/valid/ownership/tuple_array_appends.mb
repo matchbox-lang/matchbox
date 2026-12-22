@@ -1,0 +1,9 @@
+test "append strings in tuple arrays twice" {
+    for index in 0..100 {
+        let values = [(label: "a", n: 1), (label: "b", n: 2)]
+        values += [(label: 'c', n: 3), (label: 'd', n: 4)]
+        values += [(label: 'e', n: 5), (label: 'f', n: 6)]
+
+        assert(values == [(label: "ace", n: 9), (label: "bdf", n: 12)])
+    }
+}

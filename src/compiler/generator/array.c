@@ -70,7 +70,7 @@ static OwnedMembers get_array_owned_members(Type leaf, bool concatenation)
 {
     leaf = get_type_representation(leaf);
     bool owns_arrays = leaf.kind == TypeTuple && is_owned_type(leaf);
-    bool owns_strings = concatenation && leaf.kind == TypeString;
+    bool owns_strings = concatenation && has_string_values(leaf);
 
     if (!owns_arrays && !owns_strings) {
         return OwnedMembersNone;
@@ -266,10 +266,10 @@ static void compile_array_binary_body(Compiler* compiler, const BinaryOperation*
         return;
     }
 
-    bool replaces_owned_strings = left.reg == result.reg && left.owned_members == OwnedMembersConcatenated;
+    bool replaces_owned_members = left.reg == result.reg && left.owned_members == OwnedMembersConcatenated;
 
-    if (replaces_owned_strings) {
-        emit_free(compiler, left_value.reg);
+    if (replaces_owned_members) {
+        emit_array_element_cleanup(compiler, left_leaf, left_value.reg, left.owned_members);
     }
 
     Type result_leaf = get_array_leaf_type(operation->result_type);
@@ -518,9 +518,7 @@ void compile_array_compound_assignment(Compiler* compiler, ASTNode* ast)
     compile_array_binary_loop(compiler, &operation, left, right, left);
     discard_array_operand(compiler, right, right_type);
 
-    Type leaf = get_array_leaf_type(left_type);
-    leaf = get_type_representation(leaf);
-    bool appends_strings = leaf.kind == TypeString && !owns_previous;
+    bool appends_strings = operator_type == TokenPlus && !owns_previous && has_string_values(left_type);
 
     if (appends_strings && can_own_appended_members(compiler, ast)) {
         set_binding_owned_members(&compiler->layout, symbol, OwnedMembersConcatenated);

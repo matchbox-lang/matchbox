@@ -251,6 +251,32 @@ static ASTNode* get_argument_expression(Vector* args, ASTNode* parameter, size_t
     return parameter->parameter.default_value;
 }
 
+static bool owns_tuple_arrays(Type type, ReferenceType reference)
+{
+    return reference == RefNone && type.kind == TypeTuple && is_owned_type(type);
+}
+
+static Operand compile_transferred_value(Compiler* compiler, ASTNode* expression, Type type)
+{
+    int start = compiler->register_count;
+    Operand value = compile_owned_expression(compiler, expression, type);
+    bool needs_copy = value.owned_members == OwnedMembersNone && owns_tuple_arrays(type, RefNone);
+
+    if (!needs_copy) {
+        return value;
+    }
+
+    const Builtin* builtin = resolve_builtin("copy", &type, 1);
+    Operand copy = emit_tuple_copy(compiler, builtin, type, value);
+
+    emit_operand_mov(compiler, start, copy);
+
+    copy.reg = start;
+    compiler->register_count = start + copy.slots;
+
+    return copy;
+}
+
 static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vector* params, size_t position)
 {
     ASTNode* parameter = NULL;
@@ -265,7 +291,7 @@ static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vec
     Type destination = parameter ? get_node_representation(parameter) : get_node_representation(argument);
 
     if (parameter && !reference) {
-        return compile_owned_expression(compiler, argument, destination);
+        return compile_transferred_value(compiler, argument, destination);
     }
 
     return compile_converted_expression(compiler, argument, destination, reference);
@@ -444,6 +470,7 @@ static void record_parameter_allocations(Compiler* compiler, const Vector* param
         Type type = get_node_representation(parameter);
         ReferenceType reference = get_reference_type(parameter);
         bool owns_storage = reference == RefNone && is_allocation_value(type);
+        owns_storage = owns_storage || owns_tuple_arrays(type, reference);
 
         record_binding_allocation(compiler, parameter, owns_storage);
     }
@@ -811,12 +838,14 @@ Operand compile_function_call(Compiler* compiler, ASTNode* ast, bool discard)
     Type type = get_node_representation(ast);
     ReferenceType reference = get_reference_type(ast);
     bool allocation = reference == RefNone && is_allocation_value(type);
-    bool drop_result = discard && !allocation;
+    bool owns_members = owns_tuple_arrays(type, reference);
+    bool drop_result = discard && !allocation && !owns_members;
     Operand result = compile_call(compiler, function, position, &ast->function_call.args, params, drop_result);
     result.allocation = allocation;
+    result.owned_members = owns_members ? OwnedMembersArrays : OwnedMembersNone;
 
-    if (discard && allocation) {
-        discard_value(compiler, result);
+    if (discard && !drop_result) {
+        discard_typed_value(compiler, result, type);
 
         return no_operand();
     }
@@ -934,7 +963,7 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     if (reference) {
         value = compile_converted_expression(compiler, expression, return_type, true);
     } else {
-        value = compile_owned_expression(compiler, expression, return_type);
+        value = compile_transferred_value(compiler, expression, return_type);
     }
 
     emit_scope_cleanup(compiler, NULL);

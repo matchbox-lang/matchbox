@@ -191,7 +191,7 @@ static void finish_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode*
     }
 
     if (reference == RefNone && !parameter->parameter.variadic) {
-        consume_transferred_value(analyzer, argument);
+        consume_direct_binding_value(analyzer, argument);
     }
 }
 
@@ -1038,7 +1038,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, ast->return_statement.expr);
     consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
-    consume_transferred_value(analyzer, ast->return_statement.expr);
+    consume_direct_binding_value(analyzer, ast->return_statement.expr);
     record_return_initializations(analyzer);
 
     track_tuple_return(analyzer, ast);

@@ -470,7 +470,6 @@ static void record_array_member_ownership(Compiler* compiler, ASTNode* binding, 
         return;
     }
 
-    // A shallow copy or replacement could leave another value using these allocations
     if (has_binding_allocation(&compiler->layout, binding) && has_only_non_escaping_member_reads(binding)) {
         set_binding_owned_members(&compiler->layout, binding, value.owned_members);
     }

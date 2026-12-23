@@ -228,7 +228,7 @@ static bool parse_declared_base_type(Parser* parser, Type* type, ReferenceType* 
 
     if (parser->current_token.type == TokenIdentifier) {
         bool complete = true;
-        *type = parse_named_type(parser, parser->current_token, *reference_type, &complete);
+        *type = parse_named_type(parser, *reference_type, &complete);
 
         return complete;
     }

@@ -1,0 +1,9 @@
+use system.out
+
+count = 6
+use initialize
+use initialize
+
+test "initialize once in order" {
+    assert(count == 7)
+}

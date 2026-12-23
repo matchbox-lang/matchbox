@@ -254,6 +254,10 @@ void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope)
         capture_scope_ownership(analyzer, states, scope);
         scope = scope->parent;
     }
+
+    for (ASTNode* file = analyzer->files; file; file = file->use.previous_file) {
+        capture_scope_ownership(analyzer, states, file->use.file->compound.scope);
+    }
 }
 
 static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t offset, size_t leaves, Token token)

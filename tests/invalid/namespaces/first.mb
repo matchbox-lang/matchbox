@@ -1,0 +1,10 @@
+let text = "First"
+var value: i32
+
+private func hidden() {
+    print(text)
+}
+
+func show() {
+    hidden()
+}

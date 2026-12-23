@@ -1,0 +1,10 @@
+use system.out
+use text, read_count from other
+
+test "namespace precedence" {
+    assert(text == "Other")
+    assert(system.out.text == "Hello")
+    assert(hello() == "Hello")
+    assert(system.out.count == 1)
+    assert(read_count() == 1)
+}

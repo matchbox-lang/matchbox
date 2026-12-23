@@ -1,7 +1,0 @@
-func hello() {
-    print("Hello World!")
-}
-
-private func secret() {
-    print("Protected!")
-}

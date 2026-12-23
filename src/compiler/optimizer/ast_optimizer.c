@@ -21,7 +21,6 @@
 #define ARRAY_BINARY_EXPANSION_LIMIT 16
 
 static void remove_discarded_expression_reads(ASTNode* ast);
-static void remove_discarded_statement_reads(ASTNode* ast);
 static void mark_called_functions(ASTNode* ast);
 static void reset_function_call_counts(ASTNode* ast);
 static void optimize_node(ASTNode* ast);
@@ -169,17 +168,6 @@ static void fold_prefix(ASTNode* ast)
     replace_ast_node(ast, replacement);
 }
 
-static void optimize_nodes(Vector* nodes)
-{
-    size_t count = count_vector(nodes);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* node = get_vector_at(nodes, i);
-
-        optimize_node(node);
-    }
-}
-
 static void optimize_conditional_branch(ASTNode* branch)
 {
     if (!branch) {
@@ -192,7 +180,7 @@ static void optimize_conditional_branch(ASTNode* branch)
         return;
     }
 
-    optimize_nodes(&branch->compound.statements);
+    optimize_ast(&branch->compound.statements);
 }
 
 static ASTNode* get_literal_branch_result(ASTNode* branch)
@@ -313,7 +301,7 @@ static void optimize_match(ASTNode* ast)
 
 static void optimize_builtin_call(ASTNode* ast)
 {
-    optimize_nodes(&ast->builtin_call.args);
+    optimize_ast(&ast->builtin_call.args);
 
     const Builtin* builtin = ast->builtin_call.builtin;
 
@@ -513,10 +501,10 @@ static void optimize_node(ASTNode* ast)
 
     switch (ast->type) {
         case ASTArray:
-            optimize_nodes(&ast->array.elements);
+            optimize_ast(&ast->array.elements);
             break;
         case ASTTuple:
-            optimize_nodes(&ast->tuple.elements);
+            optimize_ast(&ast->tuple.elements);
             break;
         case ASTSlice:
             optimize_slice(ast);
@@ -537,11 +525,11 @@ static void optimize_node(ASTNode* ast)
         case ASTFor:
             optimize_node(ast->for_statement.array);
             optimize_node(ast->for_statement.end);
-            optimize_nodes(&ast->for_statement.body->compound.statements);
+            optimize_ast(&ast->for_statement.body->compound.statements);
             break;
         case ASTWhile:
             optimize_node(ast->while_statement.condition);
-            optimize_nodes(&ast->while_statement.body->compound.statements);
+            optimize_ast(&ast->while_statement.body->compound.statements);
             break;
         case ASTConditional:
             optimize_conditional(ast, true);
@@ -553,7 +541,7 @@ static void optimize_node(ASTNode* ast)
             optimize_constructor_call(ast);
             break;
         case ASTFunctionCall:
-            optimize_nodes(&ast->function_call.args);
+            optimize_ast(&ast->function_call.args);
             break;
         case ASTTestBlock:
             optimize_node(ast->test_block.function);
@@ -561,7 +549,7 @@ static void optimize_node(ASTNode* ast)
         case ASTFunctionDefinition: {
             ASTNode* body = get_function_analysis_body(ast);
 
-            optimize_nodes(&body->compound.statements);
+            optimize_ast(&body->compound.statements);
             break;
         }
         case ASTMatch:
@@ -622,17 +610,6 @@ static void remove_discarded_expression_reads(ASTNode* ast)
     }
 }
 
-static void remove_discarded_statement_vector_reads(Vector* nodes)
-{
-    size_t count = count_vector(nodes);
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* node = get_vector_at(nodes, i);
-
-        remove_discarded_statement_reads(node);
-    }
-}
-
 static void remove_discarded_statement_reads(ASTNode* ast)
 {
     if (ast->type == ASTTestBlock) {
@@ -644,7 +621,7 @@ static void remove_discarded_statement_reads(ASTNode* ast)
     if (ast->type == ASTFunctionDefinition) {
         ASTNode* body = get_function_analysis_body(ast);
 
-        remove_discarded_statement_vector_reads(&body->compound.statements);
+        remove_discarded_reads(&body->compound.statements);
 
         return;
     }
@@ -890,22 +867,22 @@ void mark_reachable_functions(Vector* nodes)
     }
 }
 
-void optimize_ast(ASTNode* ast, size_t start)
+void optimize_ast(Vector* nodes)
 {
-    size_t count = count_vector(&ast->compound.statements);
+    size_t count = count_vector(nodes);
 
-    for (size_t i = start; i < count; i++) {
-        ASTNode* node = get_vector_at(&ast->compound.statements, i);
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* node = get_vector_at(nodes, i);
 
         optimize_node(node);
     }
 }
 
-void remove_discarded_reads(Vector* nodes, size_t start)
+void remove_discarded_reads(Vector* nodes)
 {
     size_t count = count_vector(nodes);
 
-    for (size_t i = start; i < count; i++) {
+    for (size_t i = 0; i < count; i++) {
         ASTNode* node = get_vector_at(nodes, i);
 
         remove_discarded_statement_reads(node);

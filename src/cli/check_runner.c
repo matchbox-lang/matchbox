@@ -13,7 +13,7 @@ static bool check_source_file(const void* data, MemoryGroup* result_memory)
     char* source = read_source(path);
 
     (void)result_memory;
-    analyze_source(source);
+    analyze_source(source, path);
 
     return true;
 }

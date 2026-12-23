@@ -229,6 +229,9 @@ ASTNode* create_ast_node(ASTNodeType type)
     ast->type = type;
 
     switch (type) {
+        case ASTUse:
+            init_vector(&ast->use.names);
+            break;
         case ASTIndex:
         case ASTIndexAssignment:
             init_vector(&ast->index.reference_origins);
@@ -661,6 +664,15 @@ void free_ast_node(ASTNode* ast)
         case ASTBuiltinConstant:
             free_ast_node(ast->builtin_constant.literal);
             break;
+        case ASTUse:
+            free_vector_items(&ast->use.names);
+
+            if (ast->use.source) {
+                free_ast_node(ast->use.file);
+                free_memory(ast->use.source);
+            }
+
+            break;
         case ASTCompound:
             free_scope(ast->compound.scope);
             free_ast_node_vector(&ast->compound.statements);
@@ -975,4 +987,21 @@ void replace_ast_node(ASTNode* ast, ASTNode* replacement)
     *ast = *replacement;
 
     free_memory(replacement);
+}
+
+void set_declaration_private(ASTNode* ast)
+{
+    switch (ast->type) {
+        case ASTBinding:
+            ast->binding.is_private = true;
+            break;
+        case ASTFunctionDefinition:
+            ast->function_definition.is_private = true;
+            break;
+        case ASTTypeDeclaration:
+            ast->type_declaration.is_private = true;
+            break;
+        default:
+            break;
+    }
 }

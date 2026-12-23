@@ -150,7 +150,7 @@ static bool discover_source_tests(const void* data, MemoryGroup* result_memory)
         return true;
     }
 
-    ASTNode* ast = analyze_source(source);
+    ASTNode* ast = analyze_source(source, discovery->path);
 
     use_memory_group(result_memory);
     collect_test_cases(discovery->run, discovery->path, &ast->compound.statements);
@@ -186,6 +186,7 @@ static bool run_test_block(const void* data, MemoryGroup* result_memory)
 
     (void)result_memory;
     init_compiler(&compiler, module);
+    compiler.parser.path = test->path;
 
     if (!compile_test(&compiler, source, test->statement_index)) {
         unexpected_end_of_input_error(compiler.parser.current_token);

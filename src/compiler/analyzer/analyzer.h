@@ -12,6 +12,7 @@ typedef struct ReferenceLifetimes ReferenceLifetimes;
 typedef struct Analyzer
 {
     ASTNode* top_level;
+    ASTNode* files;
     bool aggregate_projection;
     bool repl_mode;
     Vector array_types;

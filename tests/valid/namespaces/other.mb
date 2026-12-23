@@ -1,0 +1,7 @@
+use system.out
+
+let text = "Other"
+
+func read_count() -> i32 {
+    return system.out.count
+}

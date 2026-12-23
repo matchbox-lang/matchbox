@@ -25,8 +25,8 @@ typedef struct Compiler
     Parser parser;
     Analyzer analyzer;
     Vector function_references;
-    Vector omitted_statements;
     Vector repl_submission_boundaries;
+    Vector statements;
     StorageLayout layout;
     CodeObject initializers;
     ModuleObject* module;

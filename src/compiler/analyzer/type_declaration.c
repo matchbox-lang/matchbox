@@ -24,15 +24,16 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
     }
 
     StringView id = get_string_view(ast->type_declaration.id);
-    ASTNode* previous = get_local_symbol(analyzer->current_scope, id);
+    Scope* scope = analyzer->current_scope;
+    ASTNode* previous = get_local_symbol(scope, id);
 
     if (previous && previous != ast) {
         redefinition_error("Type", ast->type_declaration.token);
     }
 
-    ast->type_declaration.scope = analyzer->current_scope;
+    ast->type_declaration.scope = scope;
 
-    set_local_symbol(analyzer->current_scope, id, ast);
+    set_local_symbol(scope, id, ast);
 }
 
 static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
@@ -128,10 +129,13 @@ static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arg
     return resolved;
 }
 
-static void parse_named_type_arguments(Parser* parser, const NamedType* named, bool generic, Vector* arguments)
+static void parse_named_type_arguments(Parser* parser, const NamedType* named, bool generic, Vector* arguments,
+    const Scope* file)
 {
     init_vector(arguments);
     init_parser(parser, NULL);
+    
+    parser->imports = file->imports;
 
     if (named->suffix.chars) {
         init_lexer(&parser->lexer, named->suffix.chars);
@@ -170,9 +174,9 @@ static void resolve_named_type_dimensions(Parser* parser, const NamedType* named
     }
 }
 
-static ASTNode* lookup_type_declaration(Scope* scope, StringView id)
+static ASTNode* lookup_type_declaration(Scope* scope, Token token)
 {
-    ASTNode* declaration = get_symbol(scope, id);
+    ASTNode* declaration = get_symbol(scope, token);
 
     if (!declaration || declaration->type != ASTTypeDeclaration) {
         return NULL;
@@ -183,8 +187,7 @@ static ASTNode* lookup_type_declaration(Scope* scope, StringView id)
 
 static ASTNode* find_type_declaration(Analyzer* analyzer, Token token)
 {
-    StringView id = create_string_view(token.chars, token.length);
-    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, id);
+    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, token);
 
     if (!declaration) {
         semantic_token_error("Unknown type ", token);
@@ -198,7 +201,9 @@ static void resolve_named_type_arguments(Analyzer* analyzer, Parser* parser, con
 {
     size_t count = declaration->type_declaration.bindings.names.count;
 
-    parse_named_type_arguments(parser, named, count != 0, arguments);
+    const Scope* file = get_file_scope(analyzer->current_scope);
+
+    parse_named_type_arguments(parser, named, count != 0, arguments, file);
 
     if (arguments->count != count) {
         semantic_token_error("Incorrect type argument count for type ", named->token);
@@ -284,8 +289,7 @@ void register_type_declarations(Analyzer* analyzer, Vector* nodes, size_t start)
 
 Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arguments_analyzed)
 {
-    StringView id = get_string_view(ast->function_call.id);
-    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, id);
+    ASTNode* declaration = lookup_type_declaration(analyzer->current_scope, ast->function_call.token);
 
     if (!declaration) {
         return (Type){.kind = TypeUnknown};

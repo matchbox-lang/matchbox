@@ -5,10 +5,12 @@
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/match.h"
+#include "compiler/parser/namespace.h"
 #include "compiler/parser/test_block.h"
 #include "compiler/parser/type.h"
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
+#include "compiler/scope.h"
 
 static void consume_statement_separator(Parser* parser, TokenType end_type)
 {
@@ -19,28 +21,75 @@ static void consume_statement_separator(Parser* parser, TokenType end_type)
     }
 }
 
-static bool parse_statements(Parser* parser, Vector* nodes, TokenType type)
+static void validate_file_declaration(const ASTNode* ast, Token modifier)
+{
+    if (!ast) {
+        return;
+    }
+
+    switch (ast->type) {
+        case ASTBinding:
+        case ASTCompound:
+        case ASTFunctionDefinition:
+        case ASTTypeDeclaration:
+            return;
+        default:
+            semantic_error("Expected a file declaration", modifier);
+    }
+}
+
+static ASTNode* parse_file_statement(Parser* parser)
 {
     Token token = parser->current_token;
 
-    while (token.type != type && token.type != TokenIncompleteInput) {
-        ASTNode* stmt = parse_statement(parser);
-        if (!stmt) {
-            return false;
-        }
+    if (token.type == TokenKeywordUse) {
+        return parse_use(parser);
+    }
 
-        consume_statement_separator(parser, type);
+    if (token.type != TokenKeywordPrivate && token.type != TokenKeywordInternal) {
+        return parse_statement(parser);
+    }
 
-        append_statement(nodes, stmt);
-        token = parser->current_token;
+    advance(parser);
+    
+    ASTNode* ast = parse_statement(parser);
+
+    validate_file_declaration(ast, token);
+
+    return ast;
+}
+
+static bool parse_next_statement(Parser* parser, Vector* nodes, TokenType type)
+{
+    bool file = type == TokenEof;
+    bool is_private = parser->current_token.type == TokenKeywordPrivate;
+    ASTNode* statement = file ? parse_file_statement(parser) : parse_statement(parser);
+
+    if (!statement) {
+        return false;
+    }
+
+    consume_statement_separator(parser, type);
+    size_t start = nodes->count;
+
+    append_statement(nodes, statement);
+
+    for (size_t i = start; is_private && i < nodes->count; i++) {
+        set_declaration_private(nodes->data[i]);
     }
 
     return true;
 }
 
-static bool parse_top_level_statements(Parser* parser)
+static bool parse_statements(Parser* parser, Vector* nodes, TokenType type)
 {
-    return parse_statements(parser, &parser->top_level->compound.statements, TokenEof);
+    bool complete = true;
+
+    while (complete && parser->current_token.type != type) {
+        complete = parser->current_token.type != TokenIncompleteInput && parse_next_statement(parser, nodes, type);
+    }
+
+    return complete;
 }
 
 void advance(Parser* parser)
@@ -99,10 +148,7 @@ _Noreturn void expected_tokens_error(TokenType first_type, TokenType second_type
 
 void init_parser(Parser* parser, ASTNode* ast)
 {
-    parser->top_level = ast;
-    parser->type_group = NULL;
-    parser->generic_bindings = NULL;
-    parser->destructuring_count = 0;
+    *parser = (Parser){.top_level = ast};
 }
 
 bool is_end_of_file(Parser* parser)
@@ -112,10 +158,13 @@ bool is_end_of_file(Parser* parser)
 
 bool parse(Parser* parser, const char* source)
 {
+    parser->imports = parser->top_level->compound.scope->imports;
     init_lexer(&parser->lexer, source);
     advance(parser);
 
-    return parse_top_level_statements(parser) && parser->current_token.type != TokenIncompleteInput;
+    bool complete = parse_statements(parser, &parser->top_level->compound.statements, TokenEof);
+
+    return complete && parser->current_token.type != TokenIncompleteInput;
 }
 
 bool parse_braced_block(Parser* parser, ASTNode** block)

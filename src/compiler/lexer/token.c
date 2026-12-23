@@ -69,6 +69,7 @@ const char* get_token_type_name(TokenType type)
         case TokenKeywordLet:           return "let";
         case TokenKeywordStatic:        return "static";
         case TokenKeywordConst:         return "const";
+        case TokenKeywordFrom:          return "from";
         case TokenKeywordUse:           return "use";
         case TokenKeywordClass:         return "class";
         case TokenKeywordProtocol:      return "protocol";
@@ -345,7 +346,7 @@ void print_token_value(Token token)
         return;
     }
 
-    fprintf(stderr, "%.*s", token.length, token.chars);
+    fprintf(stderr, "%.*s", (int)token.length, token.chars);
 }
 
 bool token_texts_equal(const Token* left, const Token* right)

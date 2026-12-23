@@ -5,7 +5,7 @@
 #include <stddef.h>
 
 void mark_reachable_functions(Vector* nodes);
-void optimize_ast(ASTNode* ast, size_t start);
-void remove_discarded_reads(Vector* nodes, size_t start);
+void optimize_ast(Vector* nodes);
+void remove_discarded_reads(Vector* nodes);
 
 #endif

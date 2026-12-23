@@ -34,18 +34,19 @@ static int run_module(ModuleObject* module, bool disassemble)
     return status;
 }
 
-static int run_source(const char* source, bool disassemble)
+static int run_source(const char* source, const Options* options)
 {
     ModuleObject* module = create_module_object();
     Compiler compiler;
     
     init_compiler(&compiler, module);
+    compiler.parser.path = options->filename;
     
     if (!compile(&compiler, source)) {
         unexpected_end_of_input_error(compiler.parser.current_token);
     }
 
-    int status = run_module(module, disassemble);
+    int status = run_module(module, options->disassemble);
 
     free_compiler(&compiler);
     free_module_object(module);
@@ -56,7 +57,7 @@ static int run_source(const char* source, bool disassemble)
 static int run_file(const Options* options)
 {
     char* source = read_source(options->filename);
-    int status = run_source(source, options->disassemble);
+    int status = run_source(source, options);
 
     free_memory(source);
 

@@ -22,6 +22,8 @@
 
 typedef void (*CompileStatements)(Compiler* compiler, Vector* nodes);
 
+static void append_program_statement(Vector* statements, ASTNode* ast, bool declarations_only);
+
 static void discard_repl_statements(Compiler* compiler, size_t start)
 {
     Vector* statements = &compiler->ast->compound.statements;
@@ -32,7 +34,7 @@ static void discard_repl_statements(Compiler* compiler, size_t start)
         free_ast_node(ast);
     }
 
-    compiler->statement_index = start;
+    compiler->statements.count = 0;
 }
 
 static bool contains_function(Vector* functions, ASTNode* ast)
@@ -109,7 +111,6 @@ static void recover_compiler(Compiler* compiler)
     free_vector(&functions);
     recover_storage_layout(compiler);
 
-    compiler->statement_index = compiler->ast->compound.statements.count;
     compiler->function = compiler->module->functions.data[0];
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
@@ -147,7 +148,8 @@ static void compile_statement_bytecode(Compiler* compiler, CompileStatements com
     compiler->block_cleanup = NULL;
 
     if (compile_statements) {
-        compile_statements(compiler, &compiler->ast->compound.statements);
+        compiler->statement_index = 0;
+        compile_statements(compiler, &compiler->statements);
     }
 
     if (!compiler->repl_mode || !compile_statements) {
@@ -179,7 +181,6 @@ static void discard_compiled_functions(Compiler* compiler)
     compiler->module->global_count = 0;
     compiler->layout.globals.count = 0;
     compiler->function->max_stack_count = 0;
-    compiler->statement_index = 0;
     compiler->register_count = 0;
     compiler->frame_base_count = 0;
 }
@@ -190,7 +191,7 @@ static void eliminate_compile_time_functions(Compiler* compiler)
         return;
     }
 
-    mark_reachable_functions(&compiler->ast->compound.statements);
+    mark_reachable_functions(&compiler->statements);
 
     if (!has_unused_compiled_functions(compiler)) {
         return;
@@ -200,23 +201,25 @@ static void eliminate_compile_time_functions(Compiler* compiler)
     compile_statement_bytecode(compiler, compile_top_level_statements);
 }
 
-static void retain_test_statement(Compiler* compiler, ASTNode* ast, size_t* retained, bool before_test)
+static void append_imported_statements(Vector* statements, ASTNode* file, bool declarations_only)
 {
-    if (before_test) {
-        compiler->ast->compound.statements.data[(*retained)++] = ast;
+    Vector* nodes = &file->compound.statements;
 
-        return;
+    for (size_t i = 0; i < nodes->count; i++) {
+        append_program_statement(statements, nodes->data[i], declarations_only);
+    }
+}
+
+static void append_program_statement(Vector* statements, ASTNode* ast, bool declarations_only)
+{
+    if (ast->type == ASTUse && ast->use.source) {
+        append_imported_statements(statements, ast->use.file, declarations_only);
     }
 
-    switch (ast->type) {
-        case ASTFunctionDefinition:
-        case ASTBinding:
-        case ASTTestBlock:
-            compiler->ast->compound.statements.data[(*retained)++] = ast;
+    bool declaration = ast->type == ASTFunctionDefinition || ast->type == ASTBinding || ast->type == ASTTestBlock;
 
-            return;
-        default:
-            push_vector_item(&compiler->omitted_statements, ast);
+    if (!declarations_only || declaration) {
+        push_vector_item(statements, ast);
     }
 }
 
@@ -237,31 +240,36 @@ static ASTNode* get_selected_test(Compiler* compiler)
     return ast->test_block.function;
 }
 
-static void select_test_statements(Compiler* compiler)
+static void append_test_call(Compiler* compiler)
 {
-    Vector* nodes = &compiler->ast->compound.statements;
     ASTNode* test = get_selected_test(compiler);
-    size_t retained = 0;
-    size_t count = nodes->count;
-
-    for (size_t i = 0; i < count; i++) {
-        ASTNode* ast = nodes->data[i];
-
-        bool before_test = i < compiler->test_index;
-
-        retain_test_statement(compiler, ast, &retained, before_test);
-    }
-
-    nodes->count = retained;
-
-    ASTNode* call = create_function_call_node(test->function_definition.token);
     StringObject* id = test->function_definition.id;
+    Token token = test->function_definition.token;
+    token.chars = id->chars;
+    token.length = id->length;
 
-    call->function_call.id = copy_string_object(id->chars, id->length);
+    ASTNode* call = create_function_call_node(token);
     call->function_call.symbol = test;
     call->function_call.scope = compiler->ast->compound.scope;
 
-    push_vector_item(nodes, call);
+    push_vector_item(&compiler->ast->compound.statements, call);
+    push_vector_item(&compiler->statements, call);
+}
+
+static void collect_statements(Compiler* compiler, size_t start)
+{
+    Vector* nodes = &compiler->ast->compound.statements;
+    compiler->statements.count = 0;
+
+    for (size_t i = start; i < nodes->count; i++) {
+        bool declarations_only = compiler->test_mode && i >= compiler->test_index;
+
+        append_program_statement(&compiler->statements, nodes->data[i], declarations_only);
+    }
+
+    if (compiler->test_mode) {
+        append_test_call(compiler);
+    }
 }
 
 static bool compile_source(Compiler* compiler, const char* source, CompileStatements compile_statements)
@@ -271,7 +279,10 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
     }
 
     compiler->repl_mode = compile_statements == compile_repl_statements;
+
     size_t start = count_vector(&compiler->ast->compound.statements);
+
+    compiler->parser.files = compiler->analyzer.files;
 
     if (!parse(&compiler->parser, source)) {
         return false;
@@ -279,15 +290,12 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
 
     analyze(&compiler->analyzer, start, compiler->repl_mode);
 
-    if (compiler->test_mode) {
-        select_test_statements(compiler);
-    }
-
-    optimize_ast(compiler->ast, start);
+    collect_statements(compiler, start);
+    optimize_ast(&compiler->statements);
 
     if (compile_statements == compile_top_level_statements) {
-        remove_discarded_reads(&compiler->ast->compound.statements, start);
-        mark_reachable_functions(&compiler->ast->compound.statements);
+        remove_discarded_reads(&compiler->statements);
+        mark_reachable_functions(&compiler->statements);
     }
 
     compile_statement_bytecode(compiler, compile_statements);
@@ -360,14 +368,7 @@ void free_compiler(Compiler* compiler)
     free_storage_layout(&compiler->layout);
     free_vector(&compiler->function_references);
     free_vector(&compiler->repl_submission_boundaries);
-
-    for (size_t i = 0; i < compiler->omitted_statements.count; i++) {
-        ASTNode* ast = compiler->omitted_statements.data[i];
-
-        free_ast_node(ast);
-    }
-
-    free_vector(&compiler->omitted_statements);
+    free_vector(&compiler->statements);
     free_ast_node(compiler->ast);
     free_vector_items(&compiler->analyzer.array_types);
     free_vector(&compiler->analyzer.escaping_allocations);
@@ -381,7 +382,7 @@ void init_compiler(Compiler* compiler, ModuleObject* module)
     init_code_object(&compiler->initializers);
     init_storage_layout(&compiler->layout);
     init_vector(&compiler->function_references);
-    init_vector(&compiler->omitted_statements);
+    init_vector(&compiler->statements);
     init_vector(&compiler->repl_submission_boundaries);
 
     for (size_t i = 0; i < count_vector(&module->functions); i++) {
@@ -397,7 +398,6 @@ void init_compiler(Compiler* compiler, ModuleObject* module)
     compiler->module = module;
     compiler->function = get_vector_at(&module->functions, 0);
     compiler->ast = ast;
-    compiler->statement_index = 0;
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
     compiler->block_cleanup = NULL;

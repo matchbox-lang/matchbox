@@ -36,6 +36,7 @@ static const Keyword keywords[] = {
     {"f32",         3, TokenKeywordF32},
     {"f64",         3, TokenKeywordF64},
     {"for",         3, TokenKeywordFor},
+    {"from",        4, TokenKeywordFrom},
     {"func",        4, TokenKeywordFunc},
     {"get",         3, TokenKeywordGet},
     {"if",          2, TokenKeywordIf},

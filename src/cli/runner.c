@@ -37,7 +37,7 @@ static bool run_with_context(RunnerAction action, const void* data, MemoryGroup*
     return success;
 }
 
-ASTNode* analyze_source(const char* source)
+ASTNode* analyze_source(const char* source, const char* path)
 {
     Scope* scope = create_scope(NULL);
     ASTNode* ast = create_compound_node(scope);
@@ -45,6 +45,7 @@ ASTNode* analyze_source(const char* source)
     Analyzer analyzer;
 
     init_parser(&parser, ast);
+    parser.path = path;
     init_analyzer(&analyzer, ast);
 
     if (!parse(&parser, source)) {

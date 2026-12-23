@@ -1,0 +1,4 @@
+use text from first
+use text from second
+
+print(text)

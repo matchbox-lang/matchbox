@@ -139,6 +139,13 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             clear_node_analysis(ast->index.index, functions);
             clear_node_analysis(ast->index.value, functions);
             break;
+        case ASTUse:
+            if (ast->use.source) {
+                clear_node_analysis(ast->use.file, functions);
+                ast->use.file->compound.scope = create_scope(NULL);
+            }
+
+            break;
         case ASTCompound:
             free_scope(ast->compound.scope);
             ast->compound.scope = NULL;

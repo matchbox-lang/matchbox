@@ -3,19 +3,10 @@
 #include "compiler/ast/generic.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/lexer/token.h"
+#include "compiler/parser/namespace.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
-
-static size_t find_generic_name(Vector* names, Token token)
-{
-    size_t index = 0;
-
-    while (index < names->count && !token_texts_equal(names->data[index], &token)) {
-        index++;
-    }
-
-    return index;
-}
+#include "compiler/token_list.h"
 
 static Type find_named_type(GenericBindings* bindings, Token token)
 {
@@ -23,7 +14,7 @@ static Type find_named_type(GenericBindings* bindings, Token token)
         return (Type){.kind = TypeUnknown};
     }
 
-    size_t index = find_generic_name(&bindings->names, token);
+    size_t index = find_token_name(&bindings->names, token);
 
     if (index < bindings->names.count) {
         return get_generic_argument_type(bindings, index);
@@ -104,16 +95,13 @@ static bool parse_generic_name(Parser* parser, Vector* names)
 
     consume(parser, TokenIdentifier);
 
-    size_t index = find_generic_name(names, token);
+    size_t index = find_token_name(names, token);
 
     if (index < names->count) {
         semantic_token_error("Duplicate generic type parameter ", token);
     }
 
-    Token* name = allocate_memory(sizeof(Token));
-    *name = token;
-
-    push_vector_item(names, name);
+    append_token_name(names, token);
 
     if (parser->current_token.type == TokenComma) {
         consume(parser, TokenComma);
@@ -173,12 +161,13 @@ bool parse_generic_type_names(Parser* parser, Vector* names)
     return true;
 }
 
-Type parse_named_type(Parser* parser, Token token, ReferenceType reference_type, bool* complete)
+Type parse_named_type(Parser* parser, ReferenceType reference_type, bool* complete)
 {
+    consume_identifier(parser);
+    
+    Token token = parser->previous_token;
     Type type = find_named_type(parser->generic_bindings, token);
     Type type_base = get_type_representation(type);
-
-    consume(parser, TokenIdentifier);
 
     if (type_base.kind != TypeUnknown) {
         return type;

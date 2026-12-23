@@ -219,8 +219,7 @@ static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)
     }
 
     if (element->type == ASTFunctionCall) {
-        StringView id = get_string_view(element->function_call.id);
-        ASTNode* symbol = find_symbol(analyzer, id);
+        ASTNode* symbol = find_symbol(analyzer, element->function_call.token);
         Type type = get_node_data_type(symbol);
         Type type_base = get_type_representation(type);
 
@@ -231,8 +230,7 @@ static bool array_has_nested_elements(Analyzer* analyzer, ASTNode* ast)
         return false;
     }
 
-    StringView id = get_string_view(element->identifier.id);
-    ASTNode* symbol = find_symbol(analyzer, id);
+    ASTNode* symbol = find_symbol(analyzer, element->identifier.token);
     Type type = get_node_data_type(symbol);
     Type type_base = get_type_representation(type);
 

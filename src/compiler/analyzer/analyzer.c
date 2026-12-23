@@ -16,6 +16,7 @@
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
+#include "compiler/namespace.h"
 
 static void release_finished_references(Analyzer* analyzer, ASTNode* ast, size_t position)
 {
@@ -71,13 +72,21 @@ static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start, bool 
     }
 }
 
+static void analyze_file(Analyzer* analyzer, ASTNode* file, size_t start)
+{
+    Scope* previous = analyzer->current_scope;
+    analyzer->current_scope = file->compound.scope;
+
+    analyze_nodes(analyzer, &file->compound.statements, start, !analyzer->repl_mode);
+    validate_constant_expressions(file, start);
+    analyzer->current_scope = previous;
+}
+
 bool analyze(Analyzer* analyzer, size_t start, bool repl_mode)
 {
-    analyzer->current_scope = analyzer->top_level->compound.scope;
     analyzer->repl_mode = repl_mode;
 
-    analyze_nodes(analyzer, &analyzer->top_level->compound.statements, start, !repl_mode);
-    validate_constant_expressions(analyzer->top_level, start);
+    analyze_file(analyzer, analyzer->top_level, start);
     discard_transient_tuple_references(analyzer);
 
     return true;
@@ -97,6 +106,13 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
     }
 
     switch (ast->type) {
+        case ASTUse:
+            if (ast->use.source) {
+                analyze_file(analyzer, ast->use.file, 0);
+            }
+
+            register_import(analyzer, ast);
+            break;
         case ASTTypeDeclaration:
             resolve_type_declaration(analyzer, ast);
             break;
@@ -183,6 +199,7 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
     init_table(&analyzer->tuple_references, 128);
 
     analyzer->top_level = ast;
+    analyzer->files = NULL;
     analyzer->aggregate_projection = false;
     analyzer->repl_mode = false;
     analyzer->function = NULL;

@@ -44,8 +44,7 @@ static void validate_reference_lifetime(Analyzer* analyzer, ASTNode* destination
 
 static ASTNode* find_reference_symbol(Analyzer* analyzer, ASTNode* variable)
 {
-    StringView id = get_string_view(variable->identifier.id);
-    ASTNode* symbol = find_symbol(analyzer, id);
+    ASTNode* symbol = find_symbol(analyzer, variable->identifier.token);
 
     if (!symbol || !is_variable_type(symbol)) {
         symbol_error(" is undefined", variable->identifier.token);

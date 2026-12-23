@@ -1,0 +1,15 @@
+type Count = i32
+
+private let greeting = "Hello"
+let text = greeting
+var count: i32 = 0
+
+private func increment() {
+    count += 1
+}
+
+func hello() -> string {
+    increment()
+
+    return text
+}

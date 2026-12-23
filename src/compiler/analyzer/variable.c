@@ -54,9 +54,11 @@ static ASTNode* find_function_symbol(Scope* scope, StringView id)
 
 static ASTNode* find_assignment_symbol(Analyzer* analyzer, ASTNode* ast)
 {
-    Token token = ast->assignment.token;
-    StringView id = create_string_view(token.chars, token.length);
-    ASTNode* symbol = find_symbol(analyzer, id);
+    if (ast->assignment.static_field) {
+        return ast->assignment.static_field;
+    }
+
+    ASTNode* symbol = find_symbol(analyzer, ast->assignment.token);
 
     if (!symbol || !is_variable_type(symbol)) {
         symbol_error(" is undefined", ast->assignment.token);
@@ -565,8 +567,8 @@ void analyze_binding(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
 {
-    StringView id = get_string_view(ast->identifier.id);
-    ASTNode* symbol = find_symbol(analyzer, id);
+    ASTNode* field = ast->identifier.static_field;
+    ASTNode* symbol = field ? field : find_symbol(analyzer, ast->identifier.token);
 
     if (!symbol || !is_variable_type(symbol)) {
         symbol_error(" is undefined", ast->identifier.token);
@@ -599,14 +601,18 @@ void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
     track_variable_read(symbol);
 }
 
-ASTNode* find_symbol(Analyzer* analyzer, StringView id)
+ASTNode* find_symbol(Analyzer* analyzer, Token token)
 {
+    StringView id = create_string_view(token.chars, token.length);
     ASTNode* symbol = find_function_symbol(analyzer->current_scope, id);
+
     if (symbol) {
         return symbol;
     }
 
-    return get_global_symbol(analyzer->current_scope, id);
+    const Scope* file = get_file_scope(analyzer->current_scope);
+
+    return get_symbol(file, token);
 }
 
 void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
@@ -617,8 +623,7 @@ void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    StringView name = get_string_view(target->identifier.id);
-    ASTNode* owner = get_symbol(analyzer->current_scope, name);
+    ASTNode* owner = get_symbol(analyzer->current_scope, target->identifier.token);
 
     if (!owner || owner->type != ASTTypeDeclaration) {
         return;
@@ -641,8 +646,10 @@ void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
 
     if (ast->type == ASTIndexAssignment) {
         replacement = create_assignment_node(ast->index.operator, token, ast->index.value);
+        replacement->assignment.static_field = field;
     } else {
         replacement = create_identifier_node(token);
+        replacement->identifier.static_field = field;
     }
 
     free_ast_node(target);

@@ -58,6 +58,7 @@ typedef enum ASTNodeType
     ASTTestBlock,
     ASTTuple,
     ASTTypeDeclaration,
+    ASTUse,
     ASTWhile
 } ASTNodeType;
 
@@ -66,6 +67,16 @@ typedef struct ASTNode
     ASTNodeType type;
 
     union {
+        struct {
+            Token name;
+            Vector names;
+            ASTNode* file;
+            // Only the first import owns the file and its source
+            char* source;
+            ASTNode* previous;
+            ASTNode* previous_file;
+        } use;
+
         struct {
             Token token;
             Vector elements;
@@ -80,6 +91,7 @@ typedef struct ASTNode
             Token token;
             ASTNode* expr;
             ASTNode* symbol;
+            ASTNode* static_field;
             Type operand_type;
             bool initializes_binding;
         } assignment;
@@ -112,6 +124,7 @@ typedef struct ASTNode
             size_t discarded_read_count;
             bool discarded_reads_analyzed;
             bool address_taken;
+            bool is_private;
             bool is_static;
             ASTNode* expr;
         } binding;
@@ -203,6 +216,7 @@ typedef struct ASTNode
             GenericFunction* generics;
             bool has_explicit_return_type;
             bool signature_resolved;
+            bool is_private;
             Type return_type_id;
             ReferenceType return_reference_type;
             ASTNode* return_reference_origin;
@@ -216,6 +230,7 @@ typedef struct ASTNode
             StringObject* id;
             Token token;
             ASTNode* symbol;
+            ASTNode* static_field;
             Vector reference_origins;
         } identifier;
 
@@ -325,6 +340,7 @@ typedef struct ASTNode
             bool resolving;
             bool resolved;
             bool nominal;
+            bool is_private;
         } type_declaration;
 
         struct {
@@ -388,5 +404,6 @@ bool is_generic_function(const ASTNode* function);
 bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument);
 bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument);
 void replace_ast_node(ASTNode* ast, ASTNode* replacement);
+void set_declaration_private(ASTNode* ast);
 
 #endif

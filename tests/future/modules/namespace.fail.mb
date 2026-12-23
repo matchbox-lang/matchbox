@@ -1,5 +1,0 @@
-use system.out
-
-hello()
-
-secret() // Error

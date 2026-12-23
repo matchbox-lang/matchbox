@@ -298,9 +298,27 @@ static size_t get_overload_cost(ASTNode* caller, ASTNode* callee)
     return cost;
 }
 
+static bool in_declaring_file(Analyzer* analyzer, ASTNode* function)
+{
+    Scope* scope = function->function_definition.scope;
+
+    if (is_generic_function(function)) {
+        scope = function->function_definition.generics->declaration_scope;
+    }
+
+    const Scope* owner = get_file_scope(scope);
+    const Scope* current = get_file_scope(analyzer->current_scope);
+
+    return owner->function_scope == current->function_scope;
+}
+
 static ASTNode* consider_function_overload(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, ASTNode* best,
     size_t* best_cost, bool* ambiguous, Token** uninferred)
 {
+    if (candidate->function_definition.is_private && !in_declaring_file(analyzer, candidate)) {
+        return best;
+    }
+
     candidate = prepare_generic_candidate(analyzer, caller, candidate, uninferred);
 
     if (!candidate) {
@@ -627,8 +645,7 @@ static bool requires_overload_resolution(ASTNode* caller, ASTNode* symbol)
 
 static ASTNode* analyze_call_arguments(Analyzer* analyzer, ASTNode* ast)
 {
-    StringView id = get_string_view(ast->function_call.id);
-    ASTNode* symbol = find_symbol(analyzer, id);
+    ASTNode* symbol = find_symbol(analyzer, ast->function_call.token);
 
     if (!symbol || symbol->type != ASTFunctionDefinition) {
         analyze_expression_nodes(analyzer, &ast->function_call.args);
@@ -1073,7 +1090,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_test_block(Analyzer* analyzer, ASTNode* ast)
 {
-    if (analyzer->current_scope != analyzer->top_level->compound.scope) {
+    if (!is_top_level_scope(analyzer->current_scope)) {
         semantic_error("Test blocks are only allowed at file scope", ast->test_block.token);
     }
 

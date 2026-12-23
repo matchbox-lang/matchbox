@@ -8,6 +8,11 @@
 typedef struct Parser
 {
     ASTNode* top_level;
+    const char* path;
+    struct Parser* parent;
+    ASTNode* imports;
+    ASTNode* file;
+    ASTNode* files;
     ASTNode* type_group;
     GenericBindings* generic_bindings;
     size_t destructuring_count;

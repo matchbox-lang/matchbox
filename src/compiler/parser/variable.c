@@ -6,6 +6,7 @@
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
+#include "compiler/parser/namespace.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
@@ -243,7 +244,7 @@ ASTNode* parse_constant_statement(Parser* parser)
 
 ASTNode* parse_identifier(Parser* parser)
 {
-    consume(parser, TokenIdentifier);
+    consume_identifier(parser);
 
     if (is_assignment_token(parser->current_token.type)) {
         return parse_assignment(parser);
@@ -260,7 +261,6 @@ bool parse_static_field(Parser* parser, Type* type)
 {
     ASTNode* group = parser->type_group;
     ASTNode* owner = group ? group->compound.statements.data[0] : NULL;
-
     bool nominal = owner && owner->type_declaration.nominal;
 
     if (!nominal || type != &owner->type_declaration.type_id) {

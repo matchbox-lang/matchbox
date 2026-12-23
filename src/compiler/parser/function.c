@@ -6,6 +6,7 @@
 #include "compiler/parser/generic.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
+#include "compiler/scope.h"
 #include "runtime/string_object.h"
 
 typedef bool (*ParseListItem)(Parser* parser, Vector* items, ASTNode* function);
@@ -352,6 +353,9 @@ ASTNode* parse_function_specialization(ASTNode* template, Vector* types)
     parser.lexer.current.column = source.column;
     parser.generic_bindings = generics->bindings.parent;
 
+    const Scope* file = get_file_scope(generics->declaration_scope);
+    
+    parser.imports = file->imports;
     advance(&parser);
 
     ASTNode* ast = parse_function_declaration(&parser, types);

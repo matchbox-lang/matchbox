@@ -113,7 +113,6 @@ typedef struct ASTNode
             bool discarded_reads_analyzed;
             bool address_taken;
             bool is_static;
-            bool guarded;
             ASTNode* expr;
         } binding;
 

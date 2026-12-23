@@ -588,30 +588,49 @@ static void compile_binding_value(Compiler* compiler, ASTNode* ast)
     initialize_global_variable(compiler, ast, value);
 }
 
+static void swap_initializer_code(Compiler* compiler)
+{
+    CodeObject code = compiler->function->code;
+    compiler->function->code = compiler->initializers;
+    compiler->initializers = code;
+}
+
+static void compile_static_binding(Compiler* compiler, ASTNode* ast)
+{
+    FunctionObject* function = compiler->function;
+    size_t start = compiler->initializers.count;
+    int registers = compiler->register_count;
+    size_t barrier = compiler->peephole_barrier;
+    compiler->function = compiler->module->functions.data[0];
+    compiler->register_count = 0;
+    compiler->peephole_barrier = start;
+
+    swap_initializer_code(compiler);
+    compile_binding_value(compiler, ast);
+    swap_initializer_code(compiler);
+
+    compiler->function = function;
+    compiler->register_count = registers;
+    compiler->peephole_barrier = barrier;
+
+    if (is_zero_initializer(compiler, ast->binding.expr)) {
+        compiler->initializers.count = start;
+    }
+}
+
 void compile_binding(Compiler* compiler, ASTNode* ast)
 {
     if (is_top_level_scope(ast->binding.scope)) {
         assign_global_position(&compiler->layout, ast, &compiler->module->global_count);
     }
 
-    if (!ast->binding.guarded) {
-        compile_binding_value(compiler, ast);
+    if (ast->binding.is_static) {
+        compile_static_binding(compiler, ast);
 
         return;
     }
 
-    size_t guard = compiler->module->global_count - 1;
-    int flag = emit_ldg(compiler, guard);
-    size_t done = emit_jump(compiler, OpBnz, flag);
-
-    release_register(compiler);
     compile_binding_value(compiler, ast);
-
-    flag = emit_ldi(compiler, 1);
-
-    emit_global_instruction(compiler, OpStg, flag, guard);
-    release_register(compiler);
-    patch_jump(compiler, done);
 }
 
 Operand compile_identifier(Compiler* compiler, ASTNode* ast)

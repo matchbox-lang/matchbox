@@ -18,6 +18,7 @@
 #include "runtime/string_object.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef void (*CompileStatements)(Compiler* compiler, Vector* nodes);
 
@@ -119,10 +120,27 @@ static void recover_compiler(Compiler* compiler)
     compiler->function->max_stack_count = 0;
 }
 
+static void prepend_initializers(CodeObject* code, const CodeObject* initializers)
+{
+    size_t size = initializers->count;
+
+    if (!size) {
+        return;
+    }
+
+    reserve_code_object(code, code->count + size);
+    memmove(code->data + size, code->data, code->count);
+    memcpy(code->data, initializers->data, size);
+
+    code->count += size;
+}
+
 static void compile_statement_bytecode(Compiler* compiler, CompileStatements compile_statements)
 {
     CodeObject* code = get_current_code_object(compiler);
+
     clear_code_object(code);
+    clear_code_object(&compiler->initializers);
 
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
@@ -137,6 +155,7 @@ static void compile_statement_bytecode(Compiler* compiler, CompileStatements com
     }
 
     emit_hlt(compiler);
+    prepend_initializers(code, &compiler->initializers);
     optimize_bytecode(compiler->module, code, compiler->register_count);
 }
 
@@ -337,6 +356,7 @@ bool compile_test(Compiler* compiler, const char* source, size_t test_index)
 
 void free_compiler(Compiler* compiler)
 {
+    free_code_object(&compiler->initializers);
     free_storage_layout(&compiler->layout);
     free_vector(&compiler->function_references);
     free_vector(&compiler->repl_submission_boundaries);
@@ -358,6 +378,7 @@ void free_compiler(Compiler* compiler)
 
 void init_compiler(Compiler* compiler, ModuleObject* module)
 {
+    init_code_object(&compiler->initializers);
     init_storage_layout(&compiler->layout);
     init_vector(&compiler->function_references);
     init_vector(&compiler->omitted_statements);

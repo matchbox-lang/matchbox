@@ -13,6 +13,7 @@
 #include "runtime/string_object.h"
 #include "runtime/value.h"
 #include "vm/vm.h"
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -303,6 +304,40 @@ void evaluate_constant_expression(Compiler* compiler, ASTNode* ast)
     end_error_context(&context);
     restore_constant_compiler(compiler, &previous, entry);
     free_constant_evaluation(vm, function);
+}
+
+bool is_zero_initializer(const Compiler* compiler, const ASTNode* ast)
+{
+    switch (ast->type) {
+        case ASTNone:
+            return true;
+        case ASTInteger:
+            return !ast->integer_literal.value;
+        case ASTBoolean:
+            return !ast->boolean_literal.value;
+        case ASTCharacter:
+            return !ast->character_literal.value;
+        case ASTFloat:
+            return ast->float_literal.value == 0 && !signbit(ast->float_literal.value);
+        case ASTPrefix:
+            break;
+        default:
+            return false;
+    }
+
+    if (!ast->prefix.evaluated) {
+        return false;
+    }
+
+    const Value* values = compiler->module->constants.data + ast->prefix.constant_position;
+    size_t slots = get_node_slot_count(ast);
+    size_t i = 0;
+
+    while (i < slots && !AS_UNSIGNED(values[i])) {
+        i++;
+    }
+
+    return i == slots;
 }
 
 size_t make_i64_constant(Compiler* compiler, uint64_t value)

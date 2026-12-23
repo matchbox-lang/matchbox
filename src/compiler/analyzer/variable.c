@@ -338,9 +338,9 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
 static void initialize_binding(Analyzer* analyzer, ASTNode* ast)
 {
     Scope* root = analyzer->top_level->compound.scope;
-    ast->binding.guarded = ast->binding.is_static && !is_top_level_scope(analyzer->current_scope);
+    bool local_static = ast->binding.is_static && !is_top_level_scope(analyzer->current_scope);
 
-    if (ast->binding.guarded && is_none(ast->binding.expr)) {
+    if (local_static && is_none(ast->binding.expr)) {
         semantic_token_error("Initializer required for local static binding ", ast->binding.token);
     }
 

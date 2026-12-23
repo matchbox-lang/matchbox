@@ -1,0 +1,5 @@
+func next(seed: i32) -> i32 {
+    static var id = seed
+
+    return id
+}

@@ -2,6 +2,7 @@
 #include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/literal.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
@@ -114,7 +115,11 @@ static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword
         return NULL;
     }
 
-    if (ast->binding.binding_type == BindingConstant) {
+    bool initialized = ast->binding.expr->type != ASTNone;
+    bool evaluate = ast->binding.is_static && initialized && !is_literal_array_tree(ast->binding.expr);
+
+    if (ast->binding.binding_type == BindingConstant || evaluate) {
+        keyword.type = TokenKeywordConst;
         ast->binding.expr = create_prefix_node(keyword, ast->binding.expr);
     }
 
@@ -173,6 +178,7 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     BindingType binding_type = first->binding.binding_type;
     BindingType source_type = binding_type == BindingConstant ? BindingConstant : BindingFixed;
     ASTNode* source = create_binding_node(token, id, source_type);
+    source->binding.is_static = first->binding.is_static;
     source = parse_variable_value(parser, source, keyword);
 
     if (!source) {
@@ -180,8 +186,6 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
 
         return NULL;
     }
-
-    source->binding.is_static = first->binding.is_static;
 
     initialize_destructuring(group, source);
 

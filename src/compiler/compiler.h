@@ -28,6 +28,7 @@ typedef struct Compiler
     Vector omitted_statements;
     Vector repl_submission_boundaries;
     StorageLayout layout;
+    CodeObject initializers;
     ModuleObject* module;
     FunctionObject* function;
     ASTNode* ast;

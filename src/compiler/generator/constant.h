@@ -14,6 +14,7 @@ Operand compile_integer_value(Compiler* compiler, uint64_t value, Type type);
 Operand compile_string(Compiler* compiler, ASTNode* ast);
 Operand compile_usize_literal(Compiler* compiler, size_t value);
 void evaluate_constant_expression(Compiler* compiler, ASTNode* ast);
+bool is_zero_initializer(const Compiler* compiler, const ASTNode* ast);
 size_t make_i64_constant(Compiler* compiler, uint64_t value);
 
 #endif

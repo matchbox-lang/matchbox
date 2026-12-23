@@ -49,7 +49,7 @@ static void free_symbol_storage_bucket(TableItem* item)
 
 void assign_global_position(StorageLayout* layout, ASTNode* node, size_t* position)
 {
-    size_t slots = get_node_slot_count(node) + node->binding.guarded;
+    size_t slots = get_node_slot_count(node);
 
     if (slots > (size_t)UINT16_MAX + 1 - *position) {
         global_index_overflow_error();

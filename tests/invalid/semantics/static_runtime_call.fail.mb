@@ -1,0 +1,9 @@
+var calls = 0
+
+func seed() -> i32 {
+    calls += 1
+
+    return calls
+}
+
+static var id = seed()

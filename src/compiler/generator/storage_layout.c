@@ -1,7 +1,6 @@
 #include "compiler/generator/storage_layout.h"
 #include "common/errors.h"
 #include "common/memory.h"
-#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/generator/type_layout.h"
@@ -39,12 +38,17 @@ static SymbolStorage* add_symbol_storage(StorageLayout* layout, const ASTNode* s
     return storage;
 }
 
-static void assign_global_position(StorageLayout* layout, ASTNode* node, size_t* position)
+static void free_symbol_storage_bucket(TableItem* item)
 {
-    if (!is_binding_node(node)) {
-        return;
-    }
+    while (item) {
+        free_memory(item->value);
 
+        item = item->next;
+    }
+}
+
+void assign_global_position(StorageLayout* layout, ASTNode* node, size_t* position)
+{
     size_t slots = get_node_slot_count(node);
 
     if (slots > (size_t)UINT16_MAX + 1 - *position) {
@@ -59,26 +63,8 @@ static void assign_global_position(StorageLayout* layout, ASTNode* node, size_t*
 
     storage->global_position = (int)*position;
     *position += slots;
-}
 
-static void free_symbol_storage_bucket(TableItem* item)
-{
-    while (item) {
-        free_memory(item->value);
-
-        item = item->next;
-    }
-}
-
-size_t assign_global_positions(StorageLayout* layout, const Vector* nodes)
-{
-    size_t position = 0;
-
-    for (size_t i = 0; i < nodes->count; i++) {
-        assign_global_position(layout, nodes->data[i], &position);
-    }
-
-    return position;
+    push_vector_item(&layout->globals, node);
 }
 
 size_t assign_parameter_positions(StorageLayout* layout, const Vector* parameters)
@@ -114,6 +100,7 @@ void free_storage_layout(StorageLayout* layout)
     }
 
     free_table(&layout->symbols);
+    free_vector(&layout->globals);
 }
 
 OwnedMembers get_binding_owned_members(const StorageLayout* layout, const ASTNode* symbol)
@@ -179,6 +166,7 @@ bool has_binding_allocation(const StorageLayout* layout, const ASTNode* symbol)
 void init_storage_layout(StorageLayout* layout)
 {
     init_table(&layout->symbols, 256);
+    init_vector(&layout->globals);
 }
 
 void set_binding_allocation(StorageLayout* layout, const ASTNode* symbol, bool allocation)

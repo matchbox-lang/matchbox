@@ -1,0 +1,20 @@
+static let start: i32
+start = 5
+
+func next(active: bool) -> i32 {
+    if active {
+        static var id: i32 = 0
+        id += 1
+
+        return id
+    }
+
+    return 0
+}
+
+test "static initialization" {
+    assert(start == 5)
+    assert(next(false) == 0)
+    assert(next(true) == 1)
+    assert(next(true) == 2)
+}

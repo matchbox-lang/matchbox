@@ -144,23 +144,6 @@ static void compile_test_block(Compiler* compiler, ASTNode* ast)
     compile_function_definition(compiler, ast->test_block.function);
 }
 
-static void finish_top_level_statement(Compiler* compiler, ASTNode* ast)
-{
-    if (ast->type != ASTBinding) {
-        return;
-    }
-
-    size_t slots = get_node_slot_count(ast);
-    size_t position = get_global_position(&compiler->layout, ast);
-    size_t count = position + slots;
-
-    if (count > (size_t)UINT16_MAX + 1) {
-        global_index_overflow_error();
-    }
-
-    compiler->module->global_count = count;
-}
-
 static bool should_display_repl_statement(ASTNode* ast, bool is_last)
 {
     if (!is_last || !is_expression_statement(ast)) {
@@ -371,7 +354,7 @@ void compile_global_cleanup(Compiler* compiler, Vector* nodes)
     for (size_t i = nodes->count; i > 0; i--) {
         ASTNode* binding = get_vector_at(nodes, i - 1);
 
-        if (!is_binding_node(binding) || !has_binding_allocation(&compiler->layout, binding)) {
+        if (!has_binding_allocation(&compiler->layout, binding)) {
             continue;
         }
 
@@ -388,7 +371,6 @@ void compile_repl_statements(Compiler* compiler, Vector* nodes)
         bool is_last = compiler->statement_index == count;
 
         compile_repl_statement(compiler, ast, is_last);
-        finish_top_level_statement(compiler, ast);
     }
 }
 
@@ -440,6 +422,5 @@ void compile_top_level_statements(Compiler* compiler, Vector* nodes)
         ASTNode* ast = nodes->data[compiler->statement_index++];
 
         compile_statement(compiler, ast, true);
-        finish_top_level_statement(compiler, ast);
     }
 }

@@ -6,6 +6,7 @@
 ASTNode* parse_binding(Parser* parser);
 ASTNode* parse_constant_statement(Parser* parser);
 ASTNode* parse_identifier(Parser* parser);
+bool parse_static_field(Parser* parser, Type* type);
 bool parse_variable_type(Parser* parser, ASTNode* ast);
 
 #endif

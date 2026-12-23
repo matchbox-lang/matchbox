@@ -1,0 +1,7 @@
+static let ref: &i32
+
+if true {
+    var value = 1
+
+    ref = &value
+}

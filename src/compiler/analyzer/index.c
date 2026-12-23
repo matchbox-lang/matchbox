@@ -289,4 +289,14 @@ void validate_writable_projection(const ASTNode* ast)
         validate_projection_step(ast);
         ast = ast->index.target;
     }
+
+    if (!is_identifier(ast)) {
+        return;
+    }
+
+    ASTNode* symbol = ast->identifier.symbol;
+
+    if (is_binding_node(symbol) && symbol->binding.binding_type == BindingReadonly) {
+        semantic_error("Cannot mutate readonly field", ast->identifier.token);
+    }
 }

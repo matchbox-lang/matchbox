@@ -8,6 +8,7 @@
 typedef struct Parser
 {
     ASTNode* top_level;
+    ASTNode* type_group;
     GenericBindings* generic_bindings;
     size_t destructuring_count;
     Lexer lexer;

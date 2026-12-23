@@ -6,6 +6,7 @@
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/ast/predicate.h"
 #include "runtime/string_object.h"
+#include <string.h>
 
 typedef bool (*VisitId)(StringView id, void* context);
 
@@ -213,8 +214,29 @@ static bool visit_slice_uses(ASTNode* ast, VisitId visit, void* context)
     return visit_node_uses(ast->slice.end, visit, context);
 }
 
+static bool visit_field_use(ASTNode* ast, VisitId visit, void* context)
+{
+    ASTNode* target = ast->index.target;
+
+    if (!ast->index.field_name.length || !is_identifier(target)) {
+        return false;
+    }
+
+    StringObject* field = create_static_field_id(target->identifier.id, ast->index.token);
+    StringView id = get_string_view(field);
+    bool found = visit(id, context);
+
+    free_string_object(field);
+
+    return found;
+}
+
 static bool visit_index_uses(ASTNode* ast, VisitId visit, void* context)
 {
+    if (visit_field_use(ast, visit, context)) {
+        return true;
+    }
+
     if (visit_node_uses(ast->index.target, visit, context)) {
         return true;
     }
@@ -331,8 +353,10 @@ static bool record_reference_use(StringView id, void* context)
         return false;
     }
 
-    use = allocate_memory(sizeof(ReferenceUse));
+    use = allocate_memory(sizeof(ReferenceUse) + id.length);
     use->last = lifetimes->position;
+    id.chars = memcpy(use + 1, id.chars, id.length);
+
     set_table_at(&lifetimes->last_uses, id, use);
 
     return false;

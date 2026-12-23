@@ -1,0 +1,4 @@
+static let id: i32
+
+id = 1
+id = 2

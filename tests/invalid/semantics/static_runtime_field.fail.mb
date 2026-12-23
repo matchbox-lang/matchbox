@@ -1,0 +1,3 @@
+var seed = 1
+
+type Counter = (static count: i32 = seed)

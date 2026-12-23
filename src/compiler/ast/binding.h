@@ -10,6 +10,7 @@ typedef enum BindingType
 {
     BindingMutable,
     BindingFixed,
+    BindingReadonly,
     BindingConstant
 } BindingType;
 

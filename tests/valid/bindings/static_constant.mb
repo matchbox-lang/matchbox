@@ -1,0 +1,13 @@
+const BASE = 3
+
+func advance() -> i32 {
+    static var id = BASE + 2
+    id += 1
+
+    return id
+}
+
+test "constant static initializer" {
+    assert(advance() == 6)
+    assert(advance() == 7)
+}

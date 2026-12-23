@@ -1,0 +1,1 @@
+func f(static value: i32) {}

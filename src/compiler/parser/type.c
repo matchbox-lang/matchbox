@@ -1,5 +1,6 @@
 #include "compiler/parser/type.h"
 #include "common/array_type.h"
+#include "common/tuple_type.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/parser/array.h"
 #include "compiler/parser/function.h"
@@ -184,7 +185,9 @@ static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* 
 {
     consume(parser, TokenLparen);
 
-    if (parser->current_token.type == TokenRparen) {
+    TokenType next = parser->current_token.type;
+
+    if (next == TokenRparen || next == TokenKeywordStatic) {
         return parse_tuple_type_tail(parser, type, NULL);
     }
 
@@ -325,6 +328,17 @@ ReferenceType parse_reference_type(Parser* parser)
     return RefNone;
 }
 
+static void validate_static_field(const TupleType* tuple, const ASTNode* field)
+{
+    Token token = field->binding.token;
+    StringView name = create_string_view(token.chars, token.length);
+    size_t position = find_tuple_field(tuple, name);
+
+    if (position < tuple->count) {
+        redefinition_error("Field", token);
+    }
+}
+
 ASTNode* parse_type_declaration(Parser* parser)
 {
     bool nominal = parser->current_token.type == TokenKeywordType;
@@ -338,14 +352,34 @@ ASTNode* parse_type_declaration(Parser* parser)
     Token token = parser->current_token;
     StringObject* id = copy_string_object(token.chars, token.length);
     ASTNode* ast = create_type_declaration_node(token, id, nominal);
+    ASTNode* previous = parser->type_group;
+    ASTNode* group = create_compound_node(NULL);
+    group->compound.flatten = true;
+    parser->type_group = group;
 
-    if (!parse_type_declaration_definition(parser, ast)) {
-        free_ast_node(ast);
+    push_vector_item(&group->compound.statements, ast);
+
+    bool complete = parse_type_declaration_definition(parser, ast);
+    parser->type_group = previous;
+
+    if (!complete) {
+        free_ast_node(group);
 
         return NULL;
     }
 
-    return ast;
+    Vector* nodes = &group->compound.statements;
+    Type type = ast->type_declaration.type_id;
+
+    if (nodes->count > 1 && type.kind != TypeTuple) {
+        semantic_error("Static fields require a nominal tuple", token);
+    }
+
+    for (size_t i = 1; i < nodes->count; i++) {
+        validate_static_field(type.tuple, nodes->data[i]);
+    }
+
+    return group;
 }
 
 ASTNode* parse_type_expression(Parser* parser)

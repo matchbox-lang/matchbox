@@ -1,0 +1,20 @@
+type Counter = (static count: i32 = 0)
+type Entry = (value: i32, static count: i32)
+
+Entry.count = 4
+
+func update() {
+    Counter.count += 1
+    Entry.count += 2
+}
+
+test "static fields" {
+    let entry = Entry(9)
+
+    update()
+    update()
+
+    assert(entry.value == 9)
+    assert(Counter.count == 2)
+    assert(Entry.count == 8)
+}

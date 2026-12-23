@@ -1,0 +1,4 @@
+func f() {
+    var value = 1
+    static let ref = &value
+}

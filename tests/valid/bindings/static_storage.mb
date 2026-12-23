@@ -1,0 +1,11 @@
+func advance() -> i32 {
+    static var values = [0]
+    values[0] += 1
+
+    return values[0]
+}
+
+test "static storage" {
+    assert(advance() == 1)
+    assert(advance() == 2)
+}

@@ -1,0 +1,5 @@
+type Entry = (value: i32, static count: i32 = 0)
+
+let entry = Entry(1)
+
+print(entry.count)

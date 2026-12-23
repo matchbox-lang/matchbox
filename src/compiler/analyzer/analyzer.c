@@ -92,6 +92,10 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
 {
     clear_tuple_references(analyzer, ast);
 
+    if (ast->type == ASTIndex || ast->type == ASTIndexAssignment) {
+        resolve_static_field(analyzer, ast);
+    }
+
     switch (ast->type) {
         case ASTTypeDeclaration:
             resolve_type_declaration(analyzer, ast);

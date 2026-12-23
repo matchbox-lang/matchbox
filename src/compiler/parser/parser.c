@@ -51,7 +51,7 @@ void advance(Parser* parser)
 
 void append_statement(Vector* nodes, ASTNode* statement)
 {
-    if (statement->type != ASTCompound || !statement->compound.destructuring) {
+    if (statement->type != ASTCompound || !statement->compound.flatten) {
         push_vector_item(nodes, statement);
 
         return;
@@ -100,6 +100,7 @@ _Noreturn void expected_tokens_error(TokenType first_type, TokenType second_type
 void init_parser(Parser* parser, ASTNode* ast)
 {
     parser->top_level = ast;
+    parser->type_group = NULL;
     parser->generic_bindings = NULL;
     parser->destructuring_count = 0;
 }
@@ -151,6 +152,7 @@ ASTNode* parse_statement(Parser* parser)
             return parse_test_block(parser);
         case TokenKeywordConst:
             return parse_constant_statement(parser);
+        case TokenKeywordStatic:
         case TokenKeywordLet:
         case TokenKeywordVar:
             return parse_binding(parser);

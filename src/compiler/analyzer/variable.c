@@ -89,11 +89,18 @@ static void validate_assignment_rebinding(ASTNode* ast, ASTNode* symbol, Referen
         semantic_token_error("Cannot reassign fixed parameter ", ast->assignment.token);
     }
 
+    if (!is_binding_node(symbol) || symbol->binding.binding_state == BindingUninitialized) {
+        return;
+    }
+
+    if (symbol->binding.binding_type == BindingReadonly) {
+        semantic_error("Cannot mutate readonly field", ast->assignment.token);
+    }
+
     Type type = get_node_representation(symbol);
     bool mutates_aggregate = compound && is_aggregate_type(type.kind);
 
-    if (!mutates_aggregate && is_binding_node(symbol) && symbol->binding.binding_type != BindingMutable
-        && symbol->binding.binding_state != BindingUninitialized) {
+    if (!mutates_aggregate && symbol->binding.binding_type != BindingMutable) {
         semantic_token_error("Cannot reassign fixed binding ", ast->assignment.token);
     }
 }
@@ -330,7 +337,15 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
 
 static void initialize_binding(Analyzer* analyzer, ASTNode* ast)
 {
-    ast->binding.scope = analyzer->current_scope;
+    Scope* root = analyzer->top_level->compound.scope;
+    ast->binding.guarded = ast->binding.is_static && !is_top_level_scope(analyzer->current_scope);
+
+    if (ast->binding.guarded && is_none(ast->binding.expr)) {
+        semantic_token_error("Initializer required for local static binding ", ast->binding.token);
+    }
+
+    // Keep lexical lookup in the declaring scope and use the root for storage and lifetime checks
+    ast->binding.scope = ast->binding.is_static ? root : analyzer->current_scope;
     ast->binding.binding_state = BindingUninitialized;
 }
 
@@ -592,6 +607,48 @@ ASTNode* find_symbol(Analyzer* analyzer, StringView id)
     }
 
     return get_global_symbol(analyzer->current_scope, id);
+}
+
+void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
+{
+    ASTNode* target = ast->index.target;
+
+    if (!ast->index.field_name.length || !is_identifier(target)) {
+        return;
+    }
+
+    StringView name = get_string_view(target->identifier.id);
+    ASTNode* owner = get_symbol(analyzer->current_scope, name);
+
+    if (!owner || owner->type != ASTTypeDeclaration) {
+        return;
+    }
+
+    Token token = ast->index.token;
+    StringObject* id = create_static_field_id(owner->type_declaration.id, token);
+    StringView key = get_string_view(id);
+    ASTNode* field = get_local_symbol(owner->type_declaration.scope, key);
+
+    free_string_object(id);
+
+    if (!field) {
+        symbol_error(" is not a static field", token);
+    }
+
+    token.chars = field->binding.id->chars;
+    token.length = field->binding.id->length;
+    ASTNode* replacement;
+
+    if (ast->type == ASTIndexAssignment) {
+        replacement = create_assignment_node(ast->index.operator, token, ast->index.value);
+    } else {
+        replacement = create_identifier_node(token);
+    }
+
+    free_ast_node(target);
+    free_ast_node(ast->index.index);
+    free_vector(&ast->index.reference_origins);
+    replace_ast_node(ast, replacement);
 }
 
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)

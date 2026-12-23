@@ -76,21 +76,23 @@ static void recover_function_results(Compiler* compiler, const StorageLayout* pr
     }
 }
 
+static void recover_global(Compiler* compiler, const StorageLayout* previous, ASTNode* binding)
+{
+    bool allocation = has_binding_allocation(previous, binding);
+
+    assign_global_position(&compiler->layout, binding, &compiler->module->global_count);
+    set_binding_allocation(&compiler->layout, binding, allocation);
+}
+
 static void recover_storage_layout(Compiler* compiler)
 {
     StorageLayout previous = compiler->layout;
-    Vector* nodes = &compiler->ast->compound.statements;
+    compiler->module->global_count = 0;
 
     init_storage_layout(&compiler->layout);
 
-    compiler->module->global_count = assign_global_positions(&compiler->layout, nodes);
-
-    for (size_t i = 0; i < nodes->count; i++) {
-        ASTNode* binding = nodes->data[i];
-
-        if (binding->type == ASTBinding && has_binding_allocation(&previous, binding)) {
-            set_binding_allocation(&compiler->layout, binding, true);
-        }
+    for (size_t i = 0; i < previous.globals.count; i++) {
+        recover_global(compiler, &previous, previous.globals.data[i]);
     }
 
     recover_function_results(compiler, &previous);
@@ -125,12 +127,13 @@ static void compile_statement_bytecode(Compiler* compiler, CompileStatements com
     compiler->peephole_barrier = 0;
     compiler->loop_jumps = NULL;
     compiler->block_cleanup = NULL;
-    Vector* nodes = &compiler->ast->compound.statements;
 
-    compile_statements(compiler, nodes);
+    if (compile_statements) {
+        compile_statements(compiler, &compiler->ast->compound.statements);
+    }
 
-    if (!compiler->repl_mode) {
-        compile_global_cleanup(compiler, nodes);
+    if (!compiler->repl_mode || !compile_statements) {
+        compile_global_cleanup(compiler, &compiler->layout.globals);
     }
 
     emit_hlt(compiler);
@@ -155,6 +158,7 @@ static void discard_compiled_functions(Compiler* compiler)
 
     compiler->function_references.count = 1;
     compiler->module->global_count = 0;
+    compiler->layout.globals.count = 0;
     compiler->function->max_stack_count = 0;
     compiler->statement_index = 0;
     compiler->register_count = 0;
@@ -267,7 +271,6 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
         mark_reachable_functions(&compiler->ast->compound.statements);
     }
 
-    assign_global_positions(&compiler->layout, &compiler->ast->compound.statements);
     compile_statement_bytecode(compiler, compile_statements);
     eliminate_compile_time_functions(compiler);
 
@@ -282,6 +285,7 @@ bool compile(Compiler* compiler, const char* source)
 CompileResult compile_repl(Compiler* compiler, const char* source)
 {
     ErrorContext context;
+    size_t globals = compiler->layout.globals.count;
     size_t start = compiler->ast->compound.statements.count;
 
     begin_error_context(&context, NULL);
@@ -289,6 +293,9 @@ CompileResult compile_repl(Compiler* compiler, const char* source)
     if (setjmp(context.jump) != 0) {
         end_error_context(&context);
         discard_repl_statements(compiler, start);
+
+        compiler->layout.globals.count = globals;
+
         recover_compiler(compiler);
 
         return CompileError;
@@ -313,16 +320,11 @@ CompileResult compile_repl(Compiler* compiler, const char* source)
     return CompileSuccess;
 }
 
-static void compile_cleanup_statements(Compiler* compiler, Vector* nodes)
-{
-    compile_global_cleanup(compiler, nodes);
-}
-
 void compile_repl_cleanup(Compiler* compiler)
 {
     compiler->register_count = 0;
 
-    compile_statement_bytecode(compiler, compile_cleanup_statements);
+    compile_statement_bytecode(compiler, NULL);
 }
 
 bool compile_test(Compiler* compiler, const char* source, size_t test_index)

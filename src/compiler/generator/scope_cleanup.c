@@ -7,6 +7,10 @@ static void emit_block_cleanup(Compiler* compiler, const BlockCleanup* block)
     for (size_t i = block->count; i > 0; i--) {
         ASTNode* binding = get_vector_at(block->nodes, i - 1);
 
+        if (binding->type == ASTBinding && binding->binding.guarded) {
+            continue;
+        }
+
         if (!has_binding_allocation(&compiler->layout, binding)) {
             continue;
         }

@@ -660,12 +660,12 @@ void merge_ownership_states(Analyzer* analyzer, Vector* then_states, Vector* els
     }
 }
 
-static bool is_global_aggregate_binding(ASTNode* symbol)
+static bool is_tracked_global_binding(ASTNode* symbol)
 {
     Scope* scope = get_scope(symbol);
     Type type = get_node_representation(symbol);
-
-    bool tracked = is_aggregate_type(type.kind);
+    bool persistent = is_binding_node(symbol) && symbol->binding.is_static;
+    bool tracked = persistent || is_aggregate_type(type.kind);
 
     return is_top_level_scope(scope) && tracked && get_reference_type(symbol) == RefNone;
 }
@@ -676,7 +676,7 @@ static bool requires_return_initialization(OwnershipState* state)
         return false;
     }
 
-    return is_global_aggregate_binding(state->symbol);
+    return is_tracked_global_binding(state->symbol);
 }
 
 static void record_uninitialized_binding_return(ASTNode* function, OwnershipState* state)
@@ -701,7 +701,7 @@ static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
     Type type = get_node_representation(symbol);
     Vector* moves = &state->missing_leaves;
 
-    if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol) || !moves->count) {
+    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol) || !moves->count) {
         return;
     }
 
@@ -720,7 +720,7 @@ static void record_tuple_reference_effect(ASTNode* function, ASTNode* symbol, co
 {
     Type type = get_node_representation(symbol);
 
-    if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol)) {
+    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol)) {
         return;
     }
 
@@ -834,7 +834,7 @@ static void record_function_binding_move(ASTNode* function, OwnershipState* stat
 {
     ASTNode* symbol = state->symbol;
 
-    if (!is_global_aggregate_binding(symbol)) {
+    if (!is_tracked_global_binding(symbol)) {
         return;
     }
 
@@ -852,7 +852,7 @@ static void record_function_tuple_references(Analyzer* analyzer, ASTNode* functi
     ASTNode* symbol = state->symbol;
     Type type = get_node_representation(symbol);
 
-    if (type.kind != TypeTuple || !is_global_aggregate_binding(symbol)) {
+    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol)) {
         return;
     }
 

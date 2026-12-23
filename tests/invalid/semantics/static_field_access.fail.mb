@@ -1,0 +1,7 @@
+var value = 0
+
+type Holder = (static saved: &i32 = &value)
+
+value += 1
+
+print(Holder.saved)

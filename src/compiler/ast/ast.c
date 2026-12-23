@@ -12,6 +12,7 @@
 #include "compiler/ast/reference.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
+#include <string.h>
 
 static void free_type_dimensions(Type type);
 
@@ -494,6 +495,22 @@ ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start)
     return ast;
 }
 
+StringObject* create_static_field_id(const StringObject* name, Token field)
+{
+    size_t length = name->length + 1 + field.length;
+    char* chars = allocate_memory(length);
+
+    memcpy(chars, name->chars, name->length);
+    chars[name->length] = '.';
+    memcpy(chars + name->length + 1, field.chars, field.length);
+
+    StringObject* id = copy_string_object(chars, length);
+
+    free_memory(chars);
+
+    return id;
+}
+
 ASTNode* create_string_interpolation_node(Token token)
 {
     ASTNode* ast = create_ast_node(ASTStringInterpolation);
@@ -856,7 +873,9 @@ static void initialize_destructured_binding(ASTNode* group, ASTNode* source, AST
     index->index.token = binding_token;
     index->index.target = create_identifier_node(token);
     index->index.index = create_integer_node(token, position, index_type);
+    binding->binding.is_static = source->binding.is_static;
     binding->binding.expr = index;
+
     wrap_destructured_constant(binding, token);
     push_vector_item(&group->compound.statements, binding);
 }
@@ -868,7 +887,7 @@ void initialize_destructuring(ASTNode* group, ASTNode* source)
 
     source->binding.destructure_count = count;
     group->compound.statements = (Vector){0};
-    group->compound.destructuring = true;
+    group->compound.flatten = true;
     
     push_vector_item(&group->compound.statements, source);
 

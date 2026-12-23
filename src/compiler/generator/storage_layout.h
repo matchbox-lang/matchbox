@@ -16,9 +16,10 @@ typedef enum OwnedMembers
 typedef struct StorageLayout
 {
     Table symbols;
+    Vector globals;
 } StorageLayout;
 
-size_t assign_global_positions(StorageLayout* layout, const Vector* nodes);
+void assign_global_position(StorageLayout* layout, ASTNode* node, size_t* position);
 size_t assign_parameter_positions(StorageLayout* layout, const Vector* parameters);
 size_t count_node_slots(const Vector* nodes);
 void free_storage_layout(StorageLayout* layout);

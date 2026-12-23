@@ -1,0 +1,29 @@
+static let start: i32
+start = 5
+
+static var calls = 0
+
+func seed() -> i32 {
+    calls += 1
+
+    return start
+}
+
+func next(active: bool) -> i32 {
+    if active {
+        static var id = seed()
+        id += 1
+
+        return id
+    }
+
+    return 0
+}
+
+test "static initialization" {
+    assert(next(false) == 0)
+    assert(calls == 0)
+    assert(next(true) == 6)
+    assert(next(true) == 7)
+    assert(calls == 1)
+}

@@ -549,7 +549,7 @@ static void record_array_member_ownership(Compiler* compiler, ASTNode* binding, 
     }
 }
 
-void compile_binding(Compiler* compiler, ASTNode* ast)
+static void compile_binding_value(Compiler* compiler, ASTNode* ast)
 {
     set_register_position(&compiler->layout, ast, compiler->register_count);
 
@@ -586,6 +586,32 @@ void compile_binding(Compiler* compiler, ASTNode* ast)
     }
 
     initialize_global_variable(compiler, ast, value);
+}
+
+void compile_binding(Compiler* compiler, ASTNode* ast)
+{
+    if (is_top_level_scope(ast->binding.scope)) {
+        assign_global_position(&compiler->layout, ast, &compiler->module->global_count);
+    }
+
+    if (!ast->binding.guarded) {
+        compile_binding_value(compiler, ast);
+
+        return;
+    }
+
+    size_t guard = compiler->module->global_count - 1;
+    int flag = emit_ldg(compiler, guard);
+    size_t done = emit_jump(compiler, OpBnz, flag);
+
+    release_register(compiler);
+    compile_binding_value(compiler, ast);
+
+    flag = emit_ldi(compiler, 1);
+
+    emit_global_instruction(compiler, OpStg, flag, guard);
+    release_register(compiler);
+    patch_jump(compiler, done);
 }
 
 Operand compile_identifier(Compiler* compiler, ASTNode* ast)

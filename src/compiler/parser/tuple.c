@@ -4,6 +4,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/type.h"
+#include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
 
 bool parse_tuple_element_type(Parser* parser, TupleElement* element)
@@ -104,9 +105,11 @@ ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token, StringVie
     return tuple;
 }
 
-static bool parse_next_tuple_element_type(Parser* parser, Vector* elements)
+static bool parse_next_tuple_element_type(Parser* parser, Vector* elements, Type* type)
 {
-    consume(parser, TokenComma);
+    if (parser->current_token.type == TokenKeywordStatic) {
+        return parse_static_field(parser, type);
+    }
 
     if (parser->current_token.type == TokenRparen) {
         return true;
@@ -125,10 +128,12 @@ bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first
 
     init_vector(&elements);
 
-    bool complete = true;
+    bool complete = first || parse_next_tuple_element_type(parser, &elements, type);
 
     while (complete && parser->current_token.type == TokenComma) {
-        complete = parse_next_tuple_element_type(parser, &elements);
+        consume(parser, TokenComma);
+
+        complete = parse_next_tuple_element_type(parser, &elements, type);
     }
 
     size_t first_count = first != NULL;

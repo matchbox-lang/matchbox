@@ -6,6 +6,7 @@
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
 #include "compiler/parser/type.h"
+#include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
 #include <inttypes.h>
 #include <stdio.h>
@@ -180,6 +181,8 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
         return NULL;
     }
 
+    source->binding.is_static = first->binding.is_static;
+
     initialize_destructuring(group, source);
 
     return group;
@@ -187,11 +190,27 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
 
 ASTNode* parse_binding(Parser* parser)
 {
+    bool is_static = parser->current_token.type == TokenKeywordStatic;
+
+    if (is_static) {
+        consume(parser, TokenKeywordStatic);
+    }
+
     Token keyword = parser->current_token;
+
+    bool variable = keyword.type == TokenKeywordVar || keyword.type == TokenKeywordLet;
+
+    if (is_static && !variable) {
+        expected_tokens_error(TokenKeywordVar, TokenKeywordLet, keyword);
+    }
+
     ASTNode* ast = parse_variable_binding(parser, keyword);
+
     if (!ast) {
         return NULL;
     }
+
+    ast->binding.is_static = is_static;
 
     if (parser->current_token.type == TokenComma) {
         return parse_destructuring(parser, ast, keyword);
@@ -231,6 +250,48 @@ ASTNode* parse_identifier(Parser* parser)
     }
 
     return create_identifier_node(parser->previous_token);
+}
+
+bool parse_static_field(Parser* parser, Type* type)
+{
+    ASTNode* group = parser->type_group;
+    ASTNode* owner = group ? group->compound.statements.data[0] : NULL;
+
+    bool nominal = owner && owner->type_declaration.nominal;
+
+    if (!nominal || type != &owner->type_declaration.type_id) {
+        semantic_error("Static fields require a nominal type", parser->current_token);
+    }
+
+    consume(parser, TokenKeywordStatic);
+
+    bool readonly = parser->current_token.type == TokenKeywordReadonly;
+
+    if (readonly) {
+        consume(parser, TokenKeywordReadonly);
+    }
+
+    Token token = parser->current_token;
+
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    consume(parser, TokenIdentifier);
+
+    StringObject* id = create_static_field_id(owner->type_declaration.id, token);
+    BindingType kind = readonly ? BindingReadonly : BindingMutable;
+    ASTNode* field = create_binding_node(token, id, kind);
+    field->binding.is_static = true;
+    field = parse_variable_value(parser, field, token);
+
+    if (!field) {
+        return false;
+    }
+
+    push_vector_item(&group->compound.statements, field);
+
+    return true;
 }
 
 bool parse_variable_type(Parser* parser, ASTNode* ast)

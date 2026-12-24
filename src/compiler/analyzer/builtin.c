@@ -5,47 +5,17 @@
 #include "common/vector.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/ast/literal.h"
 #include "compiler/ast/query.h"
 #include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
-#include <float.h>
 
 static _Noreturn void invalid_builtin_arguments_error(Token token)
 {
     fatal_token_error(token, "", "Invalid arguments to builtin ");
 }
 
-static void validate_typed_variadic_argument(ASTNode* argument, Type type, Token token)
+static void validate_variadic_arguments(Vector* args, Token token)
 {
-    apply_literal_type(argument, type);
-
-    Type argument_type = get_node_data_type(argument);
-
-    if (!can_assign_type(argument_type, type, RefNone, RefNone)) {
-        semantic_token_error("Variadic arguments must convert losslessly to the parameter type ", token);
-    }
-}
-
-static void validate_typed_variadic_arguments(Vector* args, const Builtin* builtin, Token token)
-{
-    if (!args->count) {
-        semantic_token_error("Numeric variadic builtins require at least one argument ", token);
-    }
-
-    for (size_t i = 0; i < args->count; i++) {
-        validate_typed_variadic_argument(args->data[i], (Type){.kind = builtin->params[0]}, token);
-    }
-}
-
-static void validate_variadic_arguments(Vector* args, const Builtin* builtin, Token token)
-{
-    if (builtin->param_count == BUILTIN_TYPED_VARIADIC) {
-        validate_typed_variadic_arguments(args, builtin, token);
-
-        return;
-    }
-
     for (size_t i = 0; i < args->count; i++) {
         ASTNode* argument = args->data[i];
         Type type = get_node_representation(argument);
@@ -62,7 +32,7 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
     size_t count = count_vector(&ast->function_call.args);
 
     if (builtin->param_count < 0) {
-        validate_variadic_arguments(&ast->function_call.args, builtin, token);
+        validate_variadic_arguments(&ast->function_call.args, token);
 
         return;
     }
@@ -109,83 +79,6 @@ static void convert_builtin_call(ASTNode* ast, const Builtin* builtin)
     ast->builtin_call.token = token;
 }
 
-static Type get_nonliteral_argument_type(ASTNode* argument)
-{
-    bool literal = is_numeric_literal(argument);
-
-    if (literal) {
-        return (Type){.kind = TypeUnknown};
-    }
-
-    return get_node_data_type(argument);
-}
-
-static bool variadic_argument_fits_type(ASTNode* argument, Type type)
-{
-    Type type_base = get_type_representation(type);
-
-    bool negative;
-    ASTNode* integer = get_integer_literal(argument, &negative);
-
-    if (integer) {
-        bool fits_integer = integer_literal_fits_type(integer->integer_literal.value, negative, type);
-        bool fits_float = integer_literal_fits_float(integer->integer_literal.value, type);
-
-        return fits_integer || fits_float;
-    }
-
-    ASTNode* floating = get_float_literal(argument);
-
-    if (floating) {
-        bool numeric = is_float_type(type_base.kind);
-        bool fits = type_base.kind == TypeF64 || floating->float_literal.value <= FLT_MAX;
-
-        return numeric && fits;
-    }
-
-    Type argument_type = get_node_data_type(argument);
-
-    return can_assign_type(argument_type, type, RefNone, RefNone);
-}
-
-static bool typed_variadic_call_matches(Vector* args, const Builtin* builtin)
-{
-    if (!builtin || builtin->param_count != BUILTIN_TYPED_VARIADIC) {
-        return false;
-    }
-
-    bool matches = true;
-
-    for (size_t i = 0; i < args->count && matches; i++) {
-        matches = variadic_argument_fits_type(args->data[i], (Type){.kind = builtin->params[0]});
-    }
-
-    return matches;
-}
-
-static const Builtin* resolve_contextual_variadic_call(ASTNode* ast)
-{
-    Vector* args = &ast->function_call.args;
-    Type type = (Type){.kind = TypeUnknown};
-
-    for (size_t i = 0; i < args->count && type.kind == TypeUnknown; i++) {
-        type = get_nonliteral_argument_type(args->data[i]);
-    }
-
-    if (type.kind == TypeUnknown) {
-        return NULL;
-    }
-
-    const Builtin* builtin = resolve_builtin(ast->function_call.id->chars, &type, 1);
-    bool matches = typed_variadic_call_matches(args, builtin);
-
-    if (!matches) {
-        return NULL;
-    }
-
-    return builtin;
-}
-
 static Type get_builtin_argument_type(ASTNode* argument)
 {
     Type type = get_node_data_type(argument);
@@ -200,12 +93,6 @@ static Type get_builtin_argument_type(ASTNode* argument)
 
 static const Builtin* find_builtin_overload(ASTNode* ast)
 {
-    const Builtin* contextual = resolve_contextual_variadic_call(ast);
-
-    if (contextual) {
-        return contextual;
-    }
-
     size_t count = ast->function_call.args.count;
     Type* argument_types = NULL;
 
@@ -262,7 +149,7 @@ void analyze_builtin_call(Analyzer* analyzer, ASTNode* ast)
 
     Token token = ast->builtin_call.token;
 
-    validate_variadic_arguments(&ast->builtin_call.args, builtin, token);
+    validate_variadic_arguments(&ast->builtin_call.args, token);
 }
 
 void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)

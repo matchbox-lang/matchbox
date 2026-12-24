@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define BOOL_VALUE(value) ((Value){.boolean = value})
+#define BOOL_VALUE(value) ((Value){.unsigned_integer = (bool)(value)})
 #define SIGNED_VALUE(value) ((Value){.signed_integer = value})
 #define UNSIGNED_VALUE(value) ((Value){.unsigned_integer = value})
 #define F32_VALUE(value) ((Value){.f32 = value})
@@ -20,7 +20,7 @@
 #define U16_VALUE(value) UNSIGNED_VALUE((uint16_t)(value))
 #define U32_VALUE(value) UNSIGNED_VALUE((uint32_t)(value))
 
-#define AS_BOOL(value) ((value).boolean)
+#define AS_BOOL(value) ((bool)(uint32_t)(value).unsigned_integer)
 #define AS_SIGNED(value) ((value).signed_integer)
 #define AS_UNSIGNED(value) ((value).unsigned_integer)
 #define AS_F32(value) ((value).f32)
@@ -37,7 +37,6 @@
 #if UINTPTR_MAX == UINT32_MAX
 typedef union Value
 {
-    bool boolean;
     int32_t signed_integer;
     uint32_t unsigned_integer;
     float f32;
@@ -46,7 +45,6 @@ typedef union Value
 #elif UINTPTR_MAX == UINT64_MAX
 typedef union Value
 {
-    bool boolean;
     int64_t signed_integer;
     uint64_t unsigned_integer;
     float f32;

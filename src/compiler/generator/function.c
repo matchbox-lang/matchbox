@@ -105,10 +105,6 @@ static bool matches_builtin_arguments(const FunctionObject* function, const Buil
         return false;
     }
 
-    if (builtin->param_count == BUILTIN_TYPED_VARIADIC) {
-        return true;
-    }
-
     bool matches = true;
 
     for (size_t i = 0; i < count && matches; i++) {
@@ -118,15 +114,6 @@ static bool matches_builtin_arguments(const FunctionObject* function, const Buil
     }
 
     return matches;
-}
-
-static Type get_builtin_argument_type(const Builtin* builtin, Type type)
-{
-    if (builtin->param_count == BUILTIN_TYPED_VARIADIC) {
-        return (Type){.kind = builtin->params[0]};
-    }
-
-    return type;
 }
 
 static void set_builtin_argument_format(Compiler* compiler, FunctionObject* function, Type type, size_t index)
@@ -149,15 +136,14 @@ static FunctionObject* create_variadic_builtin_function(Compiler* compiler, cons
         out_of_memory_error();
     }
 
-    if (builtin->param_count == BUILTIN_VARIADIC && count > 0) {
+    if (count > 0) {
         function->argument_formats = allocate_memory(count * sizeof(ArgumentFormat));
     }
 
     function->argument_count = count;
 
     for (size_t i = 0; i < count; i++) {
-        Type type = get_builtin_argument_type(builtin, types[i]);
-        type = get_type_representation(type);
+        Type type = get_type_representation(types[i]);
 
         set_builtin_argument_format(compiler, function, type, i);
 
@@ -581,9 +567,7 @@ static Type get_native_parameter(const Builtin* builtin, ASTNode* argument, size
         return get_node_representation(argument);
     }
 
-    size_t position = builtin->param_count == BUILTIN_TYPED_VARIADIC ? 0 : index;
-
-    return (Type){.kind = builtin->params[position]};
+    return (Type){.kind = builtin->params[index]};
 }
 
 static void compile_native_arguments(Compiler* compiler, ASTNode* ast, Vector* releases)

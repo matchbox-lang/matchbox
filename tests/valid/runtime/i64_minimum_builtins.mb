@@ -1,3 +1,5 @@
+use min from math
+
 test "i64 minimum builtins" {
     var observed_steps = 0
     let result = min(-9223372036854775808, 0)

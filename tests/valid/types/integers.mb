@@ -1,3 +1,5 @@
+use max, min, sum from math
+
 func preserve_positions(first: i64, second: i32, third: u64) -> i32 {
     return second
 }

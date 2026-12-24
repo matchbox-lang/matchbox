@@ -1,7 +1,401 @@
+func avg(first: f32, ...rest: f32) -> f32 {
+    let count = len(rest) + 1
+    var result = 0.0 + first
+
+    for value in rest {
+        result += value
+    }
+
+    return result / f32(count)
+}
+
+func avg(first: f64, ...rest: f64) -> f64 {
+    let count = len(rest) + 1
+    var result = 0.0 + first
+
+    for value in rest {
+        result += value
+    }
+
+    return result / f64(count)
+}
+
+func clamp(value: i32, low: i32, high: i32) -> i32 {
+    if value < low {
+        return low
+    }
+
+    if value > high {
+        return high
+    }
+
+    return value
+}
+
+func clamp(value: i64, low: i64, high: i64) -> i64 {
+    if value < low {
+        return low
+    }
+
+    if value > high {
+        return high
+    }
+
+    return value
+}
+
+func clamp(value: f32, low: f32, high: f32) -> f32 {
+    if value < low {
+        return low
+    }
+
+    if value > high {
+        return high
+    }
+
+    return value
+}
+
+func clamp(value: f64, low: f64, high: f64) -> f64 {
+    if value < low {
+        return low
+    }
+
+    if value > high {
+        return high
+    }
+
+    return value
+}
+
 func cube[T](value: T) -> T {
     return value * value * value
 }
 
+func deg(radians: f32) -> f32 {
+    return radians * f32(57.2957795130823208768)
+}
+
+func deg(radians: f64) -> f64 {
+    return radians * 57.2957795130823208768
+}
+
+func ilerp(start: f32, finish: f32, value: f32) -> f32 {
+    if start == finish {
+        return 0.0
+    }
+
+    return (value - start) / (finish - start)
+}
+
+func ilerp(start: f64, finish: f64, value: f64) -> f64 {
+    if start == finish {
+        return 0.0
+    }
+
+    return (value - start) / (finish - start)
+}
+
+func lerp(start: f32, finish: f32, t: f32) -> f32 {
+    return start + (finish - start) * t
+}
+
+func lerp(start: f64, finish: f64, t: f64) -> f64 {
+    return start + (finish - start) * t
+}
+
+func max(first: i32, ...rest: i32) -> i32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func max(first: i64, ...rest: i64) -> i64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func max(first: u32, ...rest: u32) -> u32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func max(first: u64, ...rest: u64) -> u64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func max(first: f32, ...rest: f32) -> f32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result or result != result:
+                result = value
+            case result == 0 and value == 0:
+                result = result + value
+        }
+    }
+
+    return result
+}
+
+func max(first: f64, ...rest: f64) -> f64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value > result or result != result:
+                result = value
+            case result == 0 and value == 0:
+                result = result + value
+        }
+    }
+
+    return result
+}
+
+func min(first: i32, ...rest: i32) -> i32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func min(first: i64, ...rest: i64) -> i64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func min(first: u32, ...rest: u32) -> u32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func min(first: u64, ...rest: u64) -> u64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result:
+                result = value
+        }
+    }
+
+    return result
+}
+
+func min(first: f32, ...rest: f32) -> f32 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result or result != result:
+                result = value
+            case result == 0 and value == 0:
+                result = -(-result - value)
+        }
+    }
+
+    return result
+}
+
+func min(first: f64, ...rest: f64) -> f64 {
+    var result = first
+
+    for value in rest {
+        match {
+            case value < result or result != result:
+                result = value
+            case result == 0 and value == 0:
+                result = -(-result - value)
+        }
+    }
+
+    return result
+}
+
+func rad(degrees: f32) -> f32 {
+    const FACf32OR: f32 = 0.01745329251994329577
+
+    return degrees * FACf32OR
+}
+
+func rad(degrees: f64) -> f64 {
+    const FACf64OR: f64 = 0.01745329251994329577
+
+    return degrees * FACf64OR
+}
+
+func sign(value: i32) -> i32 {
+    if value < 0 {
+        return -1
+    }
+
+    if value > 0 {
+        return 1
+    }
+
+    return 0
+}
+
+func sign(value: i64) -> i64 {
+    if value < 0 {
+        return -1
+    }
+
+    if value > 0 {
+        return 1
+    }
+
+    return 0
+}
+
+func sign(value: f32) -> f32 {
+    if value < 0 {
+        return -1
+    }
+
+    if value > 0 {
+        return 1
+    }
+
+    if value == 0 {
+        return 0
+    }
+
+    return value
+}
+
+func sign(value: f64) -> f64 {
+    if value < 0 {
+        return -1
+    }
+
+    if value > 0 {
+        return 1
+    }
+
+    if value == 0 {
+        return 0
+    }
+
+    return value
+}
+
 func square[T](value: T) -> T {
     return value * value
+}
+
+func sum(first: i32, ...rest: i32) -> i32 {
+    var result = first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+func sum(first: i64, ...rest: i64) -> i64 {
+    var result = first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+func sum(first: u32, ...rest: u32) -> u32 {
+    var result = first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+func sum(first: u64, ...rest: u64) -> u64 {
+    var result = first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+func sum(first: f32, ...rest: f32) -> f32 {
+    var result = 0.0 + first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+func sum(first: f64, ...rest: f64) -> f64 {
+    var result = 0.0 + first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
 }

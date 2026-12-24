@@ -1,0 +1,3 @@
+func identity[T: i32 | i64](value: T) -> T {
+    return value
+}

@@ -1,0 +1,5 @@
+use math
+
+let squared = square(5)
+
+print(squared)

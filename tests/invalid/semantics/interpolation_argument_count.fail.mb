@@ -1,1 +1,3 @@
+use lerp from math
+
 lerp(0.0, 1.0)

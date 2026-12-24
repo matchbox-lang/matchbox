@@ -7,7 +7,7 @@
 #include "common/type.h"
 #include <string.h>
 
-static const Builtin builtins[BUILTINS_MAX] = {
+static const Builtin builtins[] = {
     // I/O
     {"input",       builtin_input,              0,  {},                                     TypeString, false},
     {"print",       builtin_print,             -1,  {TypeUnknown},                          TypeVoid,   false},
@@ -31,74 +31,38 @@ static const Builtin builtins[BUILTINS_MAX] = {
     {"atan2",       builtin_atan2_f64,          2,  {TypeF64, TypeF64},                     TypeF64,    true},
     {"atanh",       builtin_atanh_f32,          1,  {TypeF32},                              TypeF32,    true},
     {"atanh",       builtin_atanh_f64,          1,  {TypeF64},                              TypeF64,    true},
-    {"avg",         builtin_avg_f32,           -2,  {TypeF32},                              TypeF32,    true},
-    {"avg",         builtin_avg_f64,           -2,  {TypeF64},                              TypeF64,    true},
     {"cbrt",        builtin_cbrt_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"cbrt",        builtin_cbrt_f64,           1,  {TypeF64},                              TypeF64,    true},
     {"ceil",        builtin_ceil_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"ceil",        builtin_ceil_f64,           1,  {TypeF64},                              TypeF64,    true},
-    {"clamp",       builtin_clamp_i32,          3,  {TypeI32, TypeI32, TypeI32},            TypeI32,    true},
-    {"clamp",       builtin_clamp_i64,          3,  {TypeI64, TypeI64, TypeI64},            TypeI64,    true},
-    {"clamp",       builtin_clamp_f32,          3,  {TypeF32, TypeF32, TypeF32},            TypeF32,    true},
-    {"clamp",       builtin_clamp_f64,          3,  {TypeF64, TypeF64, TypeF64},            TypeF64,    true},
     {"cos",         builtin_cos_f32,            1,  {TypeF32},                              TypeF32,    true},
     {"cos",         builtin_cos_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"cosh",        builtin_cosh_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"cosh",        builtin_cosh_f64,           1,  {TypeF64},                              TypeF64,    true},
-    {"deg",         builtin_deg_f32,            1,  {TypeF32},                              TypeF32,    true},
-    {"deg",         builtin_deg_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"exp",         builtin_exp_f32,            1,  {TypeF32},                              TypeF32,    true},
     {"exp",         builtin_exp_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"floor",       builtin_floor_f32,          1,  {TypeF32},                              TypeF32,    true},
     {"floor",       builtin_floor_f64,          1,  {TypeF64},                              TypeF64,    true},
     {"hypot",       builtin_hypot_f32,          2,  {TypeF32, TypeF32},                     TypeF32,    true},
     {"hypot",       builtin_hypot_f64,          2,  {TypeF64, TypeF64},                     TypeF64,    true},
-    {"ilerp",       builtin_ilerp_f32,          3,  {TypeF32, TypeF32, TypeF32},            TypeF32,    true},
-    {"ilerp",       builtin_ilerp_f64,          3,  {TypeF64, TypeF64, TypeF64},            TypeF64,    true},
     {"ldexp",       builtin_ldexp_f32,          2,  {TypeF32, TypeI32},                     TypeF32,    true},
     {"ldexp",       builtin_ldexp_f64,          2,  {TypeF64, TypeI32},                     TypeF64,    true},
-    {"lerp",        builtin_lerp_f32,           3,  {TypeF32, TypeF32, TypeF32},            TypeF32,    true},
-    {"lerp",        builtin_lerp_f64,           3,  {TypeF64, TypeF64, TypeF64},            TypeF64,    true},
     {"log",         builtin_log_f32,            1,  {TypeF32},                              TypeF32,    true},
     {"log",         builtin_log_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"log10",       builtin_log10_f32,          1,  {TypeF32},                              TypeF32,    true},
     {"log10",       builtin_log10_f64,          1,  {TypeF64},                              TypeF64,    true},
     {"log2",        builtin_log2_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"log2",        builtin_log2_f64,           1,  {TypeF64},                              TypeF64,    true},
-    {"max",         builtin_max_i32,           -2,  {TypeI32},                              TypeI32,    true},
-    {"max",         builtin_max_i64,           -2,  {TypeI64},                              TypeI64,    true},
-    {"max",         builtin_max_u32,           -2,  {TypeU32},                              TypeU32,    true},
-    {"max",         builtin_max_u64,           -2,  {TypeU64},                              TypeU64,    true},
-    {"max",         builtin_max_f32,           -2,  {TypeF32},                              TypeF32,    true},
-    {"max",         builtin_max_f64,           -2,  {TypeF64},                              TypeF64,    true},
-    {"min",         builtin_min_i32,           -2,  {TypeI32},                              TypeI32,    true},
-    {"min",         builtin_min_i64,           -2,  {TypeI64},                              TypeI64,    true},
-    {"min",         builtin_min_u32,           -2,  {TypeU32},                              TypeU32,    true},
-    {"min",         builtin_min_u64,           -2,  {TypeU64},                              TypeU64,    true},
-    {"min",         builtin_min_f32,           -2,  {TypeF32},                              TypeF32,    true},
-    {"min",         builtin_min_f64,           -2,  {TypeF64},                              TypeF64,    true},
     {"pow",         builtin_pow_i32,            2,  {TypeI32, TypeI32},                     TypeI32,    true},
     {"pow",         builtin_pow_i64,            2,  {TypeI64, TypeI64},                     TypeI64,    true},
     {"pow",         builtin_pow_f32,            2,  {TypeF32, TypeF32},                     TypeF32,    true},
     {"pow",         builtin_pow_f64,            2,  {TypeF64, TypeF64},                     TypeF64,    true},
-    {"rad",         builtin_rad_f32,            1,  {TypeF32},                              TypeF32,    true},
-    {"rad",         builtin_rad_f64,            1,  {TypeF64},                              TypeF64,    true},
-    {"sign",        builtin_sign_i32,           1,  {TypeI32},                              TypeI32,    true},
-    {"sign",        builtin_sign_i64,           1,  {TypeI64},                              TypeI64,    true},
-    {"sign",        builtin_sign_f32,           1,  {TypeF32},                              TypeF32,    true},
-    {"sign",        builtin_sign_f64,           1,  {TypeF64},                              TypeF64,    true},
     {"sin",         builtin_sin_f32,            1,  {TypeF32},                              TypeF32,    true},
     {"sin",         builtin_sin_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"sinh",        builtin_sinh_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"sinh",        builtin_sinh_f64,           1,  {TypeF64},                              TypeF64,    true},
     {"sqrt",        builtin_sqrt_f32,           1,  {TypeF32},                              TypeF32,    true},
     {"sqrt",        builtin_sqrt_f64,           1,  {TypeF64},                              TypeF64,    true},
-    {"sum",         builtin_sum_i32,           -2,  {TypeI32},                              TypeI32,    true},
-    {"sum",         builtin_sum_i64,           -2,  {TypeI64},                              TypeI64,    true},
-    {"sum",         builtin_sum_u32,           -2,  {TypeU32},                              TypeU32,    true},
-    {"sum",         builtin_sum_u64,           -2,  {TypeU64},                              TypeU64,    true},
-    {"sum",         builtin_sum_f32,           -2,  {TypeF32},                              TypeF32,    true},
-    {"sum",         builtin_sum_f64,           -2,  {TypeF64},                              TypeF64,    true},
     {"tan",         builtin_tan_f32,            1,  {TypeF32},                              TypeF32,    true},
     {"tan",         builtin_tan_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"tanh",        builtin_tanh_f32,           1,  {TypeF32},                              TypeF32,    true},
@@ -120,6 +84,8 @@ static const Builtin builtins[BUILTINS_MAX] = {
     {"exit",        NULL,                       1,  {TypeI32},                              TypeVoid,   false},
     {"panic",       builtin_panic,              1,  {TypeString},                           TypeVoid,   false}
 };
+
+static const size_t builtin_count = sizeof(builtins) / sizeof(*builtins);
 
 static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind argument_type, TypeKind parameter_type)
 {
@@ -158,30 +124,10 @@ static bool builtin_argument_matches(const Builtin* builtin, const Type* argumen
     return builtin_parameter_matches(argument_types[position], parameter_type);
 }
 
-static bool typed_variadic_matches(const Builtin* builtin, const Type* argument_types, size_t argument_count)
-{
-    if (!argument_count || !argument_types) {
-        return false;
-    }
-
-    bool matches = true;
-
-    for (size_t i = 0; i < argument_count && matches; i++) {
-        TypeKind parameter_type = builtin->params[0];
-        matches = builtin_parameter_matches(argument_types[i], parameter_type);
-    }
-
-    return matches;
-}
-
 static bool builtin_matches(const Builtin* builtin, const Type* argument_types, size_t argument_count)
 {
     if (builtin->param_count == BUILTIN_VARIADIC) {
         return true;
-    }
-
-    if (builtin->param_count == BUILTIN_TYPED_VARIADIC) {
-        return typed_variadic_matches(builtin, argument_types, argument_count);
     }
 
     if ((size_t)builtin->param_count != argument_count) {
@@ -227,8 +173,7 @@ static size_t get_builtin_conversion_cost(const Builtin* builtin, const Type* ty
     size_t cost = 0;
 
     for (size_t i = 0; i < count; i++) {
-        size_t position = builtin->param_count == BUILTIN_TYPED_VARIADIC ? 0 : i;
-        cost += get_builtin_argument_cost(types[i].kind, builtin->params[position], count);
+        cost += get_builtin_argument_cost(types[i].kind, builtin->params[i], count);
     }
 
     return cost;
@@ -274,7 +219,7 @@ bool is_builtin_length(const char* name)
 
 bool is_builtin_name(const char* name)
 {
-    for (int i = 0; i < BUILTINS_MAX; i++) {
+    for (size_t i = 0; i < builtin_count; i++) {
         if (strcmp(name, builtins[i].name) == 0) {
             return true;
         }
@@ -296,7 +241,7 @@ const Builtin* resolve_builtin_overload(const char* name, const Type* types, siz
     size_t best_cost = SIZE_MAX;
     *ambiguous = false;
 
-    for (int i = 0; i < BUILTINS_MAX; i++) {
+    for (size_t i = 0; i < builtin_count; i++) {
         best = consider_builtin_overload(&builtins[i], name, types, count, best, &best_cost, ambiguous);
     }
 

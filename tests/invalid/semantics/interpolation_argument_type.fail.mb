@@ -1,1 +1,3 @@
+use ilerp from math
+
 ilerp(0.0, 1.0, true)

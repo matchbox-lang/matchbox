@@ -1,3 +1,5 @@
+use deg, rad from math
+
 func accept64(value: f64) -> f64 {
     return value
 }

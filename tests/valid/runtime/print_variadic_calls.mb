@@ -1,3 +1,5 @@
+use sum from math
+
 func report(value: i64) {
     print("value: ", value)
 

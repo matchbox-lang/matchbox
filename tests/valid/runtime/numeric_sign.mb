@@ -1,3 +1,5 @@
+use sign from math
+
 test "sign of finite numbers" {
     let wide_zero: i64 = 0
     let wide_negative: f64 = -3.5

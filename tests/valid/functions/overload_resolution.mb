@@ -1,3 +1,5 @@
+use sign from math
+
 func select(value: f64) {
     return 64
 }

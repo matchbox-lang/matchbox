@@ -1,3 +1,5 @@
+use ilerp, lerp from math
+
 test "single precision interpolation" {
     let start: f32 = 2.0
     let finish: f32 = 10.0

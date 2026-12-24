@@ -6,6 +6,7 @@
 #include "cli/runner.h"
 #include "cli/test_runner.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "compiler/compiler.h"
 #include "compiler/diagnostics.h"
 #include "runtime/module_object.h"
@@ -41,6 +42,7 @@ static int run_source(const char* source, const Options* options)
     
     init_compiler(&compiler, module);
     compiler.parser.path = options->filename;
+    compiler.parser.std_path = standard_library_path();
     
     if (!compile(&compiler, source)) {
         unexpected_end_of_input_error(compiler.parser.current_token);

@@ -1,11 +1,11 @@
 #include "cli/test_runner.h"
 #include "cli/options.h"
-#include "cli/path.h"
 #include "cli/runner.h"
 #include "cli/source_discovery.h"
 #include "cli/test_output.h"
 #include "common/errors.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "common/vector.h"
 #include "compiler/lexer/lexer.h"
 #include "compiler/compiler.h"
@@ -185,8 +185,10 @@ static bool run_test_block(const void* data, MemoryGroup* result_memory)
     VM vm;
 
     (void)result_memory;
+
     init_compiler(&compiler, module);
     compiler.parser.path = test->path;
+    compiler.parser.std_path = standard_library_path();
 
     if (!compile_test(&compiler, source, test->statement_index)) {
         unexpected_end_of_input_error(compiler.parser.current_token);

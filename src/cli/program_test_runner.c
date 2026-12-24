@@ -1,11 +1,11 @@
 #include "cli/program_test_runner.h"
 #include "cli/options.h"
-#include "cli/path.h"
 #include "cli/runner.h"
 #include "cli/source_discovery.h"
 #include "cli/test_output.h"
 #include "common/errors.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "common/vector.h"
 #include "config.h"
 #include <stdbool.h>

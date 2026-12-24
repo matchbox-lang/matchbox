@@ -13,11 +13,16 @@ LIBRARY := $(BUILD_DIR)/libmatchbox.a
 
 # Recursive source discovery
 SOURCE_ENTRIES = $(wildcard $1/*)
-FIND_SRCS = $(wildcard $1/*.c) $(foreach source_path,$(SOURCE_ENTRIES),$(call FIND_SRCS,$(source_path)))
+FIND_FILES = $(wildcard $1/*.$2) $(foreach entry,$(SOURCE_ENTRIES),$(call FIND_FILES,$(entry),$2))
 
-SRCS := $(call FIND_SRCS,$(SRC_DIR))
+SRCS := $(call FIND_FILES,$(SRC_DIR),c)
 SRCS := $(sort $(SRCS))
 LIBRARY_SRCS := $(filter-out $(SRC_DIR)/main.c $(SRC_DIR)/cli/%.c,$(SRCS))
+
+# Standard library
+STD_SOURCES := $(sort $(call FIND_FILES,std,mb))
+STD_FILES := $(addprefix $(BUILD_DIR)/,$(STD_SOURCES))
+STALE_FILES := $(filter-out $(STD_FILES),$(call FIND_FILES,$(BUILD_DIR)/std,mb))
 
 # Build options
 LTO_FLAGS ?= -flto=auto
@@ -53,10 +58,10 @@ all: debug
 
 lib: lib-debug
 
-debug: $(DEBUG_OBJECTS) | $(BUILD_DIR)
+debug: $(DEBUG_OBJECTS) | $(BUILD_DIR) std
 	$(CC) $(LDFLAGS) $^ -o $(EXE) $(LDLIBS)
 
-release: $(RELEASE_OBJECTS) | $(BUILD_DIR)
+release: $(RELEASE_OBJECTS) | $(BUILD_DIR) std
 	$(CC) $(RELEASE_LDFLAGS) $^ -o $(EXE) $(LDLIBS)
 
 lib-debug: $(DEBUG_LIBRARY_OBJECTS) | $(BUILD_DIR)
@@ -64,6 +69,21 @@ lib-debug: $(DEBUG_LIBRARY_OBJECTS) | $(BUILD_DIR)
 
 lib-release: $(RELEASE_LIBRARY_OBJECTS) | $(BUILD_DIR)
 	$(AR) rcs $(LIBRARY) $^
+
+std: $(STD_FILES)
+ifneq ($(strip $(STALE_FILES)),)
+	$(RM) -- $(STALE_FILES)
+endif
+
+$(BUILD_DIR)/std/%.mb: std/%.mb
+	mkdir -p "$(@D)"
+	cp "$<" "$@"
+
+dist: release
+	$(RM) -r -- dist
+	mkdir -p dist
+	cp "$(EXE)" dist/
+	cp --parents $(STD_SOURCES) dist/
 
 # Object compilation
 $(DEBUG_OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(DEBUG_OBJ_DIRS)
@@ -82,8 +102,8 @@ $(BUILD_DIR) $(OBJ_DIRS):
 	mkdir -p "$@"
 
 clean:
-	$(RM) -r -- "$(BUILD_DIR)"
+	$(RM) -r -- "$(BUILD_DIR)" dist
 
-.PHONY: all clean debug release lib lib-debug lib-release
+.PHONY: all clean debug dist release std lib lib-debug lib-release
 
 -include $(DEBUG_DEPS) $(RELEASE_DEPS) $(DEBUG_LIBRARY_DEPS) $(RELEASE_LIBRARY_DEPS)

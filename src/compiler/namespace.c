@@ -1,40 +1,35 @@
 #include "compiler/namespace.h"
 #include "common/io.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 #include "compiler/token_list.h"
 #include "config.h"
+#include <errno.h>
 #include <string.h>
 
-static char* read_namespace(const char* path, Token name)
+static char* namespace_path(const char* directory, size_t length, Token name)
 {
-    size_t prefix = path ? strlen(path) : 0;
+    char* filename = allocate_memory(length + 1 + name.length + sizeof(PROGRAM_FILE_EXTENSION));
 
-    while (prefix && path[prefix - 1] != '/' && path[prefix - 1] != '\\') {
-        prefix--;
+    if (length) {
+        memcpy(filename, directory, length);
     }
 
-    char* filename = allocate_memory(prefix + name.length + sizeof(PROGRAM_FILE_EXTENSION));
+    bool separator = length && !path_is_separator(filename[length - 1]);
 
-    if (prefix) {
-        memcpy(filename, path, prefix);
+    if (separator) {
+        filename[length++] = '/';
     }
 
     for (size_t i = 0; i < name.length; i++) {
-        filename[prefix + i] = name.chars[i] == '.' ? '/' : name.chars[i];
+        filename[length + i] = name.chars[i] == '.' ? '/' : name.chars[i];
     }
 
-    memcpy(filename + prefix + name.length, PROGRAM_FILE_EXTENSION, sizeof(PROGRAM_FILE_EXTENSION));
-    char* source = read_file_contents(filename);
+    memcpy(filename + length + name.length, PROGRAM_FILE_EXTENSION, sizeof(PROGRAM_FILE_EXTENSION));
 
-    free_memory(filename);
-
-    if (!source) {
-        semantic_token_error("Unresolved namespace ", name);
-    }
-
-    return source;
+    return filename;
 }
 
 static bool matches_namespace(ASTNode* ast, Token name)
@@ -42,13 +37,82 @@ static bool matches_namespace(ASTNode* ast, Token name)
     return token_texts_equal(&ast->use.name, &name);
 }
 
-static ASTNode* loaded_file(ASTNode* file, Token name)
+static bool matches_path(ASTNode* file, const char* path)
 {
-    while (file && !matches_namespace(file, name)) {
+    return strcmp(file->use.path, path) == 0;
+}
+
+static ASTNode* loaded_file(Parser* parser, Token name, char* path)
+{
+    Parser* parent = parser;
+
+    while (parent->file && !matches_path(parent->file, path)) {
+        parent = parent->parent;
+    }
+
+    if (parent->file) {
+        free_memory(path);
+        semantic_token_error("Circular import of ", name);
+    }
+
+    ASTNode* file = parser->files;
+
+    while (file && !matches_path(file, path)) {
         file = file->use.previous_file;
     }
 
     return file ? file->use.file : NULL;
+}
+
+static bool load_file(Parser* parser, ASTNode* ast, char* path)
+{
+    ast->use.file = loaded_file(parser, ast->use.name, path);
+
+    if (ast->use.file) {
+        free_memory(path);
+
+        return true;
+    }
+
+    errno = 0;
+    ast->use.source = read_file_contents(path);
+    bool missing = errno == ENOENT;
+
+    if (ast->use.source) {
+        ast->use.path = path;
+
+        return true;
+    }
+
+    free_memory(path);
+
+    if (!missing) {
+        semantic_token_error("Could not read namespace ", ast->use.name);
+    }
+
+    return false;
+}
+
+static void read_namespace(Parser* parser, ASTNode* ast)
+{
+    Token name = ast->use.name;
+    size_t length = directory_length(parser->path);
+    char* path = namespace_path(parser->path, length, name);
+
+    if (load_file(parser, ast, path)) {
+        return;
+    }
+
+    if (!parser->std_path) {
+        semantic_token_error("Unresolved namespace ", name);
+    }
+
+    length = strlen(parser->std_path);
+    path = namespace_path(parser->std_path, length, name);
+
+    if (!load_file(parser, ast, path)) {
+        semantic_token_error("Unresolved namespace ", name);
+    }
 }
 
 static bool selected(Vector* names, StringView id)
@@ -161,27 +225,16 @@ ASTNode* find_import(ASTNode* imports, Token token)
 
 void load_namespace(Parser* parser, ASTNode* ast)
 {
-    Token name = ast->use.name;
-    Parser* parent = parser;
-
-    while (parent->file && !matches_namespace(parent->file, name)) {
-        parent = parent->parent;
-    }
-
-    if (parent->file) {
-        semantic_token_error("Circular import of ", name);
-    }
-
-    ast->use.file = loaded_file(parser->files, name);
+    read_namespace(parser, ast);
 
     if (ast->use.file) {
         return;
     }
 
-    ast->use.source = read_namespace(parser->path, name);
     Scope* scope = create_scope(NULL);
     ast->use.file = create_compound_node(scope);
     Parser child = {.top_level = ast->use.file, .path = parser->path, .parent = parser, .file = ast};
+    child.std_path = parser->std_path;
     child.files = parser->files;
 
     if (!parse(&child, ast->use.source)) {

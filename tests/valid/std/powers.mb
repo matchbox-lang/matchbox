@@ -1,0 +1,10 @@
+use math
+use cube from math
+
+test "math powers" {
+    const SQUARED = math.square(-3)
+    const CUBED = cube(-1.5)
+
+    assert(SQUARED == 9)
+    assert(CUBED == -3.375)
+}

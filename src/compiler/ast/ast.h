@@ -71,8 +71,8 @@ typedef struct ASTNode
             Token name;
             Vector names;
             ASTNode* file;
-            // Only the first import owns the file and its source
             char* source;
+            char* path;
             ASTNode* previous;
             ASTNode* previous_file;
         } use;

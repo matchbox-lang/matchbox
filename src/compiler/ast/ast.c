@@ -670,6 +670,7 @@ void free_ast_node(ASTNode* ast)
             if (ast->use.source) {
                 free_ast_node(ast->use.file);
                 free_memory(ast->use.source);
+                free_memory(ast->use.path);
             }
 
             break;

@@ -6,6 +6,7 @@
 
 # Build directory
 build/
+dist/
 
 # Compiler outputs
 *.d

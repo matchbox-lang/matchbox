@@ -1,0 +1,7 @@
+func cube[T](value: T) -> T {
+    return value * value * value
+}
+
+func square[T](value: T) -> T {
+    return value * value
+}

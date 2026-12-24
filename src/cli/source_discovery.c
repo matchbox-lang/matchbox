@@ -1,7 +1,7 @@
 #include "cli/source_discovery.h"
-#include "cli/path.h"
 #include "common/errors.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "config.h"
 #include <dirent.h>
 #include <stdlib.h>

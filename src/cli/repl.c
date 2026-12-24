@@ -2,6 +2,7 @@
 #include "common/errors.h"
 #include "common/io.h"
 #include "common/memory.h"
+#include "common/path.h"
 #include "compiler/compiler.h"
 #include "vm/vm.h"
 #include <stdint.h>
@@ -141,6 +142,7 @@ static SubmissionResult run_session(int* status)
     VM vm;
 
     init_compiler(&compiler, module);
+    compiler.parser.std_path = standard_library_path();
     init_vm(&vm, module);
     reserve_value_array(&vm.globals, UINT16_MAX + 1u);
     finish_submission(SubmissionIncomplete, &source, &size, &length);

@@ -1,7 +1,7 @@
 #include "cli/runner.h"
-#include "cli/path.h"
 #include "common/errors.h"
 #include "common/io.h"
+#include "common/path.h"
 #include "compiler/analyzer/analyzer.h"
 #include "compiler/ast/ast.h"
 #include "compiler/parser/parser.h"
@@ -46,6 +46,7 @@ ASTNode* analyze_source(const char* source, const char* path)
 
     init_parser(&parser, ast);
     parser.path = path;
+    parser.std_path = standard_library_path();
     init_analyzer(&analyzer, ast);
 
     if (!parse(&parser, source)) {

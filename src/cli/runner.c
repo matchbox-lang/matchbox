@@ -46,7 +46,6 @@ ASTNode* analyze_source(const char* source, const char* path)
 
     init_parser(&parser, ast);
     parser.path = path;
-    parser.std_path = standard_library_path();
     init_analyzer(&analyzer, ast);
 
     if (!parse(&parser, source)) {

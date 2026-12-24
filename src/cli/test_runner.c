@@ -188,7 +188,6 @@ static bool run_test_block(const void* data, MemoryGroup* result_memory)
 
     init_compiler(&compiler, module);
     compiler.parser.path = test->path;
-    compiler.parser.std_path = standard_library_path();
 
     if (!compile_test(&compiler, source, test->statement_index)) {
         unexpected_end_of_input_error(compiler.parser.current_token);

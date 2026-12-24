@@ -103,12 +103,14 @@ static void read_namespace(Parser* parser, ASTNode* ast)
         return;
     }
 
-    if (!parser->std_path) {
+    const char* std_path = standard_library_path();
+
+    if (!std_path) {
         semantic_token_error("Unresolved namespace ", name);
     }
 
-    length = strlen(parser->std_path);
-    path = namespace_path(parser->std_path, length, name);
+    length = strlen(std_path);
+    path = namespace_path(std_path, length, name);
 
     if (!load_file(parser, ast, path)) {
         semantic_token_error("Unresolved namespace ", name);
@@ -234,7 +236,6 @@ void load_namespace(Parser* parser, ASTNode* ast)
     Scope* scope = create_scope(NULL);
     ast->use.file = create_compound_node(scope);
     Parser child = {.top_level = ast->use.file, .path = parser->path, .parent = parser, .file = ast};
-    child.std_path = parser->std_path;
     child.files = parser->files;
 
     if (!parse(&child, ast->use.source)) {

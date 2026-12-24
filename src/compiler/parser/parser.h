@@ -9,7 +9,6 @@ typedef struct Parser
 {
     ASTNode* top_level;
     const char* path;
-    const char* std_path;
     struct Parser* parent;
     ASTNode* imports;
     ASTNode* file;

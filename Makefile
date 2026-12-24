@@ -64,10 +64,10 @@ debug: $(DEBUG_OBJECTS) | $(BUILD_DIR) std
 release: $(RELEASE_OBJECTS) | $(BUILD_DIR) std
 	$(CC) $(RELEASE_LDFLAGS) $^ -o $(EXE) $(LDLIBS)
 
-lib-debug: $(DEBUG_LIBRARY_OBJECTS) | $(BUILD_DIR)
+lib-debug: $(DEBUG_LIBRARY_OBJECTS) | $(BUILD_DIR) std
 	$(AR) rcs $(LIBRARY) $^
 
-lib-release: $(RELEASE_LIBRARY_OBJECTS) | $(BUILD_DIR)
+lib-release: $(RELEASE_LIBRARY_OBJECTS) | $(BUILD_DIR) std
 	$(AR) rcs $(LIBRARY) $^
 
 std: $(STD_FILES)
@@ -84,6 +84,13 @@ dist: release
 	mkdir -p dist
 	cp "$(EXE)" dist/
 	cp --parents $(STD_SOURCES) dist/
+
+dist-lib: lib-release
+	$(RM) -r -- dist-lib
+	mkdir -p dist-lib/include dist-lib/lib
+	cp "$(INCLUDE_DIR)/matchbox.h" dist-lib/include/
+	cp "$(LIBRARY)" dist-lib/lib/
+	cp --parents $(STD_SOURCES) dist-lib/
 
 # Object compilation
 $(DEBUG_OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(DEBUG_OBJ_DIRS)
@@ -102,8 +109,8 @@ $(BUILD_DIR) $(OBJ_DIRS):
 	mkdir -p "$@"
 
 clean:
-	$(RM) -r -- "$(BUILD_DIR)" dist
+	$(RM) -r -- "$(BUILD_DIR)" dist dist-lib
 
-.PHONY: all clean debug dist release std lib lib-debug lib-release
+.PHONY: all clean debug dist dist-lib release std lib lib-debug lib-release
 
 -include $(DEBUG_DEPS) $(RELEASE_DEPS) $(DEBUG_LIBRARY_DEPS) $(RELEASE_LIBRARY_DEPS)

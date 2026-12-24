@@ -1,0 +1,8 @@
+func first[T](left: T, right: T) -> T {
+    return left
+}
+
+let a: i64 = 1
+let b: u64 = 2
+
+first(a, b)

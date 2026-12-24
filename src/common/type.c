@@ -176,11 +176,8 @@ TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
         return left;
     }
 
-    static const TypeKind candidates[] = {
-        TypeI8, TypeI16, TypeI32, TypeI64, TypeU8, TypeU16, TypeU32, TypeU64, TypeF32, TypeF64
-    };
-
-    size_t count = sizeof(candidates) / sizeof(*candidates);
+    size_t count;
+    const TypeKind* candidates = get_numeric_candidates(&count);
     size_t index = 0;
 
     while (index < count && !accepts_both_numeric_types(left, right, candidates[index])) {
@@ -251,6 +248,17 @@ size_t get_integer_type_size(TypeKind kind)
         default:
             return 0;
     }
+}
+
+const TypeKind* get_numeric_candidates(size_t* count)
+{
+    static const TypeKind candidates[] = {
+        TypeI8, TypeI16, TypeI32, TypeI64, TypeU8, TypeU16, TypeU32, TypeU64, TypeF32, TypeF64
+    };
+
+    *count = sizeof(candidates) / sizeof(*candidates);
+
+    return candidates;
 }
 
 Type get_reference_target_type(Type type)

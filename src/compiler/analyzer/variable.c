@@ -345,8 +345,7 @@ static void initialize_binding(Analyzer* analyzer, ASTNode* ast)
     if (local_static && is_none(ast->binding.expr)) {
         semantic_token_error("Initializer required for local static binding ", ast->binding.token);
     }
-
-    // Keep lexical lookup in the declaring scope and use the root for storage and lifetime checks
+    
     ast->binding.scope = ast->binding.is_static ? root : analyzer->current_scope;
     ast->binding.binding_state = BindingUninitialized;
 }

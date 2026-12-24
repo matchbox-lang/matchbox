@@ -1,0 +1,7 @@
+func identity[T](value: T) -> T {
+    return value
+}
+
+let wide: i64 = 1
+
+identity[i32](wide)

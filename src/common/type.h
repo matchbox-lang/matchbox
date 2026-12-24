@@ -71,6 +71,7 @@ TypeKind get_common_numeric_type(TypeKind left, TypeKind right);
 const char* get_data_type_name(Type type);
 size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination);
 size_t get_integer_type_size(TypeKind kind);
+const TypeKind* get_numeric_candidates(size_t* count);
 Type get_reference_target_type(Type type);
 Type get_type_representation(Type type);
 bool integer_literal_fits_float(uint64_t value, Type type);

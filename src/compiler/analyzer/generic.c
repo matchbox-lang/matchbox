@@ -3,8 +3,10 @@
 #include "common/memory.h"
 #include "common/nominal_type.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/ast/generic.h"
+#include "compiler/ast/literal.h"
 #include "compiler/ast/query.h"
 #include "compiler/parser/function.h"
 #include "compiler/diagnostics.h"
@@ -152,7 +154,16 @@ static void create_type_arguments(const Vector* explicit, size_t count, Vector* 
     }
 }
 
-static bool infer_argument(ASTNode* caller, ASTNode* candidate, size_t index, Vector* types)
+static bool is_inferred_value_parameter(ASTNode* parameter, Type pattern, size_t explicit_count)
+{
+    if (pattern.kind != TypeGeneric || pattern.generic_index < explicit_count) {
+        return false;
+    }
+
+    return get_parameter_argument_reference(parameter) == RefNone;
+}
+
+static bool infer_argument(ASTNode* caller, ASTNode* candidate, size_t index, Vector* types, Vector* numbers)
 {
     ASTNode* parameter = get_call_parameter(&candidate->function_definition.params, index);
 
@@ -160,10 +171,141 @@ static bool infer_argument(ASTNode* caller, ASTNode* candidate, size_t index, Ve
         return false;
     }
 
+    ASTNode* argument = caller->function_call.args.data[index];
+    Type actual = get_node_data_type(argument);
     Type pattern = get_parameter_argument_type(parameter);
-    Type actual = get_node_data_type(caller->function_call.args.data[index]);
+    size_t explicit_count = caller->function_call.type_args.count;
+    bool numeric = is_integer_type(actual.kind) || is_float_type(actual.kind);
+    bool deferred = numeric || (actual.kind == TypeUnknown && is_numeric_literal(argument));
 
-    return infer_type_argument(pattern, actual, types, caller->function_call.type_args.count);
+    if (deferred && is_inferred_value_parameter(parameter, pattern, explicit_count)) {
+        push_vector_item(&numbers[pattern.generic_index], argument);
+
+        return true;
+    }
+
+    return infer_type_argument(pattern, actual, types, explicit_count);
+}
+
+static bool accepts_numeric_argument(ASTNode* argument, Type destination)
+{
+    Type actual = get_node_data_type(argument);
+
+    if (actual.kind == TypeF64 && destination.kind == TypeF32) {
+        return false;
+    }
+
+    return get_argument_conversion_cost(argument, destination) != SIZE_MAX;
+}
+
+static bool accepts_numeric_arguments(const Vector* arguments, TypeKind kind)
+{
+    Type destination = {.kind = kind};
+    bool fits = kind != TypeUnknown;
+
+    for (size_t i = 0; i < arguments->count && fits; i++) {
+        fits = accepts_numeric_argument(arguments->data[i], destination);
+    }
+
+    return fits;
+}
+
+static TypeKind find_numeric_destination(const Vector* arguments)
+{
+    size_t count;
+    const TypeKind* candidates = get_numeric_candidates(&count);
+    size_t index = 0;
+
+    while (index < count && !accepts_numeric_arguments(arguments, candidates[index])) {
+        index++;
+    }
+
+    return index < count ? candidates[index] : TypeUnknown;
+}
+
+static TypeKind preferred_numeric_kind(TypeKind current, TypeKind next)
+{
+    if (current == TypeUnknown || current == next) {
+        return next;
+    }
+    
+    if (current == TypeF64 || next == TypeF64) {
+        return TypeF64;
+    }
+
+    if (current == TypeF32 || next == TypeF32) {
+        return TypeF32;
+    }
+
+    if (current == TypeU64 || next == TypeU64) {
+        return TypeU64;
+    }
+
+    return get_common_numeric_type(current, next);
+}
+
+static void collect_numeric_kind(ASTNode* argument, TypeKind* typed, TypeKind* literals)
+{
+    Type actual = get_node_data_type(argument);
+
+    if (is_numeric_literal(argument)) {
+        TypeKind kind = actual.kind == TypeUnknown ? TypeU64 : actual.kind;
+        *literals = preferred_numeric_kind(*literals, kind);
+
+        return;
+    }
+
+    *typed = preferred_numeric_kind(*typed, actual.kind);
+}
+
+static TypeKind infer_numeric_kind(const Vector* arguments)
+{
+    TypeKind typed = TypeUnknown;
+    TypeKind literals = TypeUnknown;
+
+    for (size_t i = 0; i < arguments->count; i++) {
+        collect_numeric_kind(arguments->data[i], &typed, &literals);
+    }
+
+    TypeKind preferred = typed == TypeUnknown ? literals : typed;
+
+    if (accepts_numeric_arguments(arguments, preferred)) {
+        return preferred;
+    }
+
+    return find_numeric_destination(arguments);
+}
+
+static bool finish_numeric_argument(Type* type, Vector* arguments)
+{
+    if (!arguments->count) {
+        return true;
+    }
+
+    if (type->kind == TypeUnknown) {
+        type->kind = infer_numeric_kind(arguments);
+    }
+
+    return is_integer_type(type->kind) || is_float_type(type->kind);
+}
+
+static bool infer_call_arguments(ASTNode* caller, ASTNode* candidate, Vector* types)
+{
+    Vector* numbers = allocate_zeroed_memory(types->count, sizeof(Vector));
+    bool valid = true;
+
+    for (size_t i = 0; i < caller->function_call.args.count && valid; i++) {
+        valid = infer_argument(caller, candidate, i, types, numbers);
+    }
+
+    for (size_t i = 0; i < types->count; i++) {
+        valid = valid && finish_numeric_argument(types->data[i], &numbers[i]);
+        free_vector(&numbers[i]);
+    }
+
+    free_memory(numbers);
+
+    return valid;
 }
 
 static bool has_unbound_nominal_argument(const NominalType* nominal, const Vector* types)
@@ -265,16 +407,9 @@ static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, s
 static bool infer_type_arguments(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Vector* types,
     Token** uninferred)
 {
-    size_t index = 0;
-    size_t count = caller->function_call.args.count;
-    bool valid = true;
-
-    while (index < count && valid) {
-        valid = infer_argument(caller, candidate, index, types);
-        index++;
-    }
-
-    count = candidate->function_definition.params.count;
+    bool valid = infer_call_arguments(caller, candidate, types);
+    size_t index = caller->function_call.args.count;
+    size_t count = candidate->function_definition.params.count;
 
     while (index < count && valid) {
         valid = infer_default_argument(analyzer, candidate, index, types);

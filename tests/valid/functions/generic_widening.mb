@@ -1,0 +1,45 @@
+func add[T](left: T, right: T) -> T {
+    return left + right
+}
+
+test "integer widening" {
+    let small: i8 = 127
+    let unsigned: u8 = 255
+    let unsigned_wide: u16 = 256
+    let signed: i32 = -1
+    let large: u32 = 4294967295
+    let narrow: i16 = add(small, unsigned)
+    let combined: u16 = add(unsigned, unsigned_wide)
+    let wide: i64 = add(large, signed)
+
+    assert(narrow == 382)
+    assert(combined == 511)
+    assert(wide == 4294967294)
+}
+
+test "float widening" {
+    let half: f32 = 0.5
+    let small: i16 = 10
+    let large: i32 = 16777217
+    let narrow: f32 = add(small, half)
+    let wide: f64 = add(half, large)
+    let mixed: f64 = add(wide, half)
+    let literal = add(half, 16777217.0)
+
+    assert(narrow == 10.5)
+    assert(wide == 16777217.5)
+    assert(mixed == 16777218.0)
+    assert(literal == 16777217.5)
+}
+
+test "contextual literals" {
+    let value: u64 = 42
+    let left: u64 = add(1, value)
+    let right: u64 = add(value, 1)
+    let narrow: i8 = 10
+    let wider = add(narrow, 128)
+
+    assert(left == 43)
+    assert(right == 43)
+    assert(wider == 138)
+}

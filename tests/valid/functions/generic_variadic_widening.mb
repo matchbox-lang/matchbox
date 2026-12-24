@@ -1,0 +1,29 @@
+func total[T](first: T, ...rest: T) -> T {
+    var result = first
+
+    for value in rest {
+        result += value
+    }
+
+    return result
+}
+
+test "variadic widening order" {
+    let signed: i32 = -1
+    let unsigned: u32 = 4294967295
+    let fraction: f32 = 0.5
+    let first = total(signed, unsigned, fraction)
+    let last = total(fraction, unsigned, signed)
+
+    assert(first == 4294967294.5)
+    assert(last == 4294967294.5)
+}
+
+test "variadic float precision" {
+    let signed: i16 = -1
+    let unsigned: u16 = 65535
+    let fraction: f32 = 0.5
+    let result: f32 = total(signed, unsigned, fraction)
+
+    assert(result == 65534.5)
+}

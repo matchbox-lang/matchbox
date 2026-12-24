@@ -1,6 +1,6 @@
 func avg(first: f32, ...rest: f32) -> f32 {
     let count = len(rest) + 1
-    var result = 0.0 + first
+    var result = first
 
     for value in rest {
         result += value
@@ -11,7 +11,7 @@ func avg(first: f32, ...rest: f32) -> f32 {
 
 func avg(first: f64, ...rest: f64) -> f64 {
     let count = len(rest) + 1
-    var result = 0.0 + first
+    var result = first
 
     for value in rest {
         result += value
@@ -381,7 +381,7 @@ func sum(first: u64, ...rest: u64) -> u64 {
 }
 
 func sum(first: f32, ...rest: f32) -> f32 {
-    var result = 0.0 + first
+    var result = first
 
     for value in rest {
         result += value
@@ -391,7 +391,7 @@ func sum(first: f32, ...rest: f32) -> f32 {
 }
 
 func sum(first: f64, ...rest: f64) -> f64 {
-    var result = 0.0 + first
+    var result = first
 
     for value in rest {
         result += value

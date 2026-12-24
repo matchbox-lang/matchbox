@@ -346,6 +346,11 @@ bool has_string_values(Type type)
     return index < type.tuple->count;
 }
 
+bool is_64_bit_integer_type(TypeKind kind)
+{
+    return get_integer_type_size(kind) == 8;
+}
+
 bool is_aggregate_type(TypeKind kind)
 {
     return kind == TypeTuple || is_array_type(kind);

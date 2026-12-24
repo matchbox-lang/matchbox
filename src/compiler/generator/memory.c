@@ -8,8 +8,8 @@
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/opcode.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
+#include "runtime/value.h"
 #include "vm/opcode.h"
 #include <stdint.h>
 
@@ -35,10 +35,10 @@ static Operand offset_memory_buffer(Compiler* compiler, Operand buffer, Operand 
     return buffer;
 }
 
-static Operand load_tuple_memory_value(Compiler* compiler, Operand buffer, Operand offset, Type type)
+static Operand load_indexed_slots(Compiler* compiler, Operand buffer, Operand offset, Type type)
 {
     Operand address = offset_memory_buffer(compiler, buffer, offset);
-    Operand value = load_tuple_slots(compiler, address, 0, type);
+    Operand value = load_memory_slots(compiler, address, 0, type);
 
     emit_operand_mov(compiler, address.reg, value);
 
@@ -54,10 +54,10 @@ static void copy_memory_element(Compiler* compiler, Operand buffer, Operand sour
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
-        Operand value = load_tuple_slots(compiler, source, position, type);
+    if (uses_value_cells(type.kind)) {
+        Operand value = load_memory_slots(compiler, source, position, type);
 
-        store_tuple_slots(compiler, buffer, value, offset + position);
+        store_memory_slots(compiler, buffer, value, offset + position);
         release_operand(compiler, value);
 
         return;
@@ -128,12 +128,25 @@ void emit_memory_access(Compiler* compiler, Opcode opcode, int value, int buffer
     release_operand(compiler, index);
 }
 
+Operand load_memory_slots(Compiler* compiler, Operand buffer, size_t offset, Type type)
+{
+    size_t slots = get_value_slot_count(type);
+    int reg = allocate_registers(compiler, slots);
+    Opcode load = get_value_width_opcode(OpLdm64, OpLdm32);
+
+    for (size_t i = 0; i < slots; i++) {
+        emit_memory_access(compiler, load, reg + i, buffer.reg, offset + i * sizeof(Value));
+    }
+
+    return make_typed_operand(reg, true, type);
+}
+
 Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Type type)
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
-        return load_tuple_memory_value(compiler, buffer, offset, type);
+    if (uses_value_cells(type.kind)) {
+        return load_indexed_slots(compiler, buffer, offset, type);
     }
 
     size_t slots = get_type_slot_count(type.kind);
@@ -149,12 +162,21 @@ Operand load_memory_value(Compiler* compiler, Operand buffer, Operand offset, Ty
     return value;
 }
 
+void store_memory_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset)
+{
+    Opcode store = get_value_width_opcode(OpStm64, OpStm32);
+
+    for (size_t i = 0; i < value.slots; i++) {
+        emit_memory_access(compiler, store, value.reg + i, buffer.reg, offset + i * sizeof(Value));
+    }
+}
+
 void store_memory_value(Compiler* compiler, Operand buffer, Operand value, size_t offset, Type type)
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
-        store_tuple_slots(compiler, buffer, value, offset);
+    if (uses_value_cells(type.kind)) {
+        store_memory_slots(compiler, buffer, value, offset);
 
         return;
     }
@@ -180,10 +202,10 @@ void store_memory_value_at_offset(Compiler* compiler, Operand buffer, Operand va
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
+    if (uses_value_cells(type.kind)) {
         Operand address = offset_memory_buffer(compiler, buffer, offset);
 
-        store_tuple_slots(compiler, address, value, 0);
+        store_memory_slots(compiler, address, value, 0);
         release_operand(compiler, address);
 
         return;

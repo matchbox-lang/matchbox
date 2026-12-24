@@ -88,3 +88,8 @@ size_t get_value_slot_count(Type type)
 
     return slots;
 }
+
+bool uses_value_cells(TypeKind kind)
+{
+    return kind == TypeTuple || is_slice_type(kind);
+}

@@ -1,5 +1,6 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/type_layout.h"
+#include "runtime/value.h"
 
 Opcode get_comparison_opcode(TypeKind kind, bool or_equal)
 {
@@ -147,7 +148,7 @@ static Opcode get_float_to_integer_opcode(TypeKind source, TypeKind destination)
         index++;
     }
 
-    if (get_integer_type_size(destination) == 8) {
+    if (is_64_bit_integer_type(destination)) {
         index += 2;
     }
 
@@ -166,7 +167,7 @@ static Opcode get_integer_to_float_opcode(TypeKind source, TypeKind destination)
         {OpU64ToF32, OpU64ToF64}
     };
 
-    bool wide_source = get_integer_type_size(source) == 8;
+    bool wide_source = is_64_bit_integer_type(source);
     bool wide_destination = destination == TypeF64;
 
     if (is_signed_integer_type(source)) {
@@ -256,6 +257,11 @@ Opcode get_three_way_opcode(TypeKind kind, TokenType operator_type)
         default:
             return get_integer_three_way_opcode(kind);
     }
+}
+
+Opcode get_value_width_opcode(Opcode opcode64, Opcode opcode32)
+{
+    return sizeof(Value) == 8 ? opcode64 : opcode32;
 }
 
 Opcode get_width_opcode(TypeKind kind, Opcode opcode64, Opcode opcode32, Opcode opcode16, Opcode opcode8)

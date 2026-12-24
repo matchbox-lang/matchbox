@@ -26,7 +26,5 @@ Operand emit_tuple_copy(Compiler* compiler, const Builtin* builtin, Type type, O
 Operand emit_tuple_prefix(Compiler* compiler, TokenType operator_type, Type type, Operand source);
 size_t get_tuple_element_offset(const TupleType* tuple, size_t index);
 TupleStorageElement get_tuple_storage_element(Type type, size_t index);
-Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type);
-void store_tuple_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset);
 
 #endif

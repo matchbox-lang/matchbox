@@ -436,7 +436,7 @@ void compile_tuple_index_assignment(Compiler* compiler, ASTNode* ast)
     if (mutation) {
         store_reference_value(compiler, buffer, value, ast->index.type_id);
     } else {
-        store_tuple_slots(compiler, buffer, value, offset);
+        store_memory_slots(compiler, buffer, value, offset);
     }
 
     release_operand(compiler, value);
@@ -636,26 +636,4 @@ TupleStorageElement get_tuple_storage_element(Type type, size_t index)
     }
 
     return (TupleStorageElement){element.type, element.reference, offset};
-}
-
-Operand load_tuple_slots(Compiler* compiler, Operand buffer, size_t offset, Type type)
-{
-    size_t slots = get_value_slot_count(type);
-    int reg = allocate_registers(compiler, slots);
-    Opcode load = sizeof(Value) == 8 ? OpLdm64 : OpLdm32;
-
-    for (size_t i = 0; i < slots; i++) {
-        emit_memory_access(compiler, load, reg + i, buffer.reg, offset + i * sizeof(Value));
-    }
-
-    return make_typed_operand(reg, true, type);
-}
-
-void store_tuple_slots(Compiler* compiler, Operand buffer, Operand value, size_t offset)
-{
-    Opcode store = sizeof(Value) == 8 ? OpStm64 : OpStm32;
-
-    for (size_t i = 0; i < value.slots; i++) {
-        emit_memory_access(compiler, store, value.reg + i, buffer.reg, offset + i * sizeof(Value));
-    }
 }

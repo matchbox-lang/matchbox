@@ -316,21 +316,21 @@ static bool moves_owned_tuple_from_array(Compiler* compiler, ASTNode* ast)
     return destructuring && members == OwnedMembersArrays;
 }
 
-static Operand compile_tuple_array_index(Compiler* compiler, ASTNode* ast, Type type)
+static Operand compile_cell_index(Compiler* compiler, ASTNode* ast, Type type)
 {
     size_t slots = get_value_slot_count(type);
     int reg = allocate_registers(compiler, slots);
     Operand buffer = compile_index_address(compiler, ast, NULL);
-    Operand value = load_tuple_slots(compiler, buffer, 0, type);
+    Operand value = load_memory_slots(compiler, buffer, 0, type);
 
     emit_operand_mov(compiler, reg, value);
 
     Operand result = make_typed_operand(reg, true, type);
 
-    if (moves_owned_tuple_from_array(compiler, ast)) {
+    if (type.kind == TypeTuple && moves_owned_tuple_from_array(compiler, ast)) {
         Operand empty = compile_zero_tuple(compiler, type);
 
-        store_tuple_slots(compiler, buffer, empty, 0);
+        store_memory_slots(compiler, buffer, empty, 0);
         result.owned_members = OwnedMembersArrays;
     }
 
@@ -349,8 +349,8 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
 
     Type type = get_node_representation(ast);
 
-    if (type.kind == TypeTuple) {
-        return compile_tuple_array_index(compiler, ast, type);
+    if (uses_value_cells(type.kind)) {
+        return compile_cell_index(compiler, ast, type);
     }
 
     if (is_array_type(type.kind)) {

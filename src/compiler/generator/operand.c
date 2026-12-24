@@ -9,7 +9,6 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/type_layout.h"
 #include "runtime/string_object.h"
-#include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -18,16 +17,9 @@ static _Noreturn void top_level_register_index_overflow_error(void)
     fatal_error("Top-level code requires more than %u virtual registers", UINT16_MAX + 1u);
 }
 
-static Operand dereference_cells(Compiler* compiler, Operand operand, size_t slots)
+static Operand dereference_cells(Compiler* compiler, Operand operand, Type type)
 {
-    int reg = allocate_registers(compiler, slots);
-    Opcode load = sizeof(Value) == 8 ? OpLdm64 : OpLdm32;
-
-    for (size_t i = 0; i < slots; i++) {
-        emit_memory_access(compiler, load, reg + i, operand.reg, i * sizeof(Value));
-    }
-
-    Operand result = {reg, true, slots, true, false, OwnedMembersNone};
+    Operand result = load_memory_slots(compiler, operand, 0, type);
 
     if (!operand.temporary) {
         return result;
@@ -36,7 +28,7 @@ static Operand dereference_cells(Compiler* compiler, Operand operand, size_t slo
     emit_operand_mov(compiler, operand.reg, result);
 
     result.reg = operand.reg;
-    compiler->register_count = result.reg + slots;
+    compiler->register_count = result.reg + result.slots;
 
     return result;
 }
@@ -81,12 +73,12 @@ void check_register_count(Compiler* compiler, int count)
 Operand dereference_operand(Compiler* compiler, Operand operand, Type type)
 {
     type = get_type_representation(type);
-    size_t slots = get_value_slot_count(type);
 
-    if (type.kind == TypeTuple) {
-        return dereference_cells(compiler, operand, slots);
+    if (uses_value_cells(type.kind)) {
+        return dereference_cells(compiler, operand, type);
     }
 
+    size_t slots = get_value_slot_count(type);
     size_t additional_slots = operand.temporary ? slots - 1 : slots;
     int reg = allocate_registers(compiler, additional_slots);
 
@@ -155,7 +147,7 @@ Operand make_typed_operand(int reg, bool temporary, Type type)
     type = get_type_representation(type);
 
     size_t slots = get_value_slot_count(type);
-    bool cells = type.kind == TypeTuple || is_slice_type(type.kind);
+    bool cells = uses_value_cells(type.kind);
     Operand result = {reg, temporary, slots, cells, false, OwnedMembersNone};
 
     return result;

@@ -368,7 +368,7 @@ Operand emit_numeric_comparison(Compiler* compiler, TokenType operator_type, Typ
     type = get_type_representation(type);
 
     bool floating = is_float_type(type.kind);
-    bool wide = get_integer_type_size(type.kind) == 8;
+    bool wide = is_64_bit_integer_type(type.kind);
 
     if (!floating && !wide && operator_type != TokenSpaceship) {
         return emit_integer_comparison(compiler, operator_type, type, left, right);

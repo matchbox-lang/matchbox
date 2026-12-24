@@ -133,7 +133,7 @@ static Operand compile_for_tuple_element(Compiler* compiler, const ForOperands* 
     }
 
     Operand address = compile_for_element_address(compiler, loop);
-    Operand value = load_tuple_slots(compiler, address, 0, type);
+    Operand value = load_memory_slots(compiler, address, 0, type);
     const Builtin* builtin = resolve_builtin("copy", &type, 1);
     Operand result = emit_tuple_copy(compiler, builtin, type, value);
 

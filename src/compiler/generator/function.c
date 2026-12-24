@@ -17,6 +17,7 @@
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/memory.h"
+#include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/slice.h"
@@ -952,7 +953,7 @@ static void emit_return_value(Compiler* compiler, Type return_type, Operand valu
         int output = compiler->function->param_count - 1;
         Operand buffer = make_operand(output, false);
 
-        store_tuple_slots(compiler, buffer, value, 0);
+        store_memory_slots(compiler, buffer, value, 0);
         emit_ret(compiler);
 
         return;
@@ -960,7 +961,7 @@ static void emit_return_value(Compiler* compiler, Type return_type, Operand valu
 
     if (is_slice_type(return_type.kind)) {
         int output = compiler->function->param_count - 1;
-        Opcode store = sizeof(Value) == 8 ? OpStmi64 : OpStmi32;
+        Opcode store = get_value_width_opcode(OpStmi64, OpStmi32);
 
         emit_instruction(compiler, OpStr, value.reg, output, 0);
         emit_instruction(compiler, store, value.reg + 1, output, sizeof(Value));

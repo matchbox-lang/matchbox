@@ -1,0 +1,15 @@
+func total_length(...values: &string) -> usize {
+    var total: usize = 0
+
+    for value in values {
+        total += len(value)
+    }
+
+    return total
+}
+
+test "iterate variadic views" {
+    let result = total_length("a", "", "test")
+
+    assert(result == 5)
+}

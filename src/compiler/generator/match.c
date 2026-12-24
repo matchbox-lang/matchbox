@@ -179,7 +179,7 @@ static bool can_use_literal_match_alternatives(ASTNode* ast, MatchArm* arm, Oper
 static bool requires_match_condition(ASTNode* ast, MatchArm* arm)
 {
     Type pattern_type = get_node_representation(arm->pattern);
-    bool numeric_compare = get_integer_type_size(pattern_type.kind) == 8 || is_float_type(pattern_type.kind);
+    bool numeric_compare = is_64_bit_integer_type(pattern_type.kind) || is_float_type(pattern_type.kind);
 
     if (!ast->match.subject || is_match_alternative(arm->pattern) || !can_use_direct_match_branch(arm)) {
         return true;

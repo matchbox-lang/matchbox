@@ -6,6 +6,7 @@
 
 typedef struct ASTNode ASTNode;
 typedef struct Scope Scope;
+typedef struct StringObject StringObject;
 
 typedef struct Scope
 {
@@ -18,6 +19,7 @@ typedef struct Scope
 
 Scope* copy_scope_chain(const Scope* scope);
 Scope* create_scope(Scope* parent);
+StringObject* create_static_field_id(const StringObject* name, Token field);
 void free_scope(Scope* scope);
 void free_scope_chain(Scope* scope);
 const Scope* get_file_scope(const Scope* scope);

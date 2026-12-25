@@ -369,7 +369,6 @@ ASTNode* create_parameter_node(Token token, StringObject* id);
 ASTNode* create_prefix_node(Token token, ASTNode* expr);
 ASTNode* create_return_node(Token token, ASTNode* expr);
 ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start);
-StringObject* create_static_field_id(const StringObject* name, Token field);
 ASTNode* create_string_interpolation_node(Token token);
 ASTNode* create_string_node(Token token, StringObject* value);
 ASTNode* create_test_block_node(Token token, StringObject* id);

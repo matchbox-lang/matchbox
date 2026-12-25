@@ -9,6 +9,7 @@
 #include "compiler/parser/namespace.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
+#include "compiler/scope.h"
 #include "runtime/string_object.h"
 #include <inttypes.h>
 #include <stdio.h>

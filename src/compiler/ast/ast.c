@@ -13,7 +13,6 @@
 #include "compiler/ast/reference.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
-#include <string.h>
 
 static void free_type_dimensions(Type type);
 
@@ -480,22 +479,6 @@ ASTNode* create_slice_node(Token token, ASTNode* expr, ASTNode* start)
     ast->slice.reference_type = RefShared;
 
     return ast;
-}
-
-StringObject* create_static_field_id(const StringObject* name, Token field)
-{
-    size_t length = name->length + 1 + field.length;
-    char* chars = allocate_memory(length);
-
-    memcpy(chars, name->chars, name->length);
-    chars[name->length] = '.';
-    memcpy(chars + name->length + 1, field.chars, field.length);
-
-    StringObject* id = copy_string_object(chars, length);
-
-    free_memory(chars);
-
-    return id;
 }
 
 ASTNode* create_string_interpolation_node(Token token)

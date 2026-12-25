@@ -6,6 +6,7 @@
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/ast/match.h"
 #include "compiler/ast/predicate.h"
+#include "compiler/scope.h"
 #include "runtime/string_object.h"
 #include <string.h>
 

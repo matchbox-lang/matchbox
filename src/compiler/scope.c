@@ -2,8 +2,10 @@
 #include "common/memory.h"
 #include "common/table.h"
 #include "compiler/namespace.h"
+#include "runtime/string_object.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <string.h>
 
 static void copy_scope_bucket(Scope* destination, const TableItem* item)
 {
@@ -50,6 +52,22 @@ Scope* create_scope(Scope* parent)
     init_table(&scope->symbols, 32);
     
     return scope;
+}
+
+StringObject* create_static_field_id(const StringObject* name, Token field)
+{
+    size_t length = name->length + 1 + field.length;
+    char* chars = allocate_memory(length);
+
+    memcpy(chars, name->chars, name->length);
+    chars[name->length] = '.';
+    memcpy(chars + name->length + 1, field.chars, field.length);
+
+    StringObject* id = copy_string_object(chars, length);
+
+    free_memory(chars);
+
+    return id;
 }
 
 void free_scope(Scope* scope)

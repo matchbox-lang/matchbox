@@ -1,8 +1,7 @@
-use math
-use cube from math
+use cube, square from math
 
 test "math powers" {
-    const SQUARED = math.square(-3)
+    const SQUARED = square(-3)
     const CUBED = cube(-1.5)
 
     assert(SQUARED == 9)

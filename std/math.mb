@@ -68,59 +68,7 @@ func lerp(start: f64, finish: f64, t: f64) -> f64 {
     return start + (finish - start) * t
 }
 
-func max(first: i32, ...rest: i32) -> i32 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value > result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func max(first: i64, ...rest: i64) -> i64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value > result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func max(first: u32, ...rest: u32) -> u32 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value > result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func max(first: u64, ...rest: u64) -> u64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value > result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func max(first: f32, ...rest: f32) -> f32 {
+func max[T](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {
@@ -135,74 +83,7 @@ func max(first: f32, ...rest: f32) -> f32 {
     return result
 }
 
-func max(first: f64, ...rest: f64) -> f64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value > result or result != result:
-                result = value
-            case result == 0 and value == 0:
-                result = result + value
-        }
-    }
-
-    return result
-}
-
-func min(first: i32, ...rest: i32) -> i32 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value < result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func min(first: i64, ...rest: i64) -> i64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value < result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func min(first: u32, ...rest: u32) -> u32 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value < result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func min(first: u64, ...rest: u64) -> u64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value < result:
-                result = value
-        }
-    }
-
-    return result
-}
-
-func min(first: f32, ...rest: f32) -> f32 {
+func min[T](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {
@@ -210,22 +91,8 @@ func min(first: f32, ...rest: f32) -> f32 {
             case value < result or result != result:
                 result = value
             case result == 0 and value == 0:
-                result = -(-result - value)
-        }
-    }
-
-    return result
-}
-
-func min(first: f64, ...rest: f64) -> f64 {
-    var result = first
-
-    for value in rest {
-        match {
-            case value < result or result != result:
-                result = value
-            case result == 0 and value == 0:
-                result = -(-result - value)
+                // The sum is negative for two negative zeros, the product for opposite signs
+                result = (result + value) * (result * value)
         }
     }
 

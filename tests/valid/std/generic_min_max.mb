@@ -1,0 +1,17 @@
+use max, min from math
+
+test "narrow min and max" {
+    let low: i8 = min(i8.MAX, i8.MIN)
+    let high: u16 = max(u16.MIN, u16.MAX)
+
+    assert(low == i8.MIN)
+    assert(high == u16.MAX)
+}
+
+test "explicit min and max" {
+    let low = min[f64](0.0, -0.0)
+    let high = max[f32](f32.NAN, 2.0)
+
+    assert(1.0 / low == f64.NEG_INFINITY)
+    assert(high == 2.0)
+}

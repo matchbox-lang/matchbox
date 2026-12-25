@@ -1,16 +1,16 @@
-use math
+use avg, max, min, sum from math
 
 test "integer literal mean" {
-    const MEAN = math.avg(1, 2)
+    const MEAN = avg(1, 2)
 
     assert(MEAN == 1.5)
 }
 
-test "floating extrema" {
-    let low = math.min(0.0, -0.0)
-    let high = math.max(-0.0, 0.0)
-    let minimum = math.min(f64.NAN, 3.0)
-    let maximum = math.max(4.0, f32.NAN)
+test "floating min and max" {
+    let low = min(0.0, -0.0)
+    let high = max(-0.0, 0.0)
+    let minimum = min(f64.NAN, 3.0)
+    let maximum = max(4.0, f32.NAN)
 
     assert(1.0 / low == f32.NEG_INFINITY)
     assert(1.0 / high == f32.INFINITY)
@@ -21,10 +21,10 @@ test "floating extrema" {
 test "negative zero aggregates" {
     let narrow: f32 = -0.0
     let wide: f64 = -0.0
-    let narrow_sum = math.sum(narrow)
-    let narrow_mean = math.avg(narrow)
-    let wide_sum = math.sum(wide, wide)
-    let wide_mean = math.avg(wide, wide)
+    let narrow_sum = sum(narrow)
+    let narrow_mean = avg(narrow)
+    let wide_sum = sum(wide, wide)
+    let wide_mean = avg(wide, wide)
 
     assert(1.0 / narrow_sum == f32.NEG_INFINITY)
     assert(1.0 / narrow_mean == f32.NEG_INFINITY)

@@ -1,4 +1,4 @@
-use Integer, Float from types
+use Integer, Float, Number from types
 
 func avg(a: f32, b: f32) -> f32 {
     return (a + b) / 2.0
@@ -203,7 +203,7 @@ func min[T: Float](first: T, ...rest: T) -> T {
 }
 
 func rad(degrees: f32) -> f32 {
-    return degrees * 0.01745329251994329577
+    return degrees * f32(0.01745329251994329577)
 }
 
 func rad(degrees: f64) -> f64 {

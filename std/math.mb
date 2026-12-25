@@ -91,7 +91,6 @@ func min[T](first: T, ...rest: T) -> T {
             case value < result or result != result:
                 result = value
             case result == 0 and value == 0:
-                // The sum is negative for two negative zeros, the product for opposite signs
                 result = (result + value) * (result * value)
         }
     }

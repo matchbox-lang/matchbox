@@ -217,7 +217,10 @@ size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination)
     }
 
     if (is_integer_type(source) && is_integer_type(destination)) {
-        return get_integer_type_size(destination);
+        size_t width = get_integer_type_size(destination);
+        bool changes_signedness = is_signed_integer_type(source) != is_signed_integer_type(destination);
+
+        return width + changes_signedness;
     }
 
     if (is_float_type(source)) {

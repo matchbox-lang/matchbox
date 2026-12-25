@@ -1,0 +1,33 @@
+use sum from math
+
+func select(value: u64) -> i32 {
+    return 1
+}
+
+func select(value: i64) -> i32 {
+    return 2
+}
+
+func select(value: i16) -> i32 {
+    return 3
+}
+
+test "integer overload priority" {
+    let byte: u8 = 1
+    let word: u32 = 1
+    let narrower = select(byte)
+    let unsigned = select(word)
+    let exact = select(i64.MAX)
+
+    assert(narrower == 3)
+    assert(unsigned == 1)
+    assert(exact == 2)
+}
+
+test "unsigned sums" {
+    let bytes: u32 = sum(u8.MAX, u8.MAX)
+    let words: u32 = sum(u16.MAX, u16.MAX)
+
+    assert(bytes == 510)
+    assert(words == 131070)
+}

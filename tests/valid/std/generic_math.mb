@@ -1,0 +1,25 @@
+use math
+
+test "generic clamp" {
+    let limited = math.clamp[u64](u64.MAX, 0, 42)
+
+    assert(limited == 42)
+}
+
+test "NaN as first argument" {
+    let low = math.min(f32.NAN, 2.0)
+    let high = math.max(f64.NAN, 3.0)
+
+    assert(low == 2.0)
+    assert(high == 3.0)
+}
+
+test "minimum zero signs" {
+    let both = math.min(-0.0, -0.0)
+    let reversed = math.min(-0.0, 0.0)
+    let positive = math.min(0.0, 0.0)
+
+    assert(1.0 / both == f32.NEG_INFINITY)
+    assert(1.0 / reversed == f32.NEG_INFINITY)
+    assert(1.0 / positive == f32.INFINITY)
+}

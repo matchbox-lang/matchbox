@@ -4,6 +4,7 @@
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/literal.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"

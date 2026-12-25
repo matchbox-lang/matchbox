@@ -1,4 +1,5 @@
 #include "compiler/analyzer/validation.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/query.h"
 #include "compiler/cleanup.h"
 #include "compiler/constant.h"

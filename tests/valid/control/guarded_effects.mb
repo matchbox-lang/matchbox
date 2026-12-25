@@ -1,0 +1,26 @@
+func increment(var value: ^i32) -> bool {
+    value += 1
+
+    return true
+}
+
+test "guard side effects" {
+    var value = 0
+
+    if value == 0 and increment(^value) {
+        value += value
+    }
+
+    assert(value == 2)
+}
+
+test "partial integer guard" {
+    var value = 0
+    var other = 3
+
+    if value == 0 or other == 0 {
+        value = value + other
+    }
+
+    assert(value == 3)
+}

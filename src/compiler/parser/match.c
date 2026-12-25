@@ -1,8 +1,7 @@
 #include "compiler/parser/match.h"
-#include "common/memory.h"
-#include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/match.h"
 #include "compiler/parser/control_flow.h"
 #include "compiler/parser/expression.h"
 #include "compiler/diagnostics.h"
@@ -89,9 +88,7 @@ static bool parse_match_arm(Parser* parser, ASTNode* ast)
 {
     consume(parser, TokenKeywordCase);
 
-    MatchArm* arm = allocate_zeroed_memory(1, sizeof(MatchArm));
-
-    push_vector_item(&ast->match.arms, arm);
+    MatchArm* arm = create_match_arm(ast);
 
     if (is_wildcard_token(parser->current_token)) {
         consume(parser, TokenIdentifier);

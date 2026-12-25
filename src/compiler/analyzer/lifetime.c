@@ -4,6 +4,7 @@
 #include "common/table.h"
 #include "common/vector.h"
 #include "compiler/analyzer/control_flow.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/predicate.h"
 #include "runtime/string_object.h"
 #include <string.h>

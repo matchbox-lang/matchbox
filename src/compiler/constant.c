@@ -235,6 +235,104 @@ static bool fold_integer_binary_value(TokenType operator_type, TypeKind kind,
     return true;
 }
 
+// Validate the entire condition even after finding the symbol, since other terms may have effects
+static bool find_integer_equality(const ASTNode* condition, const ASTNode* symbol, const ASTNode** literal)
+{
+    if (!condition || condition->type != ASTBinary) {
+        return false;
+    }
+
+    const ASTNode* left = condition->binary.left_expr;
+    const ASTNode* right = condition->binary.right_expr;
+
+    if (condition->binary.operator.type == TokenKeywordAnd) {
+        bool valid = find_integer_equality(left, symbol, literal);
+
+        return valid && find_integer_equality(right, symbol, literal);
+    }
+
+    if (condition->binary.operator.type != TokenEqualEqual) {
+        return false;
+    }
+
+    const ASTNode* name = left->type == ASTIdentifier ? left : right;
+    const ASTNode* number = name == left ? right : left;
+
+    if (name->type != ASTIdentifier || number->type != ASTInteger) {
+        return false;
+    }
+
+    Type type = get_node_representation(name);
+
+    if (!is_integer_type(type.kind)) {
+        return false;
+    }
+
+    if (name->identifier.symbol == symbol) {
+        *literal = number;
+    }
+
+    return true;
+}
+
+static bool guarded_integer_value(const ASTNode* condition, const ASTNode* symbol, uint64_t* value)
+{
+    const ASTNode* literal = NULL;
+    bool valid = find_integer_equality(condition, symbol, &literal);
+
+    if (!valid || !literal) {
+        return false;
+    }
+
+    return evaluate_integer_constant(literal, value);
+}
+
+static bool fold_guarded_arithmetic(TokenType operator, Type type, uint64_t left, uint64_t right, uint64_t* value)
+{
+    if (operator != TokenPlus && operator != TokenMinus && operator != TokenStar) {
+        return false;
+    }
+
+    bool folded = fold_integer_binary_value(operator, type.kind, left, right, value);
+    *value = normalize_integer_constant(*value, type);
+
+    return folded;
+}
+
+static bool evaluate_guarded_integer(const ASTNode* expression, const ASTNode* condition, uint64_t* value)
+{
+    Type type = get_node_representation(expression);
+
+    if (!is_integer_type(type.kind)) {
+        return false;
+    }
+
+    if (expression->type == ASTInteger) {
+        return evaluate_integer_constant(expression, value);
+    }
+
+    if (expression->type == ASTIdentifier) {
+        return guarded_integer_value(condition, expression->identifier.symbol, value);
+    }
+
+    if (expression->type != ASTBinary) {
+        return false;
+    }
+
+    uint64_t left;
+    uint64_t right;
+
+    if (!evaluate_guarded_integer(expression->binary.left_expr, condition, &left)) {
+        return false;
+    }
+
+    if (!evaluate_guarded_integer(expression->binary.right_expr, condition, &right)) {
+        return false;
+    }
+
+    return fold_guarded_arithmetic(expression->binary.operator.type, type, left, right, value);
+}
+
 static bool get_constant_comparison_operand(Type type, uint64_t integer, int64_t* value)
 {
     type = get_type_representation(type);
@@ -928,6 +1026,40 @@ bool evaluate_integer_constant(const ASTNode* ast, uint64_t* value)
     *value = normalize_integer_constant(*value, type);
 
     return evaluated;
+}
+
+bool is_redundant_integer_assignment(const ASTNode* assignment, const ASTNode* condition)
+{
+    if (assignment->type != ASTAssignment || assignment->assignment.initializes_binding) {
+        return false;
+    }
+
+    const ASTNode* symbol = assignment->assignment.symbol;
+
+    if (get_reference_type(symbol) != RefNone) {
+        return false;
+    }
+
+    uint64_t original;
+    uint64_t result;
+
+    if (!guarded_integer_value(condition, symbol, &original)) {
+        return false;
+    }
+
+    if (!evaluate_guarded_integer(assignment->assignment.expr, condition, &result)) {
+        return false;
+    }
+
+    if (assignment->assignment.operator.type == TokenEqual) {
+        return result == original;
+    }
+
+    TokenType operator = get_assignment_binary_token(assignment->assignment.operator.type);
+    Type type = get_node_representation(symbol);
+    bool folded = fold_guarded_arithmetic(operator, type, original, result, &result);
+
+    return folded && result == original;
 }
 
 bool validate_string_slice_constant(const ASTNode* ast)

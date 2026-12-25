@@ -4,6 +4,7 @@
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
+#include "compiler/ast/match.h"
 #include "compiler/scope.h"
 #include <stdint.h>
 

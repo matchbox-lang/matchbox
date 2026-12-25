@@ -7,6 +7,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -333,11 +334,68 @@ static void fold_conditional(ASTNode* ast)
     replace_ast_node(ast, replacement);
 }
 
+static void remove_integer_reads(ASTNode* expression)
+{
+    if (expression->type == ASTBinary) {
+        remove_integer_reads(expression->binary.left_expr);
+        remove_integer_reads(expression->binary.right_expr);
+
+        return;
+    }
+
+    if (is_identifier(expression) && is_binding_node(expression->identifier.symbol)) {
+        expression->identifier.symbol->binding.read_count--;
+    }
+}
+
+static bool remove_redundant_assignment(ASTNode* condition, ASTNode* branch)
+{
+    if (!condition || branch->type != ASTCompound || branch->compound.statements.count != 1) {
+        return false;
+    }
+
+    ASTNode* assignment = branch->compound.statements.data[0];
+
+    if (!is_redundant_integer_assignment(assignment, condition)) {
+        return false;
+    }
+
+    ASTNode* symbol = assignment->assignment.symbol;
+
+    if (is_binding_node(symbol)) {
+        symbol->binding.read_count--;
+    }
+
+    remove_integer_reads(condition);
+    remove_integer_reads(assignment->assignment.expr);
+    pop_vector_item(&branch->compound.statements);
+    free_ast_node(assignment);
+
+    return true;
+}
+
+static void simplify_conditional_statement(ASTNode* ast)
+{
+    if (ast->conditional.expression || ast->conditional.else_branch) {
+        return;
+    }
+
+    ASTNode* condition = ast->conditional.condition;
+
+    if (!remove_redundant_assignment(condition, ast->conditional.then_branch)) {
+        return;
+    }
+
+    ast->conditional.condition = create_boolean_node(ast->conditional.token, false);
+    free_ast_node(condition);
+}
+
 static void optimize_conditional(ASTNode* ast, bool fold)
 {
     optimize_node(ast->conditional.condition);
     optimize_conditional_branch(ast->conditional.then_branch);
     optimize_conditional_branch(ast->conditional.else_branch);
+    simplify_conditional_statement(ast);
 
     if (!fold) {
         return;
@@ -348,7 +406,7 @@ static void optimize_conditional(ASTNode* ast, bool fold)
 
 static void optimize_match_pattern(ASTNode* pattern)
 {
-    if (pattern->type != ASTBinary || pattern->binary.operator.type != TokenPipe) {
+    if (!is_match_alternative(pattern)) {
         optimize_node(pattern);
 
         return;
@@ -371,6 +429,15 @@ static void optimize_match_arm(MatchArm* arm)
     optimize_conditional_branch(arm->branch);
 }
 
+static bool simplify_last_match_arm(MatchArm* arm)
+{
+    if (arm->guard) {
+        return false;
+    }
+
+    return remove_redundant_assignment(arm->pattern, arm->branch);
+}
+
 static void optimize_match(ASTNode* ast)
 {
     if (ast->match.subject) {
@@ -383,6 +450,19 @@ static void optimize_match(ASTNode* ast)
         MatchArm* arm = get_vector_at(&ast->match.arms, i);
 
         optimize_match_arm(arm);
+    }
+
+    if (ast->match.expression || ast->match.subject) {
+        return;
+    }
+
+    // An earlier arm can still prevent later cases from running
+    Vector* arms = &ast->match.arms;
+
+    while (arms->count && simplify_last_match_arm(arms->data[arms->count - 1])) {
+        MatchArm* arm = pop_vector_item(arms);
+
+        free_match_arm(arm);
     }
 }
 

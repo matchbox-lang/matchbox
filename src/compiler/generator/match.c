@@ -1,7 +1,7 @@
 #include "compiler/generator/match.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
-#include "compiler/ast/control_flow.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/query.h"
 #include "compiler/generator/control_flow.h"
 #include "compiler/generator/emitter.h"

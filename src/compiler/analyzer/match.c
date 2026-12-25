@@ -4,38 +4,20 @@
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/ast/control_flow.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/query.h"
 #include "compiler/diagnostics.h"
 
-static void update_boolean_match_coverage(MatchArm* arm, bool* covers_false, bool* covers_true);
-
-static bool update_alternative_boolean_coverage(ASTNode* pattern, bool* covers_false, bool* covers_true)
+static void update_boolean_match_coverage(ASTNode* pattern, bool* covers_false, bool* covers_true)
 {
-    if (pattern->type != ASTBinary || pattern->binary.operator.type != TokenPipe) {
-        return false;
-    }
-
-    MatchArm left_arm = { .pattern = pattern->binary.left_expr };
-    MatchArm right_arm = { .pattern = pattern->binary.right_expr };
-    
-    update_boolean_match_coverage(&left_arm, covers_false, covers_true);
-    update_boolean_match_coverage(&right_arm, covers_false, covers_true);
-
-    return true;
-}
-
-static void update_boolean_match_coverage(MatchArm* arm, bool* covers_false, bool* covers_true)
-{
-    if (arm->guard) {
-        return;
-    }
-
-    ASTNode* pattern = arm->pattern;
     if (!pattern) {
         return;
     }
 
-    if (update_alternative_boolean_coverage(pattern, covers_false, covers_true)) {
+    if (is_match_alternative(pattern)) {
+        update_boolean_match_coverage(pattern->binary.left_expr, covers_false, covers_true);
+        update_boolean_match_coverage(pattern->binary.right_expr, covers_false, covers_true);
+
         return;
     }
 
@@ -73,7 +55,9 @@ static bool match_covers_both_booleans(ASTNode* ast)
 
     for (size_t i = 0; i < count; i++) {
         MatchArm* arm = get_vector_at(&ast->match.arms, i);
-        update_boolean_match_coverage(arm, &covers_false, &covers_true);
+        ASTNode* pattern = arm->guard ? NULL : arm->pattern;
+
+        update_boolean_match_coverage(pattern, &covers_false, &covers_true);
     }
 
     return covers_false && covers_true;
@@ -105,7 +89,7 @@ static void merge_match_branch_type(ASTNode* ast, Type branch_type, Type* result
 
 static void analyze_match_pattern_node(Analyzer* analyzer, ASTNode* ast, ASTNode* pattern)
 {
-    if (pattern->type == ASTBinary && pattern->binary.operator.type == TokenPipe) {
+    if (is_match_alternative(pattern)) {
         analyze_match_pattern_node(analyzer, ast, pattern->binary.left_expr);
         analyze_match_pattern_node(analyzer, ast, pattern->binary.right_expr);
 

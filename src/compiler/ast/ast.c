@@ -6,6 +6,7 @@
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
@@ -25,23 +26,6 @@ static void free_ast_node_vector(Vector* nodes)
     }
 
     free_vector(nodes);
-}
-
-static void free_match_arms(Vector* arms)
-{
-    size_t count = count_vector(arms);
-
-    for (size_t i = 0; i < count; i++) {
-        MatchArm* arm = get_vector_at(arms, i);
-
-        free_ast_node(arm->pattern);
-        free_ast_node(arm->binding);
-        free_ast_node(arm->guard);
-        free_ast_node(arm->branch);
-        free_memory(arm);
-    }
-
-    free_vector(arms);
 }
 
 static void free_tuple_dimensions(const TupleType* tuple)

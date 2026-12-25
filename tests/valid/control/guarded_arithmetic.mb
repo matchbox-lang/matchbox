@@ -1,0 +1,31 @@
+func combine[T](first: T, second: T) -> T {
+    var result = first
+
+    match {
+        case result == 0 and second == 0:
+            result = result + second
+    }
+
+    return result
+}
+
+test "guarded zero addition" {
+    let integer = combine(0, 0)
+    let positive = combine(-0.0, 0.0)
+
+    assert(integer == 0)
+    assert(1.0 / positive == f32.INFINITY)
+}
+
+test "first matching case" {
+    var value = 2
+
+    match {
+        case value == 2:
+            value *= 1
+        case _:
+            value = 0
+    }
+
+    assert(value == 2)
+}

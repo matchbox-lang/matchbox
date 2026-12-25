@@ -15,15 +15,6 @@ typedef struct FunctionEffects FunctionEffects;
 typedef struct Scope Scope;
 typedef struct StringObject StringObject;
 
-typedef struct MatchArm
-{
-    ASTNode* pattern;
-    ASTNode* binding;
-    ASTNode* guard;
-    Token guard_token;
-    ASTNode* branch;
-} MatchArm;
-
 typedef enum ASTNodeType
 {
     ASTArray,

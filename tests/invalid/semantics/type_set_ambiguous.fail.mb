@@ -1,0 +1,13 @@
+type Number = i32 | f64
+
+func check[T: Number](value: T) -> T {
+    return value
+}
+
+type Other = i32 | string
+
+func check[T: Other](value: T) -> T {
+    return value
+}
+
+let result = check(1)

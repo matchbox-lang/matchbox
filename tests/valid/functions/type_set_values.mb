@@ -1,0 +1,15 @@
+type Value = char | bool | string
+
+func identity[T: Value](value: T) -> T {
+    return value
+}
+
+test "non-numeric type set" {
+    let letter = identity('a')
+    let flag = identity(true)
+    let text = identity("hello")
+
+    assert(letter == 'a')
+    assert(flag)
+    assert(text == "hello")
+}

@@ -1,5 +1,6 @@
 #include "compiler/parser/type.h"
 #include "common/array_type.h"
+#include "common/memory.h"
 #include "common/tuple_type.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/parser/array.h"
@@ -25,6 +26,16 @@ static _Noreturn void expected_type_error(Token token)
     fatal_token_error(token, "", "Expected type but found ");
 }
 
+static bool parse_set_member(Parser* parser, Vector* members)
+{
+    ReferenceType reference;
+    Type* member = allocate_zeroed_memory(1, sizeof(Type));
+
+    push_vector_item(members, member);
+
+    return parse_declared_type(parser, member, &reference);
+}
+
 static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
 {
     if (is_end_of_file(parser)) {
@@ -33,14 +44,40 @@ static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
 
     consume(parser, TokenEqual);
 
-    return parse_declared_type(parser, &ast->type_declaration.type_id, &ast->type_declaration.reference_type);
+    Type* type = &ast->type_declaration.type_id;
+    ReferenceType* reference = &ast->type_declaration.reference_type;
+    bool complete = parse_declared_type(parser, type, reference);
+
+    if (!complete || parser->current_token.type != TokenPipe) {
+        return complete;
+    }
+
+    if (!ast->type_declaration.nominal || ast->type_declaration.bindings.names.count) {
+        semantic_error("Type sets require a non-generic type declaration", ast->type_declaration.token);
+    }
+
+    Vector* members = &ast->type_declaration.terms;
+    Type* first = allocate_memory(sizeof(Type));
+
+    *first = *type;
+    *type = (Type){0};
+    *reference = RefNone;
+
+    push_vector_item(members, first);
+
+    while (complete && parser->current_token.type == TokenPipe) {
+        consume(parser, TokenPipe);
+        complete = parse_set_member(parser, members);
+    }
+
+    return complete;
 }
 
 static bool parse_type_declaration_definition(Parser* parser, ASTNode* ast)
 {
     consume(parser, TokenIdentifier);
 
-    if (!parse_generic_type_names(parser, &ast->type_declaration.bindings.names)) {
+    if (!parse_generic_type_names(parser, &ast->type_declaration.bindings.names, NULL)) {
         return false;
     }
 

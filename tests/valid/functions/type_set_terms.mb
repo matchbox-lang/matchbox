@@ -1,0 +1,34 @@
+alias Pair = (i32, i32)
+alias View = &i32[]
+
+type Id[T] = T
+type Value = Pair | Id[string] | i32[2] | View
+
+func second[A, B: Value](first: A, value: B) -> B {
+    return value
+}
+
+test "type set members" {
+    let pair = second(1, (2, 3))
+    let id = Id[string]("ok")
+    let result = second(false, id)
+    let values: i32[2] = [4, 5]
+    let array = second(2, values)
+    let text = string(result)
+
+    assert(pair == (2, 3))
+    assert(text == "ok")
+    assert(array[1] == 5)
+}
+
+func size[T: Value](value: &T) {
+    return len(value)
+}
+
+test "slice member" {
+    let items = [1, 2]
+    let view: View = &items
+    let count = size(view)
+
+    assert(count == 2)
+}

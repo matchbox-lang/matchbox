@@ -5,6 +5,7 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/function.h"
+#include "compiler/analyzer/type_declaration.h"
 #include "compiler/ast/generic.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/query.h"
@@ -401,6 +402,13 @@ static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, s
         *uninferred = candidate->function_definition.generics->bindings.names.data[index];
     }
 
+    Vector* constraints = &candidate->function_definition.generics->constraints;
+    GenericConstraint* constraint = get_vector_at(constraints, index);
+
+    if (constraint && !type_set_contains(&constraint->declaration->type_declaration.terms, *type)) {
+        return false;
+    }
+
     return is_concrete_type_argument(type);
 }
 
@@ -585,12 +593,24 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
     return specialization;
 }
 
+static void resolve_constraint(Analyzer* analyzer, GenericConstraint* constraint)
+{
+    if (constraint) {
+        constraint->declaration = resolve_type_set(analyzer, constraint->name);
+    }
+}
+
 void register_generic_function(Analyzer* analyzer, ASTNode* ast)
 {
     Scope* parameters = create_scope(NULL);
     Vector* params = &ast->function_definition.params;
     bool has_default = false;
     bool defer_defaults = has_named_generic_parameter(ast);
+    Vector* constraints = &ast->function_definition.generics->constraints;
+
+    for (size_t i = 0; i < constraints->count; i++) {
+        resolve_constraint(analyzer, constraints->data[i]);
+    }
 
     for (size_t i = 0; i < params->count; i++) {
         ASTNode* parameter = params->data[i];

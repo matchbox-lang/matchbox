@@ -1,0 +1,10 @@
+type Number = i32 | f64
+
+func check[T: Number](value: T) -> T {
+    return value
+}
+
+type Id = i32
+
+let id = Id(1)
+let result = check(id)

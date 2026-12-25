@@ -3,9 +3,16 @@
 
 #include "compiler/ast/ast.h"
 
+typedef struct GenericConstraint
+{
+    Token name;
+    ASTNode* declaration;
+} GenericConstraint;
+
 struct GenericFunction
 {
     GenericBindings bindings;
+    Vector constraints;
     Token source;
     ASTNode* template;
     ASTNode* specializations;

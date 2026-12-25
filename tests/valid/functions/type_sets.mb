@@ -1,0 +1,26 @@
+type Number = Integer | Float
+type Integer = i32 | i64
+type Float = f32 | f64
+
+func category[T: Integer](value: T) -> i32 {
+    return 1
+}
+
+func category[T: Float](value: T) -> i32 {
+    return 2
+}
+
+func add[T: Number](a: T, b: T) -> T {
+    return a + b
+}
+
+test "type set overloads" {
+    let integer = category(4)
+    let floating = category[f64](4)
+    let wide: i64 = 5
+    let total = add(1, wide)
+
+    assert(integer == 1)
+    assert(floating == 2)
+    assert(total == 6)
+}

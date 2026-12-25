@@ -1,0 +1,7 @@
+type Number = i32 | f64
+
+func check[T: Number](value: T) -> T {
+    return value
+}
+
+let result = check[bool](true)

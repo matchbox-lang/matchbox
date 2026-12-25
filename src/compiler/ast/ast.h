@@ -328,6 +328,7 @@ typedef struct ASTNode
             GenericBindings bindings;
             ReferenceType reference_type;
             Scope* scope;
+            Vector terms;
             bool resolving;
             bool resolved;
             bool nominal;

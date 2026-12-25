@@ -89,7 +89,20 @@ static bool parse_type_argument(Parser* parser, Vector* types)
     return true;
 }
 
-static bool parse_generic_name(Parser* parser, Vector* names)
+static void record_constraint(Parser* parser, Vector* constraints, size_t index)
+{
+    if (parser->generic_bindings->arguments.count) {
+        return;
+    }
+
+    GenericConstraint* constraint = allocate_zeroed_memory(1, sizeof(GenericConstraint));
+    constraint->name = parser->previous_token;
+
+    resize_vector(constraints, index + 1);
+    set_vector_at(constraints, index, constraint);
+}
+
+static bool parse_generic_name(Parser* parser, Vector* names, Vector* constraints)
 {
     Token token = parser->current_token;
 
@@ -102,6 +115,12 @@ static bool parse_generic_name(Parser* parser, Vector* names)
     }
 
     append_token_name(names, token);
+
+    if (constraints && parser->current_token.type == TokenColon) {
+        consume(parser, TokenColon);
+        consume_identifier(parser);
+        record_constraint(parser, constraints, index);
+    }
 
     if (parser->current_token.type == TokenComma) {
         consume(parser, TokenComma);
@@ -133,10 +152,12 @@ bool is_type_argument_list(Parser* parser)
 
 bool parse_generic_names(Parser* parser, ASTNode* ast)
 {
-    return parse_generic_type_names(parser, &ast->function_definition.generics->bindings.names);
+    GenericFunction* function = ast->function_definition.generics;
+
+    return parse_generic_type_names(parser, &function->bindings.names, &function->constraints);
 }
 
-bool parse_generic_type_names(Parser* parser, Vector* names)
+bool parse_generic_type_names(Parser* parser, Vector* names, Vector* constraints)
 {
     if (parser->current_token.type != TokenLsquare) {
         return true;
@@ -149,7 +170,7 @@ bool parse_generic_type_names(Parser* parser, Vector* names)
     }
 
     while (!is_end_of_file(parser) && parser->current_token.type != TokenRsquare) {
-        parse_generic_name(parser, names);
+        parse_generic_name(parser, names, constraints);
     }
 
     if (is_end_of_file(parser)) {

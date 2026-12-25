@@ -214,6 +214,13 @@ static void resolve_named_type_arguments(Analyzer* analyzer, Parser* parser, con
     }
 }
 
+static void require_value_type(ASTNode* declaration, Token token)
+{
+    if (declaration->type_declaration.terms.count) {
+        semantic_token_error("Type set cannot be used as a value type: ", token);
+    }
+}
+
 static void resolve_constructor_declaration(Analyzer* analyzer, ASTNode* ast, ASTNode* declaration, size_t count)
 {
     Token token = ast->function_call.token;
@@ -222,6 +229,7 @@ static void resolve_constructor_declaration(Analyzer* analyzer, ASTNode* ast, AS
         semantic_token_error("Incorrect type argument count for type ", token);
     }
 
+    require_value_type(declaration, token);
     resolve_type_declaration(analyzer, declaration);
 
     bool reference = declaration->type_declaration.reference_type != RefNone;
@@ -280,6 +288,57 @@ static void resolve_named_type_reference(ASTNode* declaration, Type type, Refere
     *reference = target;
 }
 
+static void add_set_member(Vector* members, Type type)
+{
+    if (type_set_contains(members, type)) {
+        return;
+    }
+
+    Type* member = allocate_memory(sizeof(Type));
+    *member = type;
+
+    push_vector_item(members, member);
+}
+
+static void resolve_set_member(Analyzer* analyzer, Vector* members, Type* type)
+{
+    ASTNode* set = NULL;
+
+    if (type->kind == TypeNamed && !type->named->suffix.chars) {
+        set = find_type_declaration(analyzer, type->named->token);
+    }
+
+    if (!set || !set->type_declaration.terms.count) {
+        ReferenceType reference = RefNone;
+
+        resolve_named_type(analyzer, type, &reference);
+        resolve_type(analyzer, type);
+        add_set_member(members, *type);
+
+        return;
+    }
+
+    resolve_type_declaration(analyzer, set);
+
+    Vector* nested = &set->type_declaration.terms;
+
+    for (size_t i = 0; i < nested->count; i++) {
+        add_set_member(members, *(Type*)nested->data[i]);
+    }
+}
+
+static void resolve_set_members(Analyzer* analyzer, Vector* members)
+{
+    Vector resolved = {0};
+
+    for (size_t i = 0; i < members->count; i++) {
+        resolve_set_member(analyzer, &resolved, members->data[i]);
+    }
+
+    free_type_argument_vector(members);
+    *members = resolved;
+}
+
 void register_type_declarations(Analyzer* analyzer, Vector* nodes, size_t start)
 {
     for (size_t i = start; i < nodes->count; i++) {
@@ -326,6 +385,8 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
 
     const NamedType* named = type->named;
     ASTNode* declaration = find_type_declaration(analyzer, named->token);
+    require_value_type(declaration, named->token);
+
     Parser parser = {0};
     Vector arguments;
 
@@ -354,12 +415,18 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
     ast->type_declaration.resolving = true;
     analyzer->current_scope = ast->type_declaration.scope;
 
-    resolve_named_type(analyzer, &ast->type_declaration.type_id, &ast->type_declaration.reference_type);
-    resolve_type(analyzer, &ast->type_declaration.type_id);
+    Vector* members = &ast->type_declaration.terms;
+
+    if (members->count) {
+        resolve_set_members(analyzer, members);
+    } else {
+        resolve_named_type(analyzer, &ast->type_declaration.type_id, &ast->type_declaration.reference_type);
+        resolve_type(analyzer, &ast->type_declaration.type_id);
+    }
 
     analyzer->current_scope = previous;
 
-    if (ast->type_declaration.nominal) {
+    if (ast->type_declaration.nominal && !members->count) {
         size_t count = ast->type_declaration.bindings.names.count;
 
         ast->type_declaration.type_id = add_nominal_type(
@@ -370,4 +437,28 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
 
     ast->type_declaration.resolving = false;
     ast->type_declaration.resolved = true;
+}
+
+ASTNode* resolve_type_set(Analyzer* analyzer, Token name)
+{
+    ASTNode* set = find_type_declaration(analyzer, name);
+
+    if (!set->type_declaration.terms.count) {
+        semantic_token_error("Expected type set: ", name);
+    }
+
+    resolve_type_declaration(analyzer, set);
+
+    return set;
+}
+
+bool type_set_contains(const Vector* members, Type type)
+{
+    size_t i = 0;
+
+    while (i < members->count && !types_equal(*(Type*)members->data[i], type)) {
+        i++;
+    }
+
+    return i < members->count;
 }

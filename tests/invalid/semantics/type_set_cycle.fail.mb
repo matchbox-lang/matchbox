@@ -1,0 +1,2 @@
+type A = B | bool
+type B = i32 | A

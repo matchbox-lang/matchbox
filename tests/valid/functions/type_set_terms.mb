@@ -8,7 +8,7 @@ func second[A, B: Value](first: A, value: B) -> B {
     return value
 }
 
-test "type set members" {
+test "type set terms" {
     let pair = second(1, (2, 3))
     let id = Id[string]("ok")
     let result = second(false, id)

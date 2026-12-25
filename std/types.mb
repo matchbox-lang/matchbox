@@ -1,0 +1,7 @@
+type SignedInteger = i8 | i16 | i32 | i64 | isize
+type UnsignedInteger = u8 | u16 | u32 | u64 | usize
+
+type Integer = SignedInteger | UnsignedInteger
+type Float = f32 | f64
+
+type Number = Integer | Float

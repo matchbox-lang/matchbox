@@ -1,3 +1,5 @@
+use Integer, Float from types
+
 func avg(a: f32, b: f32) -> f32 {
     return (a + b) / 2.0
 }
@@ -76,7 +78,27 @@ func lerp(start: f64, finish: f64, t: f64) -> f64 {
     return start + (finish - start) * t
 }
 
-func max[T](a: T, b: T) -> T {
+func max[T: Integer](a: T, b: T) -> T {
+    if a > b {
+        return a
+    }
+
+    return b
+}
+
+func max[T: Integer](first: T, ...rest: T) -> T {
+    var result = first
+
+    for value in rest {
+        if value > result {
+            result = value
+        }
+    }
+
+    return result
+}
+
+func max[T: Float](a: T, b: T) -> T {
     if b > a {
         return b
     }
@@ -85,31 +107,60 @@ func max[T](a: T, b: T) -> T {
         return b
     }
 
-    var result = a
-
-    if result == 0 and b == 0 {
-        result = result + b
+    if a == 0 and b == 0 {
+        return a + b
     }
 
-    return result
+    return a
 }
 
-func max[T](first: T, ...rest: T) -> T {
+func max[T: Float](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {
-        match {
-            case value > result or result != result:
-                result = value
-            case result == 0 and value == 0:
-                result = result + value
+        if value > result {
+            result = value
+            continue
+        }
+
+        if result != result {
+            result = value
+            continue
+        }
+
+        if result != 0 {
+            continue
+        }
+
+        if value == 0 {
+            result = result + value
         }
     }
 
     return result
 }
 
-func min[T](a: T, b: T) -> T {
+func min[T: Integer](a: T, b: T) -> T {
+    if a < b {
+        return a
+    }
+
+    return b
+}
+
+func min[T: Integer](first: T, ...rest: T) -> T {
+    var result = first
+
+    for value in rest {
+        if value < result {
+            result = value
+        }
+    }
+
+    return result
+}
+
+func min[T: Float](a: T, b: T) -> T {
     if b < a {
         return b
     }
@@ -118,24 +169,33 @@ func min[T](a: T, b: T) -> T {
         return b
     }
 
-    var result = a
-
-    if result == 0 and b == 0 {
-        result = (result + b) * (result * b)
+    if a == 0 and b == 0 {
+        return -(-a - b)
     }
 
-    return result
+    return a
 }
 
-func min[T](first: T, ...rest: T) -> T {
+func min[T: Float](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {
-        match {
-            case value < result or result != result:
-                result = value
-            case result == 0 and value == 0:
-                result = (result + value) * (result * value)
+        if value < result {
+            result = value
+            continue
+        }
+
+        if result != result {
+            result = value
+            continue
+        }
+
+        if result != 0 {
+            continue
+        }
+
+        if value == 0 {
+            result = -(-result - value)
         }
     }
 

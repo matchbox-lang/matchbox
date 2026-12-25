@@ -750,9 +750,7 @@ bool function_accepts_argument_count(const ASTNode* function, size_t count)
     const Vector* params = &function->function_definition.params;
 
     if (count > params->count) {
-        ASTNode* last = get_vector_at(params, params->count - 1);
-
-        return last && last->parameter.variadic;
+        return has_variadic_parameter(params);
     }
 
     if (count == params->count) {
@@ -858,6 +856,17 @@ static void initialize_destructured_binding(ASTNode* group, ASTNode* source, AST
 
     wrap_destructured_constant(binding, token);
     push_vector_item(&group->compound.statements, binding);
+}
+
+bool has_variadic_parameter(const Vector* params)
+{
+    if (!params || !params->count) {
+        return false;
+    }
+
+    ASTNode* last = params->data[params->count - 1];
+
+    return last->parameter.variadic;
 }
 
 void initialize_destructuring(ASTNode* group, ASTNode* source)

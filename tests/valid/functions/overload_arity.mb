@@ -1,0 +1,52 @@
+func choose(a: i32, b: i32) -> i32 {
+    return 1
+}
+
+func choose(first: i32, ...rest: i32) -> i32 {
+    return 2
+}
+
+func select[T](first: T, ...rest: T) -> i32 {
+    return 3
+}
+
+func select[T](a: T, b: T) -> i32 {
+    return 4
+}
+
+test "fixed arity breaks ties" {
+    let pair = choose(1, 2)
+    let single = choose(1)
+    let generic_pair = select(1, 2)
+    let many = select(1, 2, 3)
+
+    assert(pair == 1)
+    assert(single == 2)
+    assert(generic_pair == 4)
+    assert(many == 3)
+}
+
+func prefer(value: i64) -> i32 {
+    return 1
+}
+
+func prefer(...values: i32) -> i32 {
+    return 2
+}
+
+func prefer[T](a: T, b: T) -> i32 {
+    return 3
+}
+
+test "conversion cost precedes arity" {
+    let value: i32 = 1
+    let result = prefer(value)
+
+    assert(result == 2)
+}
+
+test "arity precedes generic preference" {
+    let pair = prefer(1, 2)
+
+    assert(pair == 3)
+}

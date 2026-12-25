@@ -1,3 +1,7 @@
+func avg(a: f32, b: f32) -> f32 {
+    return (a + b) / 2.0
+}
+
 func avg(first: f32, ...rest: f32) -> f32 {
     let count = len(rest) + 1
     var result = first
@@ -7,6 +11,10 @@ func avg(first: f32, ...rest: f32) -> f32 {
     }
 
     return result / f32(count)
+}
+
+func avg(a: f64, b: f64) -> f64 {
+    return (a + b) / 2.0
 }
 
 func avg(first: f64, ...rest: f64) -> f64 {
@@ -68,6 +76,24 @@ func lerp(start: f64, finish: f64, t: f64) -> f64 {
     return start + (finish - start) * t
 }
 
+func max[T](a: T, b: T) -> T {
+    if b > a {
+        return b
+    }
+
+    if a != a {
+        return b
+    }
+
+    var result = a
+
+    if result == 0 and b == 0 {
+        result = result + b
+    }
+
+    return result
+}
+
 func max[T](first: T, ...rest: T) -> T {
     var result = first
 
@@ -78,6 +104,24 @@ func max[T](first: T, ...rest: T) -> T {
             case result == 0 and value == 0:
                 result = result + value
         }
+    }
+
+    return result
+}
+
+func min[T](a: T, b: T) -> T {
+    if b < a {
+        return b
+    }
+
+    if a != a {
+        return b
+    }
+
+    var result = a
+
+    if result == 0 and b == 0 {
+        result = (result + b) * (result * b)
     }
 
     return result
@@ -170,6 +214,10 @@ func square[T](value: T) -> T {
     return value * value
 }
 
+func sum(a: i32, b: i32) -> i32 {
+    return a + b
+}
+
 func sum(first: i32, ...rest: i32) -> i32 {
     var result = first
 
@@ -178,6 +226,10 @@ func sum(first: i32, ...rest: i32) -> i32 {
     }
 
     return result
+}
+
+func sum(a: i64, b: i64) -> i64 {
+    return a + b
 }
 
 func sum(first: i64, ...rest: i64) -> i64 {
@@ -190,6 +242,10 @@ func sum(first: i64, ...rest: i64) -> i64 {
     return result
 }
 
+func sum(a: u32, b: u32) -> u32 {
+    return a + b
+}
+
 func sum(first: u32, ...rest: u32) -> u32 {
     var result = first
 
@@ -198,6 +254,10 @@ func sum(first: u32, ...rest: u32) -> u32 {
     }
 
     return result
+}
+
+func sum(a: u64, b: u64) -> u64 {
+    return a + b
 }
 
 func sum(first: u64, ...rest: u64) -> u64 {
@@ -210,6 +270,10 @@ func sum(first: u64, ...rest: u64) -> u64 {
     return result
 }
 
+func sum(a: f32, b: f32) -> f32 {
+    return a + b
+}
+
 func sum(first: f32, ...rest: f32) -> f32 {
     var result = first
 
@@ -218,6 +282,10 @@ func sum(first: f32, ...rest: f32) -> f32 {
     }
 
     return result
+}
+
+func sum(a: f64, b: f64) -> f64 {
+    return a + b
 }
 
 func sum(first: f64, ...rest: f64) -> f64 {

@@ -392,17 +392,6 @@ static void compile_variadic_arguments(Compiler* compiler, Vector* args, Vector*
     compile_variadic_elements(compiler, args, fixed_count, type, buffer);
 }
 
-static bool has_variadic_parameter(Vector* params)
-{
-    if (!params || !params->count) {
-        return false;
-    }
-
-    ASTNode* last = params->data[params->count - 1];
-
-    return last->parameter.variadic;
-}
-
 static bool compile_fixed_arguments(Compiler* compiler, Vector* args, Vector* params)
 {
     Vector* layout = params ? params : args;

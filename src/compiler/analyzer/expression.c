@@ -48,6 +48,13 @@ static void apply_binary_float_literal_types(ASTNode* left, ASTNode* right)
     apply_literal_type(right, type);
 }
 
+static void apply_exact_float_type(ASTNode* expression, ASTNode* literal, Type type)
+{
+    if (literal && integer_literal_fits_float(literal->integer_literal.value, type)) {
+        apply_integer_literal_type(expression, type);
+    }
+}
+
 static void apply_binary_integer_literal_types(ASTNode* left, ASTNode* right)
 {
     Type left_type = get_node_data_type(left);
@@ -57,6 +64,19 @@ static void apply_binary_integer_literal_types(ASTNode* left, ASTNode* right)
     bool negative;
     ASTNode* left_literal = get_integer_literal(left, &negative);
     ASTNode* right_literal = get_integer_literal(right, &negative);
+
+    if (is_float_type(left_type.kind) && is_integer_type(right_type.kind)) {
+        apply_exact_float_type(right, right_literal, left_type);
+
+        return;
+    }
+
+    if (is_float_type(right_type.kind) && is_integer_type(left_type.kind)) {
+        apply_exact_float_type(left, left_literal, right_type);
+
+        return;
+    }
+
     bool same_signedness = is_signed_integer_type(left_type_base.kind) == is_signed_integer_type(right_type_base.kind);
     bool widen_left = same_signedness && can_implicitly_widen_integer(left_type_base.kind, right_type_base.kind);
 

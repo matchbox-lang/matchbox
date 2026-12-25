@@ -387,6 +387,7 @@ ASTNode* get_function_analysis_body(const ASTNode* function);
 ReferenceType get_parameter_argument_reference(ASTNode* parameter);
 Type get_parameter_argument_type(ASTNode* parameter);
 StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index);
+bool has_variadic_parameter(const Vector* params);
 void initialize_destructuring(ASTNode* group, ASTNode* source);
 void initialize_function_generics(ASTNode* function, GenericBindings* parent, Vector* types, Token source);
 bool is_function_specialization(const ASTNode* function);

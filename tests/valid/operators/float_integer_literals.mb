@@ -1,0 +1,19 @@
+test "exact integer operands" {
+    let value: f32 = 0.5
+    let sum: f32 = value + 1
+    let product: f32 = -2 * value
+    let difference: f32 = 16777218 - value
+
+    assert(sum == 1.5)
+    assert(product == -1.0)
+    assert(difference == 16777218.0)
+}
+
+test "inexact integer operands" {
+    let value: f32 = 16777216.0
+    let difference = 16777217 - value
+
+    assert(value != 16777217)
+    assert(16777217 > value)
+    assert(difference == 1.0)
+}

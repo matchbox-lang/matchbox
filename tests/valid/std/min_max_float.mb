@@ -1,0 +1,25 @@
+use max, min from math
+
+test "two NaNs" {
+    let low = min(f32.NAN, f32.NAN)
+    let high = max(f64.NAN, f64.NAN)
+
+    assert(low != low)
+    assert(high != high)
+}
+
+test "maximum zero signs" {
+    let both = max(-0.0, -0.0)
+    let reversed = max(0.0, -0.0)
+
+    assert(1.0 / both == f32.NEG_INFINITY)
+    assert(1.0 / reversed == f32.INFINITY)
+}
+
+test "variadic zero signs with NaN" {
+    let low = min(f64.NAN, 0.0, -0.0)
+    let high = max(-0.0, f32.NAN, 0.0)
+
+    assert(1.0 / low == f64.NEG_INFINITY)
+    assert(1.0 / high == f32.INFINITY)
+}

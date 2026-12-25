@@ -312,6 +312,21 @@ static bool in_declaring_file(Analyzer* analyzer, ASTNode* function)
     return owner->function_scope == current->function_scope;
 }
 
+static int compare_overload_priority(const ASTNode* candidate, const ASTNode* best)
+{
+    bool variadic = has_variadic_parameter(&candidate->function_definition.params);
+    bool best_variadic = has_variadic_parameter(&best->function_definition.params);
+
+    if (variadic != best_variadic) {
+        return variadic ? -1 : 1;
+    }
+
+    bool generic = is_function_specialization(candidate);
+    bool best_generic = is_function_specialization(best);
+
+    return best_generic - generic;
+}
+
 static ASTNode* consider_function_overload(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, ASTNode* best,
     size_t* best_cost, bool* ambiguous, Token** uninferred)
 {
@@ -333,16 +348,15 @@ static ASTNode* consider_function_overload(Analyzer* analyzer, ASTNode* caller, 
         return best;
     }
 
-    bool generic = is_function_specialization(candidate);
-    bool best_generic = best && is_function_specialization(best);
+    int priority = cost == *best_cost ? compare_overload_priority(candidate, best) : 1;
 
-    if (cost == *best_cost && generic && !best_generic) {
+    if (priority < 0) {
         discard_generic_candidate(candidate);
 
         return best;
     }
 
-    *ambiguous = cost == *best_cost && generic == best_generic;
+    *ambiguous = priority == 0;
     *best_cost = cost;
 
     discard_generic_candidate(best);

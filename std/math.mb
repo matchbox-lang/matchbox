@@ -30,7 +30,7 @@ func avg(first: f64, ...rest: f64) -> f64 {
     return result / f64(count)
 }
 
-func clamp[T](value: T, min: T, max: T) -> T {
+func clamp[T: Number](value: T, min: T, max: T) -> T {
     if value < min {
         return min
     }

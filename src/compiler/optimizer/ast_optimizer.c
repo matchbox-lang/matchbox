@@ -90,14 +90,101 @@ static bool fold_concatenation(ASTNode* ast)
     return true;
 }
 
+static bool get_self_comparison_result(TokenType operator, ConstantValue* value)
+{
+    switch (operator) {
+        case TokenEqualEqual:
+        case TokenLessEqual:
+        case TokenGreaterEqual:
+            value->integer = 1;
+
+            return true;
+        case TokenNotEqual:
+        case TokenLess:
+        case TokenGreater:
+        case TokenSpaceship:
+            value->integer = 0;
+
+            return true;
+        default:
+            return false;
+    }
+}
+
+static bool fold_integer_self_comparison(ASTNode* ast, ConstantValue* value)
+{
+    ASTNode* left = ast->binary.left_expr;
+    ASTNode* right = ast->binary.right_expr;
+
+    if (!is_identifier(left) || !is_identifier(right)) {
+        return false;
+    }
+
+    ASTNode* symbol = left->identifier.symbol;
+
+    if (!symbol || symbol != right->identifier.symbol) {
+        return false;
+    }
+
+    Type type = get_node_representation(left);
+
+    if (!is_integer_type(type.kind)) {
+        return false;
+    }
+
+    if (!get_self_comparison_result(ast->binary.operator.type, value)) {
+        return false;
+    }
+
+    if (is_binding_node(symbol)) {
+        symbol->binding.read_count -= 2;
+    }
+
+    return true;
+}
+
+static bool fold_logical_identity(ASTNode* ast)
+{
+    TokenType operator = ast->binary.operator.type;
+
+    if (!is_logical_token(operator) || ast->binary.type_id.kind != TypeBool) {
+        return false;
+    }
+
+    ASTNode* literal = ast->binary.right_expr;
+    ASTNode* expression = ast->binary.left_expr;
+
+    if (literal->type != ASTBoolean) {
+        literal = ast->binary.left_expr;
+        expression = ast->binary.right_expr;
+    }
+
+    bool identity = operator == TokenKeywordAnd;
+
+    if (literal->type != ASTBoolean || literal->boolean_literal.value != identity) {
+        return false;
+    }
+
+    Type type = get_node_data_type(expression);
+
+    if (type.kind != TypeBool || get_reference_type(expression) != RefNone) {
+        return false;
+    }
+
+    free_ast_node(literal);
+    replace_ast_node(ast, expression);
+
+    return true;
+}
+
 static void fold_binary(ASTNode* ast)
 {
-    if (fold_concatenation(ast)) {
+    if (fold_concatenation(ast) || fold_logical_identity(ast)) {
         return;
     }
 
     ConstantValue value = {0};
-    bool constant = evaluate_constant(ast, &value);
+    bool constant = fold_integer_self_comparison(ast, &value) || evaluate_constant(ast, &value);
 
     if (!constant) {
         return;

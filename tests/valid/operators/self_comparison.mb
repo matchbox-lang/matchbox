@@ -1,0 +1,33 @@
+func different[T](value: T) -> bool {
+    return value != value
+}
+
+func next_value(var counter: ^i32) -> i32 {
+    let result = counter + 1
+    counter = result
+
+    return result
+}
+
+test "numeric self comparisons" {
+    let integer = different(i64.MIN)
+    let nan = different(f64.NAN)
+    var value = u32.MAX
+
+    assert(not integer)
+    assert(nan)
+    assert(value == value)
+    assert(value <= value)
+    assert(value >= value)
+    assert(not (value < value))
+    assert(not (value > value))
+    assert((value <=> value) == 0)
+}
+
+test "repeated calls" {
+    var counter = 0
+    let changed = next_value(^counter) != next_value(^counter)
+
+    assert(changed)
+    assert(counter == 2)
+}

@@ -30,13 +30,13 @@ func avg(first: f64, ...rest: f64) -> f64 {
     return result / f64(count)
 }
 
-func clamp[T](value: T, low: T, high: T) -> T {
-    if value < low {
-        return low
+func clamp[T](value: T, min: T, max: T) -> T {
+    if value < min {
+        return min
     }
 
-    if value > high {
-        return high
+    if value > max {
+        return max
     }
 
     return value
@@ -54,28 +54,28 @@ func deg(radians: f64) -> f64 {
     return radians * 57.2957795130823208768
 }
 
-func ilerp(start: f32, finish: f32, value: f32) -> f32 {
-    if start == finish {
+func ilerp(a: f32, b: f32, value: f32) -> f32 {
+    if a == b {
         return 0.0
     }
 
-    return (value - start) / (finish - start)
+    return (value - a) / (b - a)
 }
 
-func ilerp(start: f64, finish: f64, value: f64) -> f64 {
-    if start == finish {
+func ilerp(a: f64, b: f64, value: f64) -> f64 {
+    if a == b {
         return 0.0
     }
 
-    return (value - start) / (finish - start)
+    return (value - a) / (b - a)
 }
 
-func lerp(start: f32, finish: f32, t: f32) -> f32 {
-    return start + (finish - start) * t
+func lerp(a: f32, b: f32, t: f32) -> f32 {
+    return a + (b - a) * t
 }
 
-func lerp(start: f64, finish: f64, t: f64) -> f64 {
-    return start + (finish - start) * t
+func lerp(a: f64, b: f64, t: f64) -> f64 {
+    return a + (b - a) * t
 }
 
 func max[T: Integer](a: T, b: T) -> T {
@@ -203,15 +203,11 @@ func min[T: Float](first: T, ...rest: T) -> T {
 }
 
 func rad(degrees: f32) -> f32 {
-    const FACf32OR: f32 = 0.01745329251994329577
-
-    return degrees * FACf32OR
+    return degrees * 0.01745329251994329577
 }
 
 func rad(degrees: f64) -> f64 {
-    const FACf64OR: f64 = 0.01745329251994329577
-
-    return degrees * FACf64OR
+    return degrees * 0.01745329251994329577
 }
 
 func sign(value: i32) -> i32 {

@@ -42,6 +42,24 @@ func clamp[T: Number](value: T, min: T, max: T) -> T {
     return value
 }
 
+func copysign(value: f32, source: f32) -> f32 {
+    let bits: u32 = bitcast(value)
+    let source_bits: u32 = bitcast(source)
+    let magnitude = bits & 0x7FFFFFFF
+    let sign = source_bits & 0x80000000
+
+    return bitcast(magnitude | sign)
+}
+
+func copysign(value: f64, source: f64) -> f64 {
+    let bits: u64 = bitcast(value)
+    let source_bits: u64 = bitcast(source)
+    let magnitude = bits & 0x7FFFFFFFFFFFFFFF
+    let sign = source_bits & 0x8000000000000000
+
+    return bitcast(magnitude | sign)
+}
+
 func cube[T](value: T) -> T {
     return value * value * value
 }
@@ -68,6 +86,62 @@ func ilerp(a: f64, b: f64, value: f64) -> f64 {
     }
 
     return (value - a) / (b - a)
+}
+
+func isfinite(value: f32) -> bool {
+    let bits: u32 = bitcast(value)
+    let exponent = bits & 0x7F800000
+
+    return exponent != 0x7F800000
+}
+
+func isfinite(value: f64) -> bool {
+    let bits: u64 = bitcast(value)
+    let exponent = bits & 0x7FF0000000000000
+
+    return exponent != 0x7FF0000000000000
+}
+
+func isinf(value: f32) -> bool {
+    let bits: u32 = bitcast(value)
+    let magnitude = bits & 0x7FFFFFFF
+
+    return magnitude == 0x7F800000
+}
+
+func isinf(value: f64) -> bool {
+    let bits: u64 = bitcast(value)
+    let magnitude = bits & 0x7FFFFFFFFFFFFFFF
+
+    return magnitude == 0x7FF0000000000000
+}
+
+func isnan(value: f32) -> bool {
+    let bits: u32 = bitcast(value)
+    let magnitude = bits & 0x7FFFFFFF
+
+    return magnitude > 0x7F800000
+}
+
+func isnan(value: f64) -> bool {
+    let bits: u64 = bitcast(value)
+    let magnitude = bits & 0x7FFFFFFFFFFFFFFF
+
+    return magnitude > 0x7FF0000000000000
+}
+
+func isnormal(value: f32) -> bool {
+    let bits: u32 = bitcast(value)
+    let exponent = bits & 0x7F800000
+
+    return exponent != 0 and exponent != 0x7F800000
+}
+
+func isnormal(value: f64) -> bool {
+    let bits: u64 = bitcast(value)
+    let exponent = bits & 0x7FF0000000000000
+
+    return exponent != 0 and exponent != 0x7FF0000000000000
 }
 
 func lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -264,6 +338,18 @@ func sign(value: f64) -> f64 {
     }
 
     return value
+}
+
+func signbit(value: f32) -> bool {
+    let bits: i32 = bitcast(value)
+
+    return bits < 0
+}
+
+func signbit(value: f64) -> bool {
+    let bits: i64 = bitcast(value)
+
+    return bits < 0
 }
 
 func square[T](value: T) -> T {

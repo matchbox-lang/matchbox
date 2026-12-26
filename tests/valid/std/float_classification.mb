@@ -1,0 +1,43 @@
+use isfinite, isinf, isnan, isnormal from math
+
+test "finite boundaries" {
+    let finite = isfinite(f64.MAX)
+    let normal = isnormal(f32.MIN_POSITIVE)
+    let zero = isnormal(-0.0)
+    let tiny = bitcast[f64](0x000FFFFFFFFFFFFF)
+    let tiny_finite = isfinite(tiny)
+    let tiny_normal = isnormal(tiny)
+
+    assert(finite)
+    assert(normal)
+    assert(not zero)
+    assert(tiny_finite)
+    assert(not tiny_normal)
+}
+
+test "infinity" {
+    let infinite = isinf(f32.NEG_INFINITY)
+    let finite = isfinite(f32.INFINITY)
+    let nan = isnan(f64.NEG_INFINITY)
+    let normal = isnormal(f64.INFINITY)
+
+    assert(infinite)
+    assert(not finite)
+    assert(not nan)
+    assert(not normal)
+}
+
+test "NaN" {
+    let value = bitcast[f32](0x7F800001)
+    let nan = isnan(value)
+    let wide_nan = isnan(f64.NAN)
+    let infinite = isinf(f64.NAN)
+    let finite = isfinite(value)
+    let normal = isnormal(value)
+
+    assert(nan)
+    assert(wide_nan)
+    assert(not infinite)
+    assert(not finite)
+    assert(not normal)
+}

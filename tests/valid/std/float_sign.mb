@@ -1,0 +1,24 @@
+use copysign, signbit from math
+
+test "signed zero" {
+    const NEGATIVE = copysign(0.0, -1.0)
+    let negative = signbit(NEGATIVE)
+    let positive = signbit(0.0)
+    let value = copysign(2.5, NEGATIVE)
+
+    assert(negative)
+    assert(not positive)
+    assert(value == -2.5)
+}
+
+test "NaN sign and payload" {
+    let nan = bitcast[f64](0xFFF8000000000042)
+    let negative = signbit(nan)
+    let positive = copysign(nan, 1.0)
+    let bits = bitcast[u64](positive)
+    let infinity = copysign(f64.INFINITY, nan)
+
+    assert(negative)
+    assert(bits == 0x7FF8000000000042)
+    assert(infinity == f64.NEG_INFINITY)
+}

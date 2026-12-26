@@ -1,0 +1,13 @@
+test "abs overflow" {
+    const MIN32 = abs(i32.MIN)
+    const MIN64 = abs(i64.MIN)
+    let minimum32 = i32.MIN
+    let minimum64 = i64.MIN
+
+    assert(MIN32 == i32.MIN)
+    assert(MIN64 == i64.MIN)
+    assert(abs(minimum32) == i32.MIN)
+    assert(abs(minimum64) == i64.MIN)
+    assert(abs(minimum32 + 1) == i32.MAX)
+    assert(abs(minimum64 + 1) == i64.MAX)
+}

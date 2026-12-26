@@ -20,16 +20,16 @@ void builtin_abs_f64(VM*, const FunctionObject*, Value* frame)
 
 void builtin_abs_i32(VM*, const FunctionObject*, Value* frame)
 {
-    int32_t n = AS_SIGNED(frame[0]);
-    int32_t result = ABS(n);
-    
-    frame[-2] = SIGNED_VALUE(result);
+    int32_t n = AS_I32(frame[0]);
+    int32_t result = n == INT32_MIN ? n : ABS(n);
+
+    frame[-2] = I32_VALUE(result);
 }
 
 void builtin_abs_i64(VM*, const FunctionObject*, Value* frame)
 {
     int64_t n = read_i64(frame, 0);
-    int64_t result = ABS(n);
+    int64_t result = n == INT64_MIN ? n : ABS(n);
 
     write_i64(frame, result);
 }
@@ -370,12 +370,12 @@ void builtin_pow_f64(VM*, const FunctionObject*, Value* frame)
 
 void builtin_pow_i32(VM*, const FunctionObject*, Value* frame)
 {
-    int32_t a = AS_SIGNED(frame[0]);
-    int32_t b = AS_SIGNED(frame[1]);
+    int32_t a = AS_I32(frame[0]);
+    int32_t b = AS_I32(frame[1]);
     int64_t value = ipow(a, b);
     int32_t result = (int32_t)value;
 
-    frame[-2] = SIGNED_VALUE(result);
+    frame[-2] = I32_VALUE(result);
 }
 
 void builtin_pow_i64(VM*, const FunctionObject*, Value* frame)

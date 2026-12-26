@@ -31,7 +31,7 @@ void builtin_byteorder(VM*, const FunctionObject*, Value* frame)
     const int32_t i = 1;
     const char* c = (const char*)&i;
     
-    frame[-2] = SIGNED_VALUE(*c == 0);
+    frame[-2] = I32_VALUE(*c == 0);
 }
 
 void builtin_panic(VM*, const FunctionObject*, Value* frame)

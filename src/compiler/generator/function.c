@@ -83,6 +83,11 @@ static FunctionObject* create_builtin_function_object(const Builtin* builtin)
         function->param_count += get_type_slot_count(builtin->params[i]);
     }
 
+    if (builtin->return_type_id == TypeTuple) {
+        function->param_count++;
+        function->return_count = 0;
+    }
+
     if (builtin->return_type_id == TypeVoid) {
         function->return_count = 0;
     }
@@ -498,14 +503,39 @@ static bool returns_slice(Compiler* compiler, uint16_t position)
     return is_slice_type(type.kind) || tuple_result;
 }
 
+static Operand reserve_call_result(Compiler* compiler, Type type)
+{
+    int reg = compiler->register_count;
+    Operand result = make_typed_operand(reg, true, type);
+    allocate_registers(compiler, result.slots);
+
+    return result;
+}
+
+static Operand finish_indirect_call(Compiler* compiler, FunctionObject* function, uint16_t position,
+    CallArea call, Operand result, bool discard)
+{
+    int output = allocate_register(compiler);
+
+    emit_instruction(compiler, OpRefl, output, result.reg, 0);
+    close_call_area(compiler, function, position, call, true);
+
+    if (discard) {
+        compiler->register_count = result.reg;
+
+        return no_operand();
+    }
+
+    return result;
+}
+
 static Operand compile_slice_call(Compiler* compiler, FunctionObject* function, uint16_t position,
     Vector* args, Vector* params, bool discard)
 {
     ASTNode* definition = compiler->function_references.data[position];
     Type type = definition->function_definition.return_type_id;
     type = get_type_representation(type);
-    size_t slots = get_value_slot_count(type);
-    int result = allocate_registers(compiler, slots);
+    Operand result = reserve_call_result(compiler, type);
     CallArea call = open_call_area(compiler);
     bool reserved = compile_arguments(compiler, args, params);
 
@@ -513,20 +543,7 @@ static Operand compile_slice_call(Compiler* compiler, FunctionObject* function, 
         relocate_call_area(compiler, &call, function->param_count - 1);
     }
 
-    int output = allocate_register(compiler);
-
-    emit_instruction(compiler, OpRefl, output, result, 0);
-    close_call_area(compiler, function, position, call, true);
-
-    if (discard) {
-        compiler->register_count = result;
-
-        return no_operand();
-    }
-
-    compiler->register_count = result + slots;
-
-    return make_typed_operand(result, true, type);
+    return finish_indirect_call(compiler, function, position, call, result, discard);
 }
 
 static bool builtin_returns_allocation(const Builtin* builtin)
@@ -591,11 +608,32 @@ static void emit_native_argument_releases(Compiler* compiler, const Vector* rele
     }
 }
 
+static Operand compile_native_tuple_call(Compiler* compiler, ASTNode* ast, FunctionObject* function,
+    uint16_t position, bool discard)
+{
+    Type type = get_node_representation(ast);
+    Operand output = reserve_call_result(compiler, type);
+    CallArea call = open_call_area(compiler);
+    Vector releases = {0};
+
+    compile_native_arguments(compiler, ast, &releases);
+    Operand result = finish_indirect_call(compiler, function, position, call, output, discard);
+
+    emit_native_argument_releases(compiler, &releases);
+    free_vector(&releases);
+
+    return result;
+}
+
 static Operand compile_native_call(Compiler* compiler, ASTNode* ast, FunctionObject* function,
     uint16_t position, bool discard)
 {
     const Builtin* builtin = ast->builtin_call.builtin;
     Vector* args = &ast->builtin_call.args;
+
+    if (builtin->return_type_id == TypeTuple) {
+        return compile_native_tuple_call(compiler, ast, function, position, discard);
+    }
 
     if (!function->return_count && args->count == 1) {
         ASTNode* expression = args->data[0];

@@ -1,0 +1,36 @@
+test "binary scaling" {
+    const SCALED = ldexp(-0.75, 3)
+    let small = bitcast[f32](1)
+    let tiny = bitcast[f64](u64(1))
+    let narrow = ldexp(small, 149)
+    let wide = ldexp(tiny, 1074)
+
+    assert(SCALED == -6.0)
+    assert(narrow == 1.0)
+    assert(wide == 1.0)
+}
+
+test "subnormal rounding" {
+    let tiny = bitcast[f64](u64(2))
+    let down = ldexp(-1.0, -150)
+    let up = ldexp(f64(1.5), -1074)
+    let boundary = ldexp(f32.MAX, -254)
+
+    assert(1.0 / down == f32.NEG_INFINITY)
+    assert(up == tiny)
+    assert(boundary == f32.MIN_POSITIVE)
+}
+
+test "extreme exponents" {
+    let overflow = ldexp(-1.0, i32.MAX)
+    let underflow = ldexp(f64.MIN, i32.MIN)
+    let zero = ldexp(-0.0, i32.MAX)
+    let infinity = ldexp(f64.INFINITY, i32.MIN)
+    let nan = ldexp(f32.NAN, 1)
+
+    assert(overflow == f32.NEG_INFINITY)
+    assert(1.0 / underflow == f64.NEG_INFINITY)
+    assert(1.0 / zero == f32.NEG_INFINITY)
+    assert(infinity == f64.INFINITY)
+    assert(nan != nan)
+}

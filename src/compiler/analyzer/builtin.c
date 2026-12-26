@@ -2,6 +2,7 @@
 #include "builtin/builtin.h"
 #include "common/errors.h"
 #include "common/memory.h"
+#include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/tuple.h"
@@ -141,7 +142,7 @@ void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)
 
     validate_constant_builtin(analyzer, builtin, ast->function_call.token);
     validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_call_to_builtin_call(ast, builtin, builtin->return_type_id);
+    convert_call_to_builtin_call(ast, builtin, (Type){.kind = builtin->return_type_id});
 }
 
 void analyze_string_interpolation(Analyzer* analyzer, ASTNode* ast)
@@ -195,6 +196,23 @@ static TypeKind validate_bitcast(const ASTNode* ast)
     return destination;
 }
 
+static Type resolve_builtin_result(Analyzer* analyzer, const Builtin* builtin)
+{
+    Type result = {.kind = builtin->return_type_id};
+
+    if (!is_builtin_name(builtin, "frexp")) {
+        return result;
+    }
+
+    TupleType* tuple = create_tuple_type(2);
+    tuple->elements[0] = (TupleElement){.type.kind = builtin->params[0], .reference = RefNone};
+    tuple->elements[1] = (TupleElement){.type.kind = TypeI32, .reference = RefNone};
+    result.tuple = tuple;
+    resolve_tuple_type(analyzer, &result);
+
+    return result;
+}
+
 void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     const Builtin* builtin = find_builtin_overload(ast);
@@ -211,13 +229,14 @@ void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
 
     if (bitcast) {
         TypeKind destination = validate_bitcast(ast);
-        convert_call_to_builtin_call(ast, builtin, destination);
+        convert_call_to_builtin_call(ast, builtin, (Type){.kind = destination});
 
         return;
     }
 
     validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_call_to_builtin_call(ast, builtin, builtin->return_type_id);
+    Type result = resolve_builtin_result(analyzer, builtin);
+    convert_call_to_builtin_call(ast, builtin, result);
 }
 
 void validate_constant_builtin(Analyzer* analyzer, const Builtin* builtin, Token token)

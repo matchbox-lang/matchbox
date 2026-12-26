@@ -6,13 +6,13 @@
 
 static Type get_builtin_return_type(const ASTNode* ast)
 {
-    TypeKind kind = ast->builtin_call.result;
+    Type result = ast->builtin_call.result;
 
-    if (kind == TypeArray) {
+    if (result.kind == TypeArray) {
         return get_node_data_type(ast->builtin_call.args.data[0]);
     }
 
-    return (Type){.kind = kind};
+    return result;
 }
 
 static Type get_prefix_data_type(const ASTNode* ast)

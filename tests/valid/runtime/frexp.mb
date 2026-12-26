@@ -1,0 +1,41 @@
+test "binary fractions" {
+    let fraction, power = frexp(-6.0)
+    let wide, exponent = frexp(f64.MAX)
+
+    assert(fraction == -0.75)
+    assert(power == 3)
+    assert(wide == 0.9999999999999999)
+    assert(exponent == 1024)
+}
+
+test "constant tuple" {
+    const PARTS = frexp(f64(-10.0))
+    let restored = ldexp(PARTS[0], PARTS[1])
+
+    assert(restored == -10.0)
+}
+
+test "subnormal fractions" {
+    let small = bitcast[f32](1)
+    let tiny = bitcast[f64](u64(1))
+    let fraction, power = frexp(small)
+    let wide, exponent = frexp(-tiny)
+
+    assert(fraction == 0.5)
+    assert(power == -148)
+    assert(wide == -0.5)
+    assert(exponent == -1073)
+}
+
+test "special fractions" {
+    let zero, power = frexp(-0.0)
+    let infinite, exponent = frexp(f64.NEG_INFINITY)
+    let nan, unused = frexp(f32.NAN)
+
+    assert(1.0 / zero == f32.NEG_INFINITY)
+    assert(power == 0)
+    assert(infinite == f64.NEG_INFINITY)
+    assert(exponent == 0)
+    assert(nan != nan)
+    assert(unused == 0)
+}

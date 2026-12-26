@@ -244,6 +244,28 @@ void builtin_floor_f64(VM*, const FunctionObject*, Value* frame)
     write_f64(frame, result);
 }
 
+void builtin_frexp_f32(VM*, const FunctionObject*, Value* frame)
+{
+    float value = AS_F32(frame[0]);
+    Value* result = AS_POINTER(frame[1]);
+    int exponent = 0;
+    float fraction = isfinite(value) ? frexpf(value, &exponent) : value;
+
+    result[0] = F32_VALUE(fraction);
+    result[1] = I32_VALUE(exponent);
+}
+
+void builtin_frexp_f64(VM*, const FunctionObject*, Value* frame)
+{
+    double value = read_f64(frame, 0);
+    Value* result = AS_POINTER(frame[2]);
+    int exponent = 0;
+    double fraction = isfinite(value) ? frexp(value, &exponent) : value;
+
+    write_f64(result + 2, fraction);
+    result[2] = I32_VALUE(exponent);
+}
+
 void builtin_hypot_f32(VM*, const FunctionObject*, Value* frame)
 {
     float a = AS_F32(frame[0]);

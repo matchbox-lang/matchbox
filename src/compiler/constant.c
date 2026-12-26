@@ -235,7 +235,6 @@ static bool fold_integer_binary_value(TokenType operator_type, TypeKind kind,
     return true;
 }
 
-// Validate the entire condition even after finding the symbol, since other terms may have effects
 static bool find_integer_equality(const ASTNode* condition, const ASTNode* symbol, const ASTNode** literal)
 {
     if (!condition || condition->type != ASTBinary) {

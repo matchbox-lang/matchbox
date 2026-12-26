@@ -43,6 +43,8 @@ static const Builtin builtins[] = {
     {"exp",         builtin_exp_f64,            1,  {TypeF64},                              TypeF64,    true},
     {"floor",       builtin_floor_f32,          1,  {TypeF32},                              TypeF32,    true},
     {"floor",       builtin_floor_f64,          1,  {TypeF64},                              TypeF64,    true},
+    {"frexp",       builtin_frexp_f32,          1,  {TypeF32},                              TypeTuple,  true},
+    {"frexp",       builtin_frexp_f64,          1,  {TypeF64},                              TypeTuple,  true},
     {"hypot",       builtin_hypot_f32,          2,  {TypeF32, TypeF32},                     TypeF32,    true},
     {"hypot",       builtin_hypot_f64,          2,  {TypeF64, TypeF64},                     TypeF64,    true},
     {"ldexp",       builtin_ldexp_f32,          2,  {TypeF32, TypeI32},                     TypeF32,    true},

@@ -456,7 +456,6 @@ static void optimize_match(ASTNode* ast)
         return;
     }
 
-    // An earlier arm can still prevent later cases from running
     Vector* arms = &ast->match.arms;
 
     while (arms->count && simplify_last_match_arm(arms->data[arms->count - 1])) {

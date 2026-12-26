@@ -34,6 +34,8 @@ void builtin_exp_f32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_exp_f64(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_floor_f32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_floor_f64(VM* vm, const FunctionObject* function, Value* frame);
+void builtin_frexp_f32(VM* vm, const FunctionObject* function, Value* frame);
+void builtin_frexp_f64(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_hypot_f32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_hypot_f64(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_ldexp_f32(VM* vm, const FunctionObject* function, Value* frame);

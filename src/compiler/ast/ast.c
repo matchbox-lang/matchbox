@@ -134,7 +134,7 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
     push_vector_item(&ast->tuple.elements, element);
 }
 
-void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, TypeKind result)
+void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, Type result)
 {
     Vector args = ast->function_call.args;
     Token token = ast->function_call.token;
@@ -180,7 +180,7 @@ void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* b
     ast->builtin_call.args = parts;
     ast->builtin_call.builtin = builtin;
     ast->builtin_call.token = token;
-    ast->builtin_call.result = builtin->return_type_id;
+    ast->builtin_call.result = (Type){.kind = builtin->return_type_id};
 }
 
 void convert_tuple_initializer(ASTNode* ast, Type type)

@@ -1,0 +1,31 @@
+test "round halves" {
+    const POSITIVE = round(2.5)
+    const NEGATIVE = round(f64(-2.5))
+
+    assert(POSITIVE == 3.0)
+    assert(NEGATIVE == -3.0)
+}
+
+test "round places" {
+    let fraction = round(1.125, 2)
+    let precise = round(1.00000000125, 10)
+    let tens = round(f64(-125), -1)
+    let whole = round(3.49, 0)
+
+    assert(fraction == 1.13)
+    assert(precise == 1.0000000013)
+    assert(tens == -130.0)
+    assert(whole == 3.0)
+}
+
+test "round limits" {
+    let unchanged = round(f64.MAX, i32.MAX)
+    let zero = round(-1.0, i32.MIN)
+    let infinity = round(f32.INFINITY, -1)
+    let nan = round(f64.NAN, 1)
+
+    assert(unchanged == f64.MAX)
+    assert(1.0 / zero == f32.NEG_INFINITY)
+    assert(infinity == f32.INFINITY)
+    assert(nan != nan)
+}

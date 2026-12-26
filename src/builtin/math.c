@@ -366,6 +366,56 @@ void builtin_pow_i64(VM*, const FunctionObject*, Value* frame)
     write_i64(frame, result);
 }
 
+void builtin_round_f32(VM*, const FunctionObject*, Value* frame)
+{
+    float value = AS_F32(frame[0]);
+    float result = roundf(value);
+
+    frame[-2] = F32_VALUE(result);
+}
+
+void builtin_round_f64(VM*, const FunctionObject*, Value* frame)
+{
+    double value = read_f64(frame, 0);
+    double result = round(value);
+
+    write_f64(frame, result);
+}
+
+static double round_places(double value, int32_t places)
+{
+    double scale = pow(10.0, places);
+    double scaled = value * scale;
+
+    if (!isfinite(scaled)) {
+        return value;
+    }
+
+    if (scale == 0.0) {
+        return copysign(0.0, value);
+    }
+
+    return round(scaled) / scale;
+}
+
+void builtin_round_places_f32(VM*, const FunctionObject*, Value* frame)
+{
+    float value = AS_F32(frame[0]);
+    int32_t places = AS_I32(frame[1]);
+    float result = (float)round_places(value, places);
+
+    frame[-2] = F32_VALUE(result);
+}
+
+void builtin_round_places_f64(VM*, const FunctionObject*, Value* frame)
+{
+    double value = read_f64(frame, 0);
+    int32_t places = AS_I32(frame[2]);
+    double result = round_places(value, places);
+
+    write_f64(frame, result);
+}
+
 void builtin_sin_f32(VM*, const FunctionObject*, Value* frame)
 {
     float a = AS_F32(frame[0]);

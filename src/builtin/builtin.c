@@ -73,6 +73,7 @@ static const Builtin builtins[] = {
     {"tanh",        builtin_tanh_f64,           1,  {TypeF64},                              TypeF64,    true},
 
     // Memory
+    {"bitcast",     NULL,                       1,  {TypeUnknown},                          TypeUnknown, true},
     {"copy",        builtin_copy_array,         1,  {TypeArray},                            TypeArray,  true},
     {"copy",        builtin_copy_string,        1,  {TypeString},                           TypeString, true},
     {"len",         NULL,                       1,  {TypeArray},                            TypeUsize,  true},
@@ -101,7 +102,7 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
         return true;
     }
 
-    if (!is_builtin_length(builtin->name)) {
+    if (!is_builtin_name(builtin, "len")) {
         return false;
     }
 
@@ -117,6 +118,10 @@ static bool builtin_parameter_matches(Type argument_type, TypeKind parameter_typ
 
 static bool builtin_argument_matches(const Builtin* builtin, const Type* argument_types, size_t position)
 {
+    if (builtin->params[position] == TypeUnknown) {
+        return true;
+    }
+
     Type representation = get_type_representation(argument_types[position]);
     TypeKind argument_type = representation.kind;
     TypeKind parameter_type = builtin->params[position];
@@ -150,7 +155,7 @@ static bool builtin_matches(const Builtin* builtin, const Type* argument_types, 
 static bool builtin_call_matches(
     const Builtin* builtin, const char* name, const Type* argument_types, size_t argument_count)
 {
-    if (strcmp(name, builtin->name) != 0) {
+    if (!is_builtin_name(builtin, name)) {
         return false;
     }
 
@@ -208,23 +213,18 @@ bool is_builtin_collection_copy(const Builtin* builtin)
         return false;
     }
 
-    return strcmp(builtin->name, "copy") == 0;
+    return is_builtin_name(builtin, "copy");
 }
 
-bool is_builtin_exit(const char* name)
+bool is_builtin_name(const Builtin* builtin, const char* name)
 {
-    return strcmp(name, "exit") == 0;
+    return strcmp(builtin->name, name) == 0;
 }
 
-bool is_builtin_length(const char* name)
-{
-    return strcmp(name, "len") == 0;
-}
-
-bool is_builtin_name(const char* name)
+bool is_registered_builtin(const char* name)
 {
     for (size_t i = 0; i < builtin_count; i++) {
-        if (strcmp(name, builtins[i].name) == 0) {
+        if (is_builtin_name(&builtins[i], name)) {
             return true;
         }
     }

@@ -1,4 +1,5 @@
 #include "compiler/ast/ast.h"
+#include "builtin/builtin.h"
 #include "common/array_type.h"
 #include "common/memory.h"
 #include "common/tuple_type.h"
@@ -133,6 +134,24 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
     push_vector_item(&ast->tuple.elements, element);
 }
 
+void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, TypeKind result)
+{
+    Vector args = ast->function_call.args;
+    Token token = ast->function_call.token;
+
+    free_type_argument_vector(&ast->function_call.type_args);
+    free_vector(&ast->function_call.reference_origins);
+    free_vector(&ast->function_call.exclusive_argument_origins);
+    free_vector(&ast->function_call.shared_argument_origins);
+    free_string_object(ast->function_call.id);
+
+    ast->type = ASTBuiltinCall;
+    ast->builtin_call.builtin = builtin;
+    ast->builtin_call.args = args;
+    ast->builtin_call.token = token;
+    ast->builtin_call.result = result;
+}
+
 void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type)
 {
     ASTNode* expression = ast->function_call.args.data[0];
@@ -161,6 +180,7 @@ void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* b
     ast->builtin_call.args = parts;
     ast->builtin_call.builtin = builtin;
     ast->builtin_call.token = token;
+    ast->builtin_call.result = builtin->return_type_id;
 }
 
 void convert_tuple_initializer(ASTNode* ast, Type type)

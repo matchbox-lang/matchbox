@@ -1,0 +1,44 @@
+func bits(value: f32) -> u32 {
+    return bitcast(value)
+}
+
+test "inferred destination" {
+    let pattern: u32 = bitcast(1.0)
+    let number: f32 = bitcast(pattern)
+
+    assert(pattern == 0x3F800000)
+    assert(number == 1.0)
+}
+
+test "float bits" {
+    const ONE = bitcast[u32](1.0)
+    let number = bitcast[f32](ONE)
+    let negative_zero = bits(-0.0)
+    let nan = bitcast[f32](0x7F800001)
+    let payload = bits(nan)
+
+    assert(ONE == 0x3F800000)
+    assert(number == 1.0)
+    assert(negative_zero == 0x80000000)
+    assert(payload == 0x7F800001)
+}
+
+test "wide bits" {
+    let pattern = bitcast[u64](f64(1.0))
+    let number = bitcast[f64](pattern)
+    let signed = bitcast[i64](18446744073709551615)
+
+    assert(signed == -1)
+    assert(pattern == 0x3FF0000000000000)
+    assert(number == 1.0)
+}
+
+test "integer bits" {
+    let byte = bitcast[u8](i8(-1))
+    let signed = bitcast[i16](u16(65535))
+    let positive: u64 = bitcast[u32](i32(-1))
+
+    assert(byte == 255)
+    assert(signed == -1)
+    assert(positive == 4294967295)
+}

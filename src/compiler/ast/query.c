@@ -1,5 +1,4 @@
 #include "compiler/ast/query.h"
-#include "builtin/builtin.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
@@ -7,7 +6,7 @@
 
 static Type get_builtin_return_type(const ASTNode* ast)
 {
-    TypeKind kind = ast->builtin_call.builtin->return_type_id;
+    TypeKind kind = ast->builtin_call.result;
 
     if (kind == TypeArray) {
         return get_node_data_type(ast->builtin_call.args.data[0]);

@@ -134,6 +134,7 @@ typedef struct ASTNode
             Vector args;
             const Builtin* builtin;
             Token token;
+            TypeKind result;
         } builtin_call;
 
         struct {
@@ -196,6 +197,7 @@ typedef struct ASTNode
             Vector exclusive_argument_origins;
             Vector shared_argument_origins;
             Type constructor_type;
+            Type expected_result;
         } function_call;
 
         struct {
@@ -345,6 +347,7 @@ typedef struct ASTNode
 
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
+void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, TypeKind result);
 void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type);
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin);
 void convert_tuple_initializer(ASTNode* ast, Type type);

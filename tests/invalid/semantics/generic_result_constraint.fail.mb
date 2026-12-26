@@ -1,0 +1,7 @@
+type Integer = i32 | i64
+
+func make[T: Integer]() -> T {
+    return 1
+}
+
+let result: f32 = make()

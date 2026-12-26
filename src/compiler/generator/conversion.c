@@ -272,6 +272,31 @@ static Operand compile_boolean_to_integer(Compiler* compiler, ASTNode* expressio
     return operand;
 }
 
+Operand compile_bitcast(Compiler* compiler, ASTNode* ast, bool discard)
+{
+    ASTNode* argument = ast->builtin_call.args.data[0];
+    Operand operand = compile_expression(compiler, argument, discard);
+
+    if (discard) {
+        return no_operand();
+    }
+
+    Type source = get_node_data_type(argument);
+    Type destination = get_node_data_type(ast);
+
+    if (source.kind == destination.kind) {
+        return operand;
+    }
+
+    size_t slots = get_type_slot_count(destination.kind);
+
+    if (is_float_type(destination.kind) && operand.slots == slots) {
+        return operand;
+    }
+
+    return compile_integer_cast(compiler, operand, source, destination);
+}
+
 Operand compile_converted_expression(Compiler* compiler, ASTNode* ast, Type destination, bool reference)
 {
     destination = get_type_representation(destination);

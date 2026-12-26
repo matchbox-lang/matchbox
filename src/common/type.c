@@ -264,6 +264,19 @@ const TypeKind* get_numeric_candidates(size_t* count)
     return candidates;
 }
 
+size_t get_numeric_type_size(TypeKind kind)
+{
+    if (kind == TypeF32) {
+        return sizeof(float);
+    }
+
+    if (kind == TypeF64) {
+        return sizeof(double);
+    }
+
+    return get_integer_type_size(kind);
+}
+
 Type get_reference_target_type(Type type)
 {
     while (type.kind == TypeNominal && type.nominal->reference != RefNone) {

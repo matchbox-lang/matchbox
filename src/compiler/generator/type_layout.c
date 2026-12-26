@@ -12,14 +12,11 @@ static size_t get_scalar_storage_size(TypeKind kind)
         case TypeBool:
             return sizeof(uint8_t);
         case TypeChar:
-        case TypeF32:
             return sizeof(uint32_t);
-        case TypeF64:
-            return sizeof(uint64_t);
         case TypeString:
             return sizeof(void*);
         default:
-            return get_integer_type_size(kind);
+            return get_numeric_type_size(kind);
     }
 }
 

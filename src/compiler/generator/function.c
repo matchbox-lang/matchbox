@@ -731,13 +731,17 @@ Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
 {
     const Builtin* builtin = ast->builtin_call.builtin;
 
-    if (is_builtin_exit(builtin->name)) {
+    if (is_builtin_name(builtin, "bitcast")) {
+        return compile_bitcast(compiler, ast, discard);
+    }
+
+    if (is_builtin_name(builtin, "exit")) {
         compile_exit(compiler, &ast->builtin_call.args);
 
         return no_operand();
     }
 
-    if (is_builtin_length(builtin->name)) {
+    if (is_builtin_name(builtin, "len")) {
         return compile_length(compiler, ast, discard);
     }
 

@@ -412,6 +412,23 @@ static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, s
     return is_concrete_type_argument(type);
 }
 
+static bool infer_result_arguments(const ASTNode* caller, const ASTNode* candidate, Vector* types)
+{
+    Type expected = caller->function_call.expected_result;
+
+    if (expected.kind == TypeUnknown || expected.kind == TypeVoid) {
+        return true;
+    }
+
+    Type pattern = candidate->function_definition.return_type_id;
+
+    if (!has_unbound_type_argument(pattern, types)) {
+        return true;
+    }
+
+    return infer_type_argument(pattern, expected, types, caller->function_call.type_args.count);
+}
+
 static bool infer_type_arguments(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Vector* types,
     Token** uninferred)
 {
@@ -423,6 +440,8 @@ static bool infer_type_arguments(Analyzer* analyzer, ASTNode* caller, ASTNode* c
         valid = infer_default_argument(analyzer, candidate, index, types);
         index++;
     }
+
+    valid = valid && infer_result_arguments(caller, candidate, types);
 
     index = 0;
 

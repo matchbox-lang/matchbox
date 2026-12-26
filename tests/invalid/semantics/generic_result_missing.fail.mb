@@ -1,0 +1,5 @@
+func make[T]() -> T {
+    return 1
+}
+
+let result = make()

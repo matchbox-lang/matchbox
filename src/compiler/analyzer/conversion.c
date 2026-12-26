@@ -276,6 +276,9 @@ void apply_declared_type(ASTNode* expression, Type type, ReferenceType reference
         case ASTConditional:
             apply_conditional_declared_type(expression, type, reference_type);
             break;
+        case ASTFunctionCall:
+            expression->function_call.expected_result = type;
+            break;
         case ASTMatch:
             apply_match_declared_type(expression, type, reference_type);
             break;

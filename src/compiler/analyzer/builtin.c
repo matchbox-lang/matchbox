@@ -62,23 +62,6 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
     }
 }
 
-static void convert_builtin_call(ASTNode* ast, const Builtin* builtin)
-{
-    Vector args = ast->function_call.args;
-    Token token = ast->function_call.token;
-
-    free_type_argument_vector(&ast->function_call.type_args);
-    free_vector(&ast->function_call.reference_origins);
-    free_vector(&ast->function_call.exclusive_argument_origins);
-    free_vector(&ast->function_call.shared_argument_origins);
-    free_string_object(ast->function_call.id);
-
-    ast->type = ASTBuiltinCall;
-    ast->builtin_call.builtin = builtin;
-    ast->builtin_call.args = args;
-    ast->builtin_call.token = token;
-}
-
 static Type get_builtin_argument_type(ASTNode* argument)
 {
     Type type = get_node_data_type(argument);
@@ -126,7 +109,7 @@ static void validate_builtin_resolution(ASTNode* ast, const Builtin* builtin)
         return;
     }
 
-    if (is_builtin_name(ast->function_call.id->chars)) {
+    if (is_registered_builtin(ast->function_call.id->chars)) {
         invalid_builtin_arguments_error(ast->function_call.token);
     }
 
@@ -158,7 +141,7 @@ void analyze_string_constructor(Analyzer* analyzer, ASTNode* ast)
 
     validate_constant_builtin(analyzer, builtin, ast->function_call.token);
     validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_builtin_call(ast, builtin);
+    convert_call_to_builtin_call(ast, builtin, builtin->return_type_id);
 }
 
 void analyze_string_interpolation(Analyzer* analyzer, ASTNode* ast)
@@ -169,14 +152,72 @@ void analyze_string_interpolation(Analyzer* analyzer, ASTNode* ast)
     analyze_builtin_call(analyzer, ast);
 }
 
+static TypeKind get_bitcast_destination(const ASTNode* ast)
+{
+    const Vector* types = &ast->function_call.type_args;
+
+    if (types->count > 1) {
+        semantic_token_error("Expected one destination type for ", ast->function_call.token);
+    }
+
+    if (types->count == 1) {
+        const Type* destination = types->data[0];
+
+        return destination->kind;
+    }
+
+    if (ast->function_call.expected_result.kind == TypeUnknown) {
+        semantic_token_error("Cannot infer destination type for ", ast->function_call.token);
+    }
+
+    return ast->function_call.expected_result.kind;
+}
+
+static TypeKind validate_bitcast(const ASTNode* ast)
+{
+    Token token = ast->function_call.token;
+    TypeKind destination = get_bitcast_destination(ast);
+    ASTNode* argument = ast->function_call.args.data[0];
+    Type source = get_builtin_argument_type(argument);
+    size_t source_size = get_numeric_type_size(source.kind);
+    size_t destination_size = get_numeric_type_size(destination);
+
+    if (!source_size || !destination_size) {
+        semantic_token_error("Expected integer or floating-point types for ", token);
+    }
+
+    if (source_size != destination_size) {
+        semantic_token_error("Expected equally sized types for ", token);
+    }
+
+    apply_literal_type(argument, source);
+
+    return destination;
+}
+
 void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     const Builtin* builtin = find_builtin_overload(ast);
 
     validate_builtin_resolution(ast, builtin);
+
+    bool bitcast = is_builtin_name(builtin, "bitcast");
+
+    if (!bitcast && ast->function_call.type_args.count) {
+        semantic_token_error("Type arguments require a generic function: ", ast->function_call.token);
+    }
+
     validate_constant_builtin(analyzer, builtin, ast->function_call.token);
+
+    if (bitcast) {
+        TypeKind destination = validate_bitcast(ast);
+        convert_call_to_builtin_call(ast, builtin, destination);
+
+        return;
+    }
+
     validate_builtin_call(analyzer, ast, builtin, ast->function_call.token);
-    convert_builtin_call(ast, builtin);
+    convert_call_to_builtin_call(ast, builtin, builtin->return_type_id);
 }
 
 void validate_constant_builtin(Analyzer* analyzer, const Builtin* builtin, Token token)

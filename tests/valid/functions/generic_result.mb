@@ -1,0 +1,24 @@
+func reinterpret[T, U](value: U) -> T {
+    return bitcast(value)
+}
+
+func pair[T, U](value: U) -> (T, U) {
+    return (42, value)
+}
+
+test "result inference" {
+    let bits: u32 = reinterpret(1.0)
+    let number: f32 = reinterpret(bits)
+    let wide: u64 = reinterpret[u32](1.0)
+
+    assert(bits == 0x3F800000)
+    assert(number == 1.0)
+    assert(wide == bits)
+}
+
+test "tuple result inference" {
+    let result: (i64, string) = pair("item")
+
+    assert(result[0] == 42)
+    assert(result[1] == "item")
+}

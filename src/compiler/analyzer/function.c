@@ -1026,10 +1026,6 @@ void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
 
     ASTNode* symbol = analyze_call_arguments(analyzer, ast);
 
-    if (!symbol && ast->function_call.type_args.count) {
-        semantic_token_error("Type arguments require a generic function: ", ast->function_call.token);
-    }
-
     if (!symbol) {
         resolve_builtin_call(analyzer, ast);
 

@@ -1,4 +1,4 @@
-enum Events {
+enum Event {
     PageLoad
     KeyPress: char
     Paste: string
@@ -6,8 +6,8 @@ enum Events {
     Status: i32
 }
 
-let a = Events.PageLoad
-let b = Events.KeyPress('A')
-let c = Events.Paste("Hello")
-let d = Events.Resize(800, 600)
-let e = Events.Status(200)
+let a = Event.PageLoad
+let b = Event.KeyPress('A')
+let c = Event.Paste("Hello")
+let d = Event.Resize(800, 600)
+let e = Event.Status(200)

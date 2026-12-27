@@ -264,21 +264,6 @@ static size_t get_overload_argument_cost(ASTNode* argument, ASTNode* parameter)
     return get_overload_value_cost(argument, parameter, reference_cost);
 }
 
-static size_t add_overload_argument_cost(size_t cost, ASTNode* argument, ASTNode* parameter, size_t count)
-{
-    size_t argument_cost = get_overload_argument_cost(argument, parameter);
-
-    if (argument_cost == SIZE_MAX) {
-        return SIZE_MAX;
-    }
-
-    if (!argument_cost) {
-        return cost;
-    }
-
-    return cost + count * MAX_IMPLICIT_CONVERSION_COST + argument_cost;
-}
-
 static size_t get_overload_cost(ASTNode* caller, ASTNode* callee)
 {
     size_t count = caller->function_call.args.count;
@@ -292,7 +277,8 @@ static size_t get_overload_cost(ASTNode* caller, ASTNode* callee)
 
     for (size_t i = 0; i < count && cost != SIZE_MAX; i++) {
         ASTNode* parameter = get_call_parameter(params, i);
-        cost = add_overload_argument_cost(cost, caller->function_call.args.data[i], parameter, count);
+        const size_t argument_cost = get_overload_argument_cost(caller->function_call.args.data[i], parameter);
+        cost = add_overload_argument_cost(cost, argument_cost, count);
     }
 
     return cost;

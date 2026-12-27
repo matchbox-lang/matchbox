@@ -1,5 +1,7 @@
 #include "builtin/math.h"
 #include "common/math.h"
+#include "common/random.h"
+#include "vm/vm.h"
 #include <math.h>
 
 void builtin_abs_f32(VM*, const FunctionObject*, Value* frame)
@@ -386,6 +388,20 @@ void builtin_pow_i64(VM*, const FunctionObject*, Value* frame)
     int64_t result = (int64_t)value;
 
     write_i64(frame, result);
+}
+
+void builtin_rand(VM* vm, const FunctionObject*, Value* frame)
+{
+    const uint64_t value = random_next(&vm->random);
+
+    write_u64(frame, value);
+}
+
+void builtin_randseed(VM* vm, const FunctionObject*, Value* frame)
+{
+    const uint64_t seed = read_u64(frame, 0);
+
+    random_seed(&vm->random, seed);
 }
 
 void builtin_round_f32(VM*, const FunctionObject*, Value* frame)

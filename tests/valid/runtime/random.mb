@@ -1,0 +1,21 @@
+test "seeded random sequence" {
+    randseed(0)
+    let first: u64 = rand()
+    let second = rand()
+
+    assert(first == 11091344671253066420)
+    assert(second == 13793997310169335082)
+
+    randseed(0)
+    let repeated = rand()
+
+    assert(repeated == first)
+}
+
+test "full width seed" {
+    let seed: u64 = 18446744073709551615
+    randseed(seed)
+    let value = rand()
+
+    assert(value == 10328197420357168392)
+}

@@ -1,6 +1,7 @@
 #ifndef VM_H
 #define VM_H
 
+#include "common/random.h"
 #include "runtime/module_object.h"
 #include "vm/opcode.h"
 
@@ -12,6 +13,7 @@ typedef struct VM
     Instruction* ip;
     Value* fp;
     ValueArray globals;
+    Random random;
     ModuleObject* module;
     bool exit_requested;
     int exit_status;

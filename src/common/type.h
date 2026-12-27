@@ -6,6 +6,8 @@
 #include <stdint.h>
 
 #define MAX_IMPLICIT_CONVERSION_COST 16
+#define CONTEXTUAL_NUMERIC_LITERAL (SIZE_MAX - 1)
+#define CONTEXTUAL_INTEGER_TO_F32 (SIZE_MAX - 2)
 
 typedef enum TypeKind
 {
@@ -59,6 +61,7 @@ typedef struct Type
     };
 } Type;
 
+size_t add_overload_argument_cost(size_t cost, size_t argument_cost, size_t count);
 bool can_assign_type(Type source, Type destination, ReferenceType source_ref, ReferenceType dest_ref);
 bool can_explicitly_convert_type(TypeKind source, TypeKind destination);
 bool can_implicitly_convert_integer_to_float(TypeKind source, TypeKind destination);
@@ -70,6 +73,7 @@ size_t count_type_leaves(Type type);
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right);
 const char* get_data_type_name(Type type);
 size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination);
+size_t get_integer_literal_conversion_cost(uint64_t value, bool negative, Type destination);
 size_t get_integer_type_size(TypeKind kind);
 const TypeKind* get_numeric_candidates(size_t* count);
 size_t get_numeric_type_size(TypeKind kind);

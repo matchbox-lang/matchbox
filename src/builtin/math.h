@@ -50,6 +50,8 @@ void builtin_pow_f32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_pow_f64(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_pow_i32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_pow_i64(VM* vm, const FunctionObject* function, Value* frame);
+void builtin_rand(VM* vm, const FunctionObject* function, Value* frame);
+void builtin_randseed(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_round_f32(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_round_f64(VM* vm, const FunctionObject* function, Value* frame);
 void builtin_round_places_f32(VM* vm, const FunctionObject* function, Value* frame);

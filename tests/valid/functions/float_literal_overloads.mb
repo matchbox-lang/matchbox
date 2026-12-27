@@ -1,0 +1,27 @@
+func width(a: f32, b: f32) {
+    return 32
+}
+
+func width(a: f64, b: f64) {
+    return 64
+}
+
+test "contextual float literals" {
+    let narrow: f32 = 2.0
+    let wide: f64 = 2.0
+    let power: f32 = pow(narrow, 1.1)
+    let first = width(narrow, 1.1)
+    let second = width(-1.1, narrow)
+    let third = width(wide, 1.1)
+    let typed = width(narrow, wide)
+    let explicit = width(narrow, f64(1.1))
+    let inferred = width(1.1, 1.1)
+
+    assert(power > 2.0)
+    assert(first == 32)
+    assert(second == 32)
+    assert(third == 64)
+    assert(typed == 64)
+    assert(explicit == 64)
+    assert(inferred == 64)
+}

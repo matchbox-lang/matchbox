@@ -1,7 +1,6 @@
 #include "compiler/analyzer/builtin.h"
 #include "builtin/builtin.h"
 #include "common/errors.h"
-#include "common/memory.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/conversion.h"
@@ -75,27 +74,27 @@ static Type get_builtin_argument_type(ASTNode* argument)
     return type;
 }
 
+static size_t get_builtin_argument_cost(const Builtin* builtin, const void* args, size_t position)
+{
+    const Vector* arguments = args;
+    ASTNode* argument = arguments->data[position];
+    const Type destination = {.kind = builtin->params[position]};
+
+    if (destination.kind == TypeUnknown || destination.kind == TypeArray) {
+        const Type type = get_builtin_argument_type(argument);
+
+        return get_builtin_type_cost(builtin, type, position);
+    }
+
+    return get_argument_conversion_cost(argument, destination);
+}
+
 static const Builtin* find_builtin_overload(ASTNode* ast)
 {
-    size_t count = ast->function_call.args.count;
-    Type* argument_types = NULL;
-
-    if (count > SIZE_MAX / sizeof(Type)) {
-        out_of_memory_error();
-    }
-
-    if (count) {
-        argument_types = allocate_memory(count * sizeof(Type));
-    }
-
-    for (size_t i = 0; i < count; i++) {
-        argument_types[i] = get_builtin_argument_type(ast->function_call.args.data[i]);
-    }
-
+    const char* name = ast->function_call.id->chars;
+    const Vector* args = &ast->function_call.args;
     bool ambiguous;
-    const Builtin* builtin = resolve_builtin_overload(ast->function_call.id->chars, argument_types, count, &ambiguous);
-
-    free_memory(argument_types);
+    const Builtin* builtin = resolve_builtin_overload(name, args, args->count, get_builtin_argument_cost, &ambiguous);
 
     if (ambiguous) {
         semantic_token_error("Ambiguous overload for builtin ", ast->function_call.token);

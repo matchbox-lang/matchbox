@@ -77,5 +77,6 @@ void resize_value_array(ValueArray* array, size_t size);
 void set_value_at(ValueArray* array, size_t index, Value item);
 void write_f64(Value* frame, double value);
 void write_i64(Value* frame, int64_t value);
+void write_u64(Value* frame, uint64_t value);
 
 #endif

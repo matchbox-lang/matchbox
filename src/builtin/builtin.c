@@ -59,6 +59,8 @@ static const Builtin builtins[] = {
     {"pow",         builtin_pow_i64,            2,  {TypeI64, TypeI64},                     TypeI64,    true},
     {"pow",         builtin_pow_f32,            2,  {TypeF32, TypeF32},                     TypeF32,    true},
     {"pow",         builtin_pow_f64,            2,  {TypeF64, TypeF64},                     TypeF64,    true},
+    {"rand",        builtin_rand,               0,  {},                                     TypeU64,    false},
+    {"randseed",    builtin_randseed,           1,  {TypeU64},                              TypeVoid,   false},
     {"round",       builtin_round_f32,          1,  {TypeF32},                              TypeF32,    true},
     {"round",       builtin_round_f64,          1,  {TypeF64},                              TypeF64,    true},
     {"round",       builtin_round_places_f32,   2,  {TypeF32, TypeI32},                     TypeF32,    true},
@@ -111,95 +113,42 @@ static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind arg
     return is_slice_type(argument_type) || argument_type == TypeString;
 }
 
-static bool builtin_parameter_matches(Type argument_type, TypeKind parameter_type)
+static size_t get_type_argument_cost(const Builtin* builtin, const void* args, size_t position)
 {
-    Type destination = {.kind = parameter_type};
+    const Type* types = args;
 
-    return can_assign_type(argument_type, destination, RefNone, RefNone);
+    return get_builtin_type_cost(builtin, types[position], position);
 }
 
-static bool builtin_argument_matches(const Builtin* builtin, const Type* argument_types, size_t position)
-{
-    if (builtin->params[position] == TypeUnknown) {
-        return true;
-    }
-
-    Type representation = get_type_representation(argument_types[position]);
-    TypeKind argument_type = representation.kind;
-    TypeKind parameter_type = builtin->params[position];
-
-    if (argument_type == TypeUnknown || builtin_accepts_collection_type(builtin, argument_type, parameter_type)) {
-        return true;
-    }
-
-    return builtin_parameter_matches(argument_types[position], parameter_type);
-}
-
-static bool builtin_matches(const Builtin* builtin, const Type* argument_types, size_t argument_count)
-{
-    if (builtin->param_count == BUILTIN_VARIADIC) {
-        return true;
-    }
-
-    if ((size_t)builtin->param_count != argument_count) {
-        return false;
-    }
-
-    for (size_t i = 0; i < argument_count; i++) {
-        if (!builtin_argument_matches(builtin, argument_types, i)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-static bool builtin_call_matches(
-    const Builtin* builtin, const char* name, const Type* argument_types, size_t argument_count)
+static size_t get_builtin_conversion_cost(const Builtin* builtin, const char* name, const void* args,
+    size_t count, BuiltinArgumentCost argument_cost)
 {
     if (!is_builtin_name(builtin, name)) {
-        return false;
+        return SIZE_MAX;
     }
 
-    return builtin_matches(builtin, argument_types, argument_count);
-}
-
-static size_t get_builtin_argument_cost(TypeKind source, TypeKind destination, size_t count)
-{
-    size_t cost = get_implicit_conversion_cost(source, destination);
-
-    if (!cost || cost == SIZE_MAX) {
-        return 0;
-    }
-
-    return count * MAX_IMPLICIT_CONVERSION_COST + cost;
-}
-
-static size_t get_builtin_conversion_cost(const Builtin* builtin, const Type* types, size_t count)
-{
     if (builtin->param_count == BUILTIN_VARIADIC) {
         return SIZE_MAX - 1;
     }
 
+    if ((size_t)builtin->param_count != count) {
+        return SIZE_MAX;
+    }
+
     size_t cost = 0;
 
-    for (size_t i = 0; i < count; i++) {
-        cost += get_builtin_argument_cost(types[i].kind, builtin->params[i], count);
+    for (size_t i = 0; i < count && cost != SIZE_MAX; i++) {
+        const size_t conversion = argument_cost(builtin, args, i);
+        cost = add_overload_argument_cost(cost, conversion, count);
     }
 
     return cost;
 }
 
-static const Builtin* consider_builtin_overload(const Builtin* builtin, const char* name,
-    const Type* types, size_t count, const Builtin* best, size_t* best_cost, bool* ambiguous)
+static const Builtin* consider_builtin_overload(const Builtin* builtin, size_t cost, const Builtin* best,
+    size_t* best_cost, bool* ambiguous)
 {
-    if (!builtin_call_matches(builtin, name, types, count)) {
-        return best;
-    }
-
-    size_t cost = get_builtin_conversion_cost(builtin, types, count);
-
-    if (cost > *best_cost) {
+    if (cost == SIZE_MAX || cost > *best_cost) {
         return best;
     }
 
@@ -207,6 +156,28 @@ static const Builtin* consider_builtin_overload(const Builtin* builtin, const ch
     *best_cost = cost;
 
     return builtin;
+}
+
+size_t get_builtin_type_cost(const Builtin* builtin, Type type, size_t position)
+{
+    const Type destination = {.kind = builtin->params[position]};
+    const Type source = get_type_representation(type);
+
+    if (destination.kind == TypeUnknown || source.kind == TypeUnknown) {
+        return 0;
+    }
+
+    if (builtin_accepts_collection_type(builtin, source.kind, destination.kind)) {
+        return 0;
+    }
+
+    if (!can_assign_type(type, destination, RefNone, RefNone)) {
+        return SIZE_MAX;
+    }
+
+    const size_t cost = get_implicit_conversion_cost(type.kind, destination.kind);
+
+    return cost == SIZE_MAX ? 0 : cost;
 }
 
 bool is_builtin_collection_copy(const Builtin* builtin)
@@ -238,17 +209,19 @@ const Builtin* resolve_builtin(const char* name, const Type* argument_types, siz
 {
     bool ambiguous;
 
-    return resolve_builtin_overload(name, argument_types, argument_count, &ambiguous);
+    return resolve_builtin_overload(name, argument_types, argument_count, get_type_argument_cost, &ambiguous);
 }
 
-const Builtin* resolve_builtin_overload(const char* name, const Type* types, size_t count, bool* ambiguous)
+const Builtin* resolve_builtin_overload(const char* name, const void* args, size_t count, BuiltinArgumentCost cost,
+    bool* ambiguous)
 {
     const Builtin* best = NULL;
     size_t best_cost = SIZE_MAX;
     *ambiguous = false;
 
     for (size_t i = 0; i < builtin_count; i++) {
-        best = consider_builtin_overload(&builtins[i], name, types, count, best, &best_cost, ambiguous);
+        const size_t candidate_cost = get_builtin_conversion_cost(&builtins[i], name, args, count, cost);
+        best = consider_builtin_overload(&builtins[i], candidate_cost, best, &best_cost, ambiguous);
     }
 
     if (*ambiguous) {

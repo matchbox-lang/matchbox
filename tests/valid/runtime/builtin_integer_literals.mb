@@ -1,0 +1,8 @@
+test "builtin integer literals" {
+    let base: f32 = 2.0
+    let power: f32 = pow(base, 3)
+    let root: f64 = sqrt(4294967296)
+
+    assert(power == 8.0)
+    assert(root == 65536.0)
+}

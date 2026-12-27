@@ -160,11 +160,18 @@ void write_f64(Value* frame, double value)
 void write_i64(Value* frame, int64_t value)
 {
 #if UINTPTR_MAX == UINT32_MAX
-    uint64_t bits = (uint64_t)value;
-
-    frame[-2] = U32_VALUE(bits);
-    frame[-1] = U32_VALUE(bits >> 32);
+    write_u64(frame, (uint64_t)value);
 #else
     frame[-2] = SIGNED_VALUE(value);
+#endif
+}
+
+void write_u64(Value* frame, uint64_t value)
+{
+#if UINTPTR_MAX == UINT32_MAX
+    frame[-2] = U32_VALUE(value);
+    frame[-1] = U32_VALUE(value >> 32);
+#else
+    frame[-2] = UNSIGNED_VALUE(value);
 #endif
 }

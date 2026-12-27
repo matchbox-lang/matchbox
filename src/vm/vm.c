@@ -826,6 +826,7 @@ void free_vm(VM* vm)
 void init_vm(VM* vm, ModuleObject* module)
 {
     vm->module = module;
+    vm->random = (Random){0};
     vm->ip = NULL;
     vm->fp = vm->stack;
     vm->exit_requested = false;

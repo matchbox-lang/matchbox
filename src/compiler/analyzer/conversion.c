@@ -70,31 +70,14 @@ static size_t get_float_literal_conversion_cost(ASTNode* floating, Type destinat
     destination = get_type_representation(destination);
 
     if (destination.kind == TypeF64) {
-        return 1;
+        return CONTEXTUAL_NUMERIC_LITERAL;
     }
 
     if (destination.kind == TypeF32 && floating->float_literal.value <= FLT_MAX) {
-        return 1;
+        return CONTEXTUAL_NUMERIC_LITERAL;
     }
 
     return SIZE_MAX;
-}
-
-static size_t get_integer_literal_conversion_cost(ASTNode* integer, bool negative, Type destination)
-{
-    uint64_t value = integer->integer_literal.value;
-
-    if (integer_literal_fits_type(value, negative, destination)) {
-        return 1;
-    }
-
-    if (!integer_literal_fits_float(value, destination)) {
-        return SIZE_MAX;
-    }
-
-    Type base = get_type_representation(destination);
-
-    return base.kind == TypeF32 ? 2 : 1;
 }
 
 static size_t get_scalar_argument_conversion_cost(ASTNode* argument, Type source, Type destination)
@@ -106,7 +89,7 @@ static size_t get_scalar_argument_conversion_cost(ASTNode* argument, Type source
     ASTNode* integer = get_integer_literal(argument, &negative);
 
     if (integer) {
-        return get_integer_literal_conversion_cost(integer, negative, destination);
+        return get_integer_literal_conversion_cost(integer->integer_literal.value, negative, destination);
     }
 
     ASTNode* floating = get_float_literal(argument);

@@ -54,6 +54,27 @@ static bool is_owned_tuple_element(TupleElement element)
     return element.reference == RefNone && is_owned_type(element.type);
 }
 
+size_t add_overload_argument_cost(size_t cost, size_t argument_cost, size_t count)
+{
+    if (argument_cost == SIZE_MAX) {
+        return SIZE_MAX;
+    }
+
+    if (!argument_cost) {
+        return cost;
+    }
+
+    if (argument_cost == CONTEXTUAL_NUMERIC_LITERAL) {
+        return cost + 1;
+    }
+
+    if (argument_cost == CONTEXTUAL_INTEGER_TO_F32) {
+        return cost + 2;
+    }
+
+    return cost + count * MAX_IMPLICIT_CONVERSION_COST + argument_cost;
+}
+
 bool can_assign_type(Type source, Type destination, ReferenceType source_ref, ReferenceType dest_ref)
 {
     if (types_equal(source, destination)) {
@@ -228,6 +249,21 @@ size_t get_implicit_conversion_cost(TypeKind source, TypeKind destination)
     }
 
     return MAX_IMPLICIT_CONVERSION_COST;
+}
+
+size_t get_integer_literal_conversion_cost(uint64_t value, bool negative, Type destination)
+{
+    if (integer_literal_fits_type(value, negative, destination)) {
+        return CONTEXTUAL_NUMERIC_LITERAL;
+    }
+
+    if (!integer_literal_fits_float(value, destination)) {
+        return SIZE_MAX;
+    }
+
+    Type base = get_type_representation(destination);
+
+    return base.kind == TypeF32 ? CONTEXTUAL_INTEGER_TO_F32 : CONTEXTUAL_NUMERIC_LITERAL;
 }
 
 size_t get_integer_type_size(TypeKind kind)

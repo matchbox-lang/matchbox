@@ -52,12 +52,12 @@ static uint64_t rotate_left(uint64_t value, unsigned int shift)
 }
 
 // xoshiro256** by David Blackman and Sebastiano Vigna
-uint64_t random_next(Random* random)
+uint64_t next_random(Random* random)
 {
     if (!random->seeded) {
         const uint64_t seed = system_seed();
 
-        random_seed(random, seed);
+        seed_random(random, seed);
     }
 
     uint64_t* state = random->state;
@@ -75,7 +75,7 @@ uint64_t random_next(Random* random)
 }
 
 // Expand the seed with SplitMix64 by Sebastiano Vigna
-void random_seed(Random* random, uint64_t seed)
+void seed_random(Random* random, uint64_t seed)
 {
     for (size_t i = 0; i < 4; i++) {
         seed += 0x9e3779b97f4a7c15ULL;

@@ -392,16 +392,9 @@ void builtin_pow_i64(VM*, const FunctionObject*, Value* frame)
 
 void builtin_rand(VM* vm, const FunctionObject*, Value* frame)
 {
-    const uint64_t value = random_next(&vm->random);
+    const uint64_t value = next_random(&vm->random);
 
     write_u64(frame, value);
-}
-
-void builtin_randseed(VM* vm, const FunctionObject*, Value* frame)
-{
-    const uint64_t seed = read_u64(frame, 0);
-
-    random_seed(&vm->random, seed);
 }
 
 void builtin_round_f32(VM*, const FunctionObject*, Value* frame)
@@ -500,6 +493,13 @@ void builtin_sqrt_f64(VM*, const FunctionObject*, Value* frame)
     double result = sqrt(a);
 
     write_f64(frame, result);
+}
+
+void builtin_srand(VM* vm, const FunctionObject*, Value* frame)
+{
+    const uint64_t seed = read_u64(frame, 0);
+
+    seed_random(&vm->random, seed);
 }
 
 void builtin_tan_f32(VM*, const FunctionObject*, Value* frame)

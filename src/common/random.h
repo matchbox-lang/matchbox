@@ -10,7 +10,7 @@ typedef struct Random
     bool seeded;
 } Random;
 
-uint64_t random_next(Random* random);
-void random_seed(Random* random, uint64_t seed);
+uint64_t next_random(Random* random);
+void seed_random(Random* random, uint64_t seed);
 
 #endif

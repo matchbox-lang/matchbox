@@ -1,11 +1,11 @@
 #include "compiler/generator/argument_format.h"
 #include "common/array_type.h"
+#include "common/enum_type.h"
 #include "common/errors.h"
-#include "common/tuple_type.h"
-#include "compiler/generator/tuple.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/type_layout.h"
+#include "runtime/aggregate_format.h"
 #include "runtime/array_format.h"
-#include "runtime/tuple_format.h"
 #include <stdint.h>
 
 static ArgumentFormat get_scalar_argument_format(TypeKind kind)
@@ -48,36 +48,45 @@ static ArgumentFormat get_scalar_argument_format(TypeKind kind)
     }
 }
 
-static TupleFieldFormat compile_tuple_field_format(ModuleObject* module, const TupleType* tuple, size_t index)
+static MemberFormat compile_member_format(ModuleObject* module, Type owner, size_t index)
 {
-    TupleElement element = tuple->elements[index];
+    MemberStorage element = get_member_storage(owner, index);
     ArgumentFormat format = compile_argument_format(module, element.type);
-    format.slot = get_tuple_element_offset(tuple, index);
+    format.slot = element.offset;
     size_t slots = get_reference_slot_count(element.type, element.reference);
     Type type = get_type_representation(element.type);
     bool reference = element.reference != RefNone && !is_slice_type(type.kind);
-    TupleFieldFormat field = {format, slots * sizeof(Value), reference};
+    MemberFormat field = {format, slots * sizeof(Value), reference, NULL};
+
+    if (owner.kind == TypeEnum) {
+        StringView id = owner.enumeration->variants[index].name;
+        StringObject* name = copy_string_object(id.chars, id.length);
+        push_vector_item(&module->objects, name);
+        field.variant = name;
+    }
 
     return field;
 }
 
-static ArgumentFormat compile_tuple_format(ModuleObject* module, const TupleType* type)
+static ArgumentFormat compile_aggregate_format(ModuleObject* module, Type type)
 {
-    if (type->count > (SIZE_MAX - sizeof(TupleFormat)) / sizeof(TupleFieldFormat)) {
+    size_t count = count_value_members(type);
+
+    if (count > (SIZE_MAX - sizeof(AggregateFormat)) / sizeof(MemberFormat)) {
         out_of_memory_error();
     }
 
-    size_t size = sizeof(TupleFormat) + type->count * sizeof(TupleFieldFormat);
-    TupleFormat* format = (TupleFormat*)allocate_object(size, ObjTupleFormat);
-    format->count = type->count;
+    size_t size = sizeof(AggregateFormat) + count * sizeof(MemberFormat);
+    AggregateFormat* format = (AggregateFormat*)allocate_object(size, ObjFormat);
+    format->count = count;
 
     push_vector_item(&module->objects, format);
 
-    for (size_t i = 0; i < type->count; i++) {
-        format->fields[i] = compile_tuple_field_format(module, type, i);
+    for (size_t i = 0; i < count; i++) {
+        format->fields[i] = compile_member_format(module, type, i);
     }
 
-    return (ArgumentFormat){.tuple = format};
+    return (ArgumentFormat){.aggregate = format};
 }
 
 static bool matches_array_format(const ArrayFormat* format, Type type)
@@ -98,41 +107,55 @@ static bool matches_array_format(const ArrayFormat* format, Type type)
     return matches_argument_format(&format->element, info->element_type);
 }
 
-static bool matches_tuple_field(const TupleFieldFormat* field, const TupleType* tuple, size_t index)
+static bool matches_member(const MemberFormat* field, Type owner, size_t index)
 {
-    TupleElement element = tuple->elements[index];
+    MemberStorage element = get_member_storage(owner, index);
     Type type = get_type_representation(element.type);
     bool reference = element.reference != RefNone && !is_slice_type(type.kind);
-    size_t offset = get_tuple_element_offset(tuple, index);
+    size_t offset = element.offset;
 
     if (field->reference != reference || field->format.slot != offset) {
         return false;
     }
 
-    return matches_argument_format(&field->format, element.type);
+    if ((owner.kind == TypeEnum) != (field->variant != NULL)) {
+        return false;
+    }
+
+    bool matches = matches_argument_format(&field->format, element.type);
+
+    if (!matches || !field->variant) {
+        return matches;
+    }
+
+    StringView name = owner.enumeration->variants[index].name;
+
+    return string_object_chars_equal(field->variant, name.chars, name.length);
 }
 
-static bool matches_tuple_format(const TupleFormat* format, const TupleType* type)
+static bool matches_aggregate_format(const AggregateFormat* format, Type type)
 {
-    if (!format || format->count != type->count) {
+    size_t count = count_value_members(type);
+
+    if (!format || format->count != count) {
         return false;
     }
 
     size_t index = 0;
 
-    while (index < type->count && matches_tuple_field(&format->fields[index], type, index)) {
+    while (index < count && matches_member(&format->fields[index], type, index)) {
         index++;
     }
 
-    return index == type->count;
+    return index == count;
 }
 
 ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
-        return compile_tuple_format(module, type.tuple);
+    if (is_inline_aggregate(type.kind)) {
+        return compile_aggregate_format(module, type);
     }
 
     if (!is_contiguous_type(type.kind) || type.kind == TypeStringSlice) {
@@ -140,7 +163,7 @@ ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
     }
 
     const ArrayType* info = type.array;
-    ArrayFormat* format = ALLOCATE_OBJECT(ArrayFormat, ObjArrayFormat);
+    ArrayFormat* format = ALLOCATE_OBJECT(ArrayFormat, ObjFormat);
     format->count = info->count;
     format->stride = get_type_storage_size(info->element_type);
 
@@ -155,8 +178,8 @@ bool matches_argument_format(const ArgumentFormat* format, Type type)
 {
     Type type_base = get_type_representation(type);
 
-    if (type_base.kind == TypeTuple) {
-        return matches_tuple_format(format->tuple, type_base.tuple);
+    if (is_inline_aggregate(type_base.kind)) {
+        return matches_aggregate_format(format->aggregate, type_base);
     }
 
     if (is_contiguous_type(type_base.kind) && type_base.kind != TypeStringSlice) {
@@ -165,5 +188,5 @@ bool matches_argument_format(const ArgumentFormat* format, Type type)
 
     ArgumentFormat scalar = get_scalar_argument_format(type_base.kind);
 
-    return !format->array && !format->tuple && format->formatter == scalar.formatter;
+    return !format->array && !format->aggregate && format->formatter == scalar.formatter;
 }

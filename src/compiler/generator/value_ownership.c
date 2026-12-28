@@ -4,13 +4,13 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/variable.h"
 #include "compiler/scope.h"
 
@@ -99,7 +99,7 @@ static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, boo
     }
 
     for (size_t i = 0; i < expression->tuple.elements.count; i++) {
-        TupleStorageElement element = get_tuple_storage_element(type, i);
+        MemberStorage element = get_member_storage(type, i);
 
         if (element.reference != RefNone) {
             continue;
@@ -159,7 +159,7 @@ static bool has_safe_append_initializer(const ASTNode* expression, Type type, bo
     Type leaf = get_array_leaf_type(type);
     leaf = get_type_representation(leaf);
 
-    if (leaf.kind == TypeTuple) {
+    if (is_inline_aggregate(leaf.kind)) {
         return has_safe_tuple_array_initializer(expression, type, has_strings);
     }
 
@@ -250,9 +250,9 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
         return own_value(compiler, value, type);
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         value = materialize_operand(compiler, value);
-        clear_tuple_allocations(compiler, type, binding, 0);
+        clear_aggregate_allocations(compiler, type, binding, 0);
 
         value.owned_members = get_binding_owned_members(&compiler->layout, binding);
 
@@ -272,8 +272,8 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 
 void discard_typed_value(Compiler* compiler, Operand value, Type type)
 {
-    if (type.kind == TypeTuple && value.owned_members != OwnedMembersNone) {
-        emit_tuple_cleanup(compiler, type, value.reg, value.owned_members);
+    if (is_inline_aggregate(type.kind) && value.owned_members != OwnedMembersNone) {
+        emit_aggregate_cleanup(compiler, type, value.reg, value.owned_members);
     } else if (is_array_type(type.kind) && value.allocation && value.owned_members != OwnedMembersNone) {
         emit_array_members_cleanup(compiler, type, value.reg, value.owned_members);
     }
@@ -303,8 +303,8 @@ static Operand load_binding_for_cleanup(Compiler* compiler, ASTNode* binding)
 
 static void emit_owned_storage_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members)
 {
-    if (type.kind == TypeTuple) {
-        emit_tuple_cleanup(compiler, type, reg, members);
+    if (is_inline_aggregate(type.kind)) {
+        emit_aggregate_cleanup(compiler, type, reg, members);
 
         return;
     }

@@ -96,21 +96,9 @@ static const Builtin builtins[] = {
 
 static const size_t builtin_count = sizeof(builtins) / sizeof(*builtins);
 
-static bool builtin_accepts_collection_type(const Builtin* builtin, TypeKind argument_type, TypeKind parameter_type)
+static bool supports_length(TypeKind kind)
 {
-    if (parameter_type != TypeArray) {
-        return false;
-    }
-
-    if (argument_type == TypeTuple || argument_type == TypeArray) {
-        return true;
-    }
-
-    if (!is_builtin_name(builtin, "len")) {
-        return false;
-    }
-
-    return is_slice_type(argument_type) || argument_type == TypeString;
+    return kind == TypeTuple || kind == TypeString || is_contiguous_type(kind);
 }
 
 static size_t get_type_argument_cost(const Builtin* builtin, const void* args, size_t position)
@@ -167,8 +155,12 @@ size_t get_builtin_type_cost(const Builtin* builtin, Type type, size_t position)
         return 0;
     }
 
-    if (builtin_accepts_collection_type(builtin, source.kind, destination.kind)) {
-        return 0;
+    if (is_builtin_aggregate_copy(builtin)) {
+        return is_aggregate_type(source.kind) ? 0 : SIZE_MAX;
+    }
+
+    if (is_builtin_name(builtin, "len")) {
+        return supports_length(source.kind) ? 0 : SIZE_MAX;
     }
 
     if (!can_assign_type(type, destination, RefNone, RefNone)) {
@@ -180,13 +172,9 @@ size_t get_builtin_type_cost(const Builtin* builtin, Type type, size_t position)
     return cost == SIZE_MAX ? 0 : cost;
 }
 
-bool is_builtin_collection_copy(const Builtin* builtin)
+bool is_builtin_aggregate_copy(const Builtin* builtin)
 {
-    if (builtin->param_count != 1 || builtin->params[0] != TypeArray) {
-        return false;
-    }
-
-    return is_builtin_name(builtin, "copy");
+    return builtin->entry == builtin_copy_array;
 }
 
 bool is_builtin_name(const Builtin* builtin, const char* name)

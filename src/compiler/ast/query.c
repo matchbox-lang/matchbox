@@ -76,12 +76,14 @@ Type get_node_data_type(const ASTNode* ast)
             return ast->array.type_id;
         case ASTTuple:
             return ast->tuple.type_id;
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             return ast->type_declaration.type_id;
         case ASTSlice:
             return ast->slice.type_id;
         case ASTIndex:
             return ast->index.type_id;
+        case ASTEnumValue:
         case ASTConstructorCall:
             return ast->constructor_call.type_id;
         case ASTBinary:

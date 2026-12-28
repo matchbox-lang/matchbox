@@ -1,12 +1,14 @@
 #include "compiler/analyzer/variable.h"
 #include "common/array_type.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple_reference.h"
+#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
@@ -275,10 +277,10 @@ static void validate_variable_parameter_assignment(Analyzer* analyzer, ASTNode* 
 {
     validate_assignment_target(ast, symbol);
 
-    const Vector* references = get_tuple_references(analyzer, symbol);
+    const Vector* references = get_aggregate_references(analyzer, symbol);
 
     if (references->count) {
-        semantic_error("Cannot change reference origins through a tuple reference", ast->assignment.token);
+        semantic_error("Cannot change reference origins through an aggregate reference", ast->assignment.token);
     }
 }
 
@@ -414,7 +416,7 @@ static void initialize_deferred_tuple(ASTNode* ast)
 {
     Type type = get_node_representation(ast);
 
-    if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
+    if (!is_inline_aggregate(type.kind) || get_reference_type(ast) != RefNone) {
         return;
     }
 
@@ -487,13 +489,13 @@ static void validate_variable_type(ASTNode* ast)
 
 static void track_variable_reference(Analyzer* analyzer, ASTNode* ast)
 {
-    const Vector* ast_tuple_references = get_tuple_references(analyzer, ast);
+    const Vector* ast_aggregate_references = get_aggregate_references(analyzer, ast);
 
     if (ast->binding.destructure_count) {
         return;
     }
 
-    if ((ast->binding.reference_type == RefNone && !ast_tuple_references->count)
+    if ((ast->binding.reference_type == RefNone && !ast_aggregate_references->count)
         || ast->binding.binding_state != BindingInitialized) {
         return;
     }
@@ -569,6 +571,12 @@ void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
     ASTNode* field = ast->identifier.static_field;
     ASTNode* symbol = field ? field : find_symbol(analyzer, ast->identifier.token);
 
+    if (resolve_unqualified_variant(analyzer, ast, ast->identifier.token, symbol)) {
+        analyze_enum_value(analyzer, ast);
+
+        return;
+    }
+
     if (!symbol || !is_variable_type(symbol)) {
         symbol_error(" is undefined", ast->identifier.token);
     }
@@ -624,11 +632,18 @@ void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
 
     ASTNode* owner = get_symbol(analyzer->current_scope, target->identifier.token);
 
-    if (!owner || owner->type != ASTTypeDeclaration) {
+    if (!is_type_declaration(owner)) {
         return;
     }
 
     Token token = ast->index.token;
+
+    if (ast->type == ASTIndex && owner->type == ASTEnumDeclaration) {
+        resolve_variant(analyzer, ast, token, owner);
+
+        return;
+    }
+
     StringObject* id = create_static_field_id(owner->type_declaration.id, token);
     StringView key = get_string_view(id);
     ASTNode* field = get_local_symbol(owner->type_declaration.scope, key);

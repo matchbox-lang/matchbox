@@ -1,9 +1,11 @@
 #include "compiler/analyzer/analyzer.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/index.h"
@@ -12,7 +14,6 @@
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
@@ -87,7 +88,7 @@ bool analyze(Analyzer* analyzer, size_t start, bool repl_mode)
     analyzer->repl_mode = repl_mode;
 
     analyze_file(analyzer, analyzer->top_level, start);
-    discard_transient_tuple_references(analyzer);
+    discard_transient_aggregate_references(analyzer);
 
     return true;
 }
@@ -99,7 +100,7 @@ void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes)
 
 void analyze_node(Analyzer* analyzer, ASTNode* ast)
 {
-    clear_tuple_references(analyzer, ast);
+    clear_aggregate_references(analyzer, ast);
 
     if (ast->type == ASTIndex || ast->type == ASTIndexAssignment) {
         resolve_static_field(analyzer, ast);
@@ -113,11 +114,15 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
 
             register_import(analyzer, ast);
             break;
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             resolve_type_declaration(analyzer, ast);
             break;
         case ASTArray:
             analyze_array(analyzer, ast);
+            break;
+        case ASTEnumValue:
+            analyze_enum_value(analyzer, ast);
             break;
         case ASTTuple:
             analyze_tuple(analyzer, ast);
@@ -195,8 +200,8 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
     init_vector(&analyzer->array_types);
     init_vector(&analyzer->escaping_allocations);
     init_vector(&analyzer->nominal_types);
-    init_vector(&analyzer->tuple_types);
-    init_table(&analyzer->tuple_references, 128);
+    init_vector(&analyzer->aggregate_types);
+    init_table(&analyzer->aggregate_references, 128);
 
     analyzer->top_level = ast;
     analyzer->files = NULL;

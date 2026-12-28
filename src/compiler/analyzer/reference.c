@@ -1,11 +1,11 @@
 #include "compiler/analyzer/reference.h"
 #include "common/slice.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
-#include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
@@ -156,19 +156,20 @@ static ReferenceType get_argument_reference_type(ASTNode* argument, ASTNode* par
     return parameter_type;
 }
 
-static bool tuple_reference_conflicts(const TupleReference* access, ASTNode* origin, ReferenceType reference)
+static bool aggregate_reference_conflicts(const AggregateReference* access, ASTNode* origin, ReferenceType reference)
 {
     bool exclusive = reference == RefExclusive || access->reference == RefExclusive;
 
     return access->origin == origin && exclusive;
 }
 
-static bool tuple_argument_conflicts(Analyzer* analyzer, ASTNode* origin, ReferenceType reference, ASTNode* argument)
+static bool aggregate_argument_conflicts(Analyzer* analyzer, ASTNode* origin, ReferenceType reference,
+    ASTNode* argument)
 {
-    const Vector* references = get_tuple_references(analyzer, argument);
+    const Vector* references = get_aggregate_references(analyzer, argument);
     size_t index = 0;
 
-    while (index < references->count && !tuple_reference_conflicts(references->data[index], origin, reference)) {
+    while (index < references->count && !aggregate_reference_conflicts(references->data[index], origin, reference)) {
         index++;
     }
 
@@ -178,7 +179,7 @@ static bool tuple_argument_conflicts(Analyzer* analyzer, ASTNode* origin, Refere
 static bool reference_access_conflicts(Analyzer* analyzer, ASTNode* left_origin, ReferenceType left_type,
     ASTNode* right, ASTNode* right_parameter)
 {
-    if (tuple_argument_conflicts(analyzer, left_origin, left_type, right)) {
+    if (aggregate_argument_conflicts(analyzer, left_origin, left_type, right)) {
         return true;
     }
 
@@ -215,14 +216,14 @@ static void validate_argument_origin_access(Analyzer* analyzer, Vector* argument
     }
 }
 
-static void validate_tuple_argument_access(Analyzer* analyzer, Vector* arguments, Vector* parameters,
+static void validate_aggregate_argument_access(Analyzer* analyzer, Vector* arguments, Vector* parameters,
     size_t position, Token token)
 {
     ASTNode* argument = get_vector_at(arguments, position);
-    const Vector* references = get_tuple_references(analyzer, argument);
+    const Vector* references = get_aggregate_references(analyzer, argument);
 
     for (size_t i = 0; i < references->count; i++) {
-        TupleReference* access = references->data[i];
+        AggregateReference* access = references->data[i];
 
         validate_argument_origin_access(analyzer, arguments, parameters, position, access->origin,
             access->reference, token);
@@ -236,7 +237,7 @@ static void validate_argument_access(Analyzer* analyzer, Vector* arguments, Vect
     ASTNode* left_parameter = get_call_parameter(parameters, position);
     ReferenceType left_type = get_argument_reference_type(left, left_parameter);
 
-    validate_tuple_argument_access(analyzer, arguments, parameters, position, token);
+    validate_aggregate_argument_access(analyzer, arguments, parameters, position, token);
 
     if (left_type == RefNone) {
         return;
@@ -338,7 +339,7 @@ void analyze_reference(Analyzer* analyzer, ASTNode* ast)
 
     Type type = get_node_representation(expression);
 
-    if (requested == RefExclusive && type.kind == TypeTuple) {
+    if (requested == RefExclusive && is_inline_aggregate(type.kind)) {
         record_escaping_allocation(analyzer, expression);
     }
 
@@ -375,11 +376,11 @@ void consume_exclusive_reference(Analyzer* analyzer, ASTNode* expression)
 
 void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
-    const Vector* binding_tuple_references = get_tuple_references(analyzer, binding);
+    const Vector* carried = get_aggregate_references(analyzer, binding);
 
-    if (binding_tuple_references->count && get_reference_type(binding) == RefNone) {
-        validate_tuple_value_references(analyzer, expression, binding->binding.token);
-        activate_merged_tuple_access(analyzer, binding);
+    if (carried->count && get_reference_type(binding) == RefNone) {
+        validate_aggregate_references(analyzer, expression, binding->binding.token);
+        activate_merged_aggregate_access(analyzer, binding);
 
         return;
     }
@@ -397,7 +398,7 @@ void establish_reference_access(Analyzer* analyzer, ASTNode* binding, ASTNode* e
 bool has_value_references(Analyzer* analyzer, ASTNode* ast)
 {
     ReferenceType reference = get_reference_type(ast);
-    const Vector* references = get_tuple_references(analyzer, ast);
+    const Vector* references = get_aggregate_references(analyzer, ast);
 
     return reference != RefNone || references->count;
 }
@@ -417,10 +418,10 @@ void release_inactive_reference_access(Analyzer* analyzer, Vector* references)
 
 void release_reference_access(Analyzer* analyzer, ASTNode* reference)
 {
-    const Vector* reference_tuple_references = get_tuple_references(analyzer, reference);
+    const Vector* carried = get_aggregate_references(analyzer, reference);
 
-    if (reference_tuple_references->count && get_reference_type(reference) == RefNone) {
-        release_tuple_access(analyzer, reference);
+    if (carried->count && get_reference_type(reference) == RefNone) {
+        release_aggregate_access(analyzer, reference);
 
         return;
     }
@@ -433,7 +434,7 @@ void release_reference_access(Analyzer* analyzer, ASTNode* reference)
 
 void set_call_reference_origins(Analyzer* analyzer, ASTNode* caller, ASTNode* callee)
 {
-    set_tuple_call_references(analyzer, caller, callee);
+    set_aggregate_call_references(analyzer, caller, callee);
 
     ASTNode* returned = callee->function_definition.return_reference_origin;
 
@@ -465,7 +466,7 @@ void set_reference_origins_from_expression(Analyzer* analyzer, ASTNode* destinat
     Vector* origins = get_reference_origins_from_expression(expression);
 
     copy_reference_origins(destination_origins, origins);
-    set_tuple_binding_references(analyzer, destination, expression);
+    set_aggregate_binding_references(analyzer, destination, expression);
 
     for (size_t i = 0; i < origins->count; i++) {
         validate_reference_lifetime(analyzer, destination, origins->data[i]);
@@ -478,7 +479,7 @@ void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol,
     Type type_base = get_type_representation(type);
 
     if (ast->assignment.operator.type != TokenEqual
-        || (get_reference_type(symbol) == RefNone && type_base.kind != TypeTuple)) {
+        || (get_reference_type(symbol) == RefNone && !is_inline_aggregate(type_base.kind))) {
         return;
     }
 

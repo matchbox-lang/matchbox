@@ -3,7 +3,7 @@
 
 #include "compiler/generator/operand.h"
 
-void clear_tuple_storage_slot(Compiler* compiler, ASTNode* binding, size_t offset);
+void clear_storage_slot(Compiler* compiler, ASTNode* binding, size_t offset);
 void compile_assignment(Compiler* compiler, ASTNode* ast);
 void compile_binding(Compiler* compiler, ASTNode* ast);
 Operand compile_identifier(Compiler* compiler, ASTNode* ast);

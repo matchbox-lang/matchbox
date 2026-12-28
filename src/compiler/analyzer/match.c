@@ -182,7 +182,7 @@ static void analyze_match_binding(Analyzer* analyzer, ASTNode* subject, ASTNode*
 
     Type representation = get_type_representation(type);
 
-    if (representation.kind == TypeTuple) {
+    if (is_inline_aggregate(representation.kind)) {
         record_escaping_allocation(analyzer, subject);
     }
 }

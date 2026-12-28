@@ -1,5 +1,4 @@
 #include "common/tuple_type.h"
-#include "common/array_type.h"
 #include "common/errors.h"
 #include "common/memory.h"
 
@@ -21,11 +20,6 @@ static bool tuple_elements_equal(TupleElement left, TupleElement right)
     bool same_qualifiers = left.reference == right.reference && left.readonly == right.readonly;
 
     return same_name && same_qualifiers && types_equal(left.type, right.type);
-}
-
-static bool is_exclusive_tuple_element(TupleElement element)
-{
-    return element.reference == RefExclusive || has_exclusive_tuple_reference(element.type);
 }
 
 size_t count_tuple_element_leaves(TupleElement element)
@@ -67,49 +61,6 @@ TupleElement get_tuple_operand_element(Type type, size_t index)
     }
 
     return (TupleElement){.type = type, .reference = RefNone};
-}
-
-bool has_exclusive_tuple_reference(Type type)
-{
-    type = get_type_representation(type);
-
-    if (type.kind != TypeTuple) {
-        return false;
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !is_exclusive_tuple_element(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
-}
-
-static bool is_readonly_tuple_element(TupleElement element)
-{
-    return element.readonly || has_readonly_field(element.type);
-}
-
-bool has_readonly_field(Type type)
-{
-    type = get_type_representation(type);
-
-    if (type.kind == TypeArray) {
-        return has_readonly_field(type.array->element_type);
-    }
-
-    if (type.kind != TypeTuple) {
-        return false;
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !is_readonly_tuple_element(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
 }
 
 void resolve_tuple_fields(TupleType* tuple)

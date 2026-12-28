@@ -31,6 +31,7 @@ static void validate_file_declaration(const ASTNode* ast, Token modifier)
         case ASTBinding:
         case ASTCompound:
         case ASTFunctionDefinition:
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             return;
         default:
@@ -193,6 +194,7 @@ ASTNode* parse_statement(Parser* parser)
 {
     switch (parser->current_token.type) {
         case TokenKeywordAlias:
+        case TokenKeywordEnum:
         case TokenKeywordType:
             return parse_type_declaration(parser);
         case TokenKeywordFunc:

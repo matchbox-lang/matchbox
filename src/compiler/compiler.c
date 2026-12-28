@@ -1,9 +1,9 @@
 #include "compiler/compiler.h"
 #include "common/errors.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/analyzer.h"
 #include "compiler/analyzer/recovery.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/ast.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/generator.h"
@@ -372,9 +372,9 @@ void free_compiler(Compiler* compiler)
     free_ast_node(compiler->ast);
     free_vector_items(&compiler->analyzer.array_types);
     free_vector(&compiler->analyzer.escaping_allocations);
-    free_vector_items(&compiler->analyzer.tuple_types);
+    free_vector_items(&compiler->analyzer.aggregate_types);
     free_vector_items(&compiler->analyzer.nominal_types);
-    free_tuple_reference_states(&compiler->analyzer);
+    free_aggregate_reference_states(&compiler->analyzer);
 }
 
 void init_compiler(Compiler* compiler, ModuleObject* module)

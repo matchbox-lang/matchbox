@@ -29,6 +29,7 @@ bool is_expression_statement(const ASTNode* ast)
         case ASTBuiltinConstant:
         case ASTCharacter:
         case ASTConditional:
+        case ASTEnumValue:
         case ASTConstructorCall:
         case ASTFloat:
         case ASTFunctionCall:
@@ -121,6 +122,11 @@ bool is_tuple_value(const ASTNode* ast)
     Type type = get_node_representation(ast);
 
     return type.kind == TypeTuple && get_reference_type(ast) == RefNone;
+}
+
+bool is_type_declaration(const ASTNode* ast)
+{
+    return ast && (ast->type == ASTTypeDeclaration || ast->type == ASTEnumDeclaration);
 }
 
 bool is_variable_parameter(const ASTNode* ast)

@@ -18,8 +18,8 @@ typedef struct Analyzer
     Vector array_types;
     Vector escaping_allocations;
     Vector nominal_types;
-    Vector tuple_types;
-    Table tuple_references;
+    Vector aggregate_types;
+    Table aggregate_references;
     ASTNode* function;
     Scope* current_scope;
     Scope* constant_scope;

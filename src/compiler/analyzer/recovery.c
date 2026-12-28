@@ -1,6 +1,6 @@
 #include "compiler/analyzer/recovery.h"
 #include "common/vector.h"
-#include "compiler/analyzer/tuple_reference.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
@@ -224,6 +224,7 @@ static void clear_node_analysis(ASTNode* ast, Vector* functions)
             ast->prefix.reference_origins.count = 0;
             clear_node_analysis(ast->prefix.expr, functions);
             break;
+        case ASTEnumValue:
         case ASTConstructorCall:
             clear_node_analysis(ast->constructor_call.expr, functions);
             break;
@@ -259,9 +260,9 @@ void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, V
     ASTNode* ast = analyzer->top_level;
     Vector array_types = analyzer->array_types;
     Vector nominal_types = analyzer->nominal_types;
-    Vector tuple_types = analyzer->tuple_types;
+    Vector aggregate_types = analyzer->aggregate_types;
 
-    free_tuple_reference_states(analyzer);
+    free_aggregate_reference_states(analyzer);
     free_vector(&analyzer->escaping_allocations);
     init_vector(functions);
     clear_node_analysis(ast, functions);
@@ -271,7 +272,7 @@ void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, V
     init_analyzer(analyzer, ast);
     analyzer->array_types = array_types;
     analyzer->nominal_types = nominal_types;
-    analyzer->tuple_types = tuple_types;
+    analyzer->aggregate_types = aggregate_types;
 
     analyze_submissions(analyzer, submission_boundaries);
 }

@@ -9,12 +9,11 @@
 
 typedef enum ObjectType
 {
-    ObjArrayFormat,
     ObjCode,
+    ObjFormat,
     ObjFunction,
     ObjModule,
-    ObjString,
-    ObjTupleFormat
+    ObjString
 } ObjectType;
 
 typedef struct Object

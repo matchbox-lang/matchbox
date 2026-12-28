@@ -1,7 +1,9 @@
 #include "compiler/generator/expression.h"
+#include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/control_flow.h"
@@ -205,8 +207,8 @@ Operand compile_binary(Compiler* compiler, ASTNode* ast)
         return compile_array_binary(compiler, ast, left_type, right_type);
     }
 
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        return compile_tuple_binary(compiler, ast, left_type, right_type);
+    if (is_inline_aggregate(left_type.kind) || is_inline_aggregate(right_type.kind)) {
+        return compile_aggregate_binary(compiler, ast, left_type, right_type);
     }
 
     TokenType operator_type = ast->binary.operator.type;
@@ -310,6 +312,8 @@ Operand emit_element_binary(Compiler* compiler, const BinaryOperation* operation
 
     if (is_equality_token(operator_type)) {
         operator_type = TokenEqualEqual;
+        operand_type = get_array_leaf_type(operand_type);
+        operand_type = get_type_representation(operand_type);
     }
 
     if (is_array_type(left_type.kind) || is_array_type(right_type.kind)) {
@@ -317,8 +321,8 @@ Operand emit_element_binary(Compiler* compiler, const BinaryOperation* operation
             result_type, operand_type, left, right);
     }
 
-    if (left_type.kind == TypeTuple || right_type.kind == TypeTuple) {
-        return emit_tuple_binary_value(compiler, operator_type, left_type, right_type,
+    if (is_inline_aggregate(left_type.kind) || is_inline_aggregate(right_type.kind)) {
+        return emit_aggregate_binary_value(compiler, operator_type, left_type, right_type,
             result_type, operand_type, left, right);
     }
 
@@ -418,8 +422,8 @@ Operand emit_value_copy(Compiler* compiler, const Builtin* builtin, Type type, O
         return emit_array_copy(compiler, builtin, type, source, false);
     }
 
-    if (type.kind == TypeTuple) {
-        return emit_tuple_copy(compiler, builtin, type, source);
+    if (is_inline_aggregate(type.kind)) {
+        return emit_aggregate_copy(compiler, builtin, type, source);
     }
 
     return source;

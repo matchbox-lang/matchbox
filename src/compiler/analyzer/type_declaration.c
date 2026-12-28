@@ -5,10 +5,12 @@
 #include "common/nominal_type.h"
 #include "common/slice.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/generic.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/named_type.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/parser/array.h"
 #include "compiler/parser/generic.h"
 #include "compiler/diagnostics.h"
@@ -19,7 +21,7 @@ static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arg
 
 static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
 {
-    if (ast->type != ASTTypeDeclaration) {
+    if (!is_type_declaration(ast)) {
         return;
     }
 
@@ -34,6 +36,10 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
     ast->type_declaration.scope = scope;
 
     set_local_symbol(scope, id, ast);
+
+    if (ast->type == ASTEnumDeclaration) {
+        register_variants(scope, &ast->type_declaration.variants);
+    }
 }
 
 static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
@@ -48,7 +54,7 @@ static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vecto
     }
 
     resolve_tuple_fields(tuple);
-    push_vector_item(&analyzer->tuple_types, tuple);
+    push_vector_item(&analyzer->aggregate_types, tuple);
 
     return (Type){.kind = TypeTuple, .tuple = tuple};
 }
@@ -178,7 +184,7 @@ static ASTNode* lookup_type_declaration(Scope* scope, Token token)
 {
     ASTNode* declaration = get_symbol(scope, token);
 
-    if (!declaration || declaration->type != ASTTypeDeclaration) {
+    if (!is_type_declaration(declaration)) {
         return NULL;
     }
 
@@ -417,7 +423,9 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
 
     Vector* members = &ast->type_declaration.terms;
 
-    if (members->count) {
+    if (ast->type == ASTEnumDeclaration) {
+        ast->type_declaration.type_id = resolve_enum_type(analyzer, &ast->type_declaration.variants);
+    } else if (members->count) {
         resolve_set_members(analyzer, members);
     } else {
         resolve_named_type(analyzer, &ast->type_declaration.type_id, &ast->type_declaration.reference_type);

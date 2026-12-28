@@ -6,6 +6,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/emitter.h"
@@ -17,7 +18,6 @@
 #include "compiler/generator/opcode.h"
 #include "compiler/generator/operand.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include "compiler/generator/variable.h"
@@ -69,7 +69,7 @@ static Operand compile_array_new(Compiler* compiler, Type type)
 static OwnedMembers get_array_owned_members(Type leaf, bool concatenation)
 {
     leaf = get_type_representation(leaf);
-    bool owns_arrays = leaf.kind == TypeTuple && is_owned_type(leaf);
+    bool owns_arrays = is_inline_aggregate(leaf.kind) && is_owned_type(leaf);
     bool owns_strings = concatenation && has_string_values(leaf);
 
     if (!owns_arrays && !owns_strings) {
@@ -81,8 +81,8 @@ static OwnedMembers get_array_owned_members(Type leaf, bool concatenation)
 
 static void emit_array_element_cleanup(Compiler* compiler, Type leaf, int reg, OwnedMembers members)
 {
-    if (leaf.kind == TypeTuple) {
-        emit_tuple_cleanup(compiler, leaf, reg, members);
+    if (is_inline_aggregate(leaf.kind)) {
+        emit_aggregate_cleanup(compiler, leaf, reg, members);
 
         return;
     }

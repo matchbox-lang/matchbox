@@ -30,6 +30,9 @@ typedef enum ASTNodeType
     ASTConditional,
     ASTConstructorCall,
     ASTContinue,
+    ASTEnumDeclaration,
+    ASTEnumValue,
+    ASTEnumVariant,
     ASTFloat,
     ASTFor,
     ASTFunctionCall,
@@ -169,6 +172,7 @@ typedef struct ASTNode
             Token token;
             Type type_id;
             ReferenceType reference_type;
+            size_t variant;
         } constructor_call;
 
         struct {
@@ -188,6 +192,7 @@ typedef struct ASTNode
 
         struct {
             Scope* scope;
+            ASTNode* callee;
             Vector args;
             Vector type_args;
             StringObject* id;
@@ -331,11 +336,20 @@ typedef struct ASTNode
             ReferenceType reference_type;
             Scope* scope;
             Vector terms;
+            Vector variants;
             bool resolving;
             bool resolved;
             bool nominal;
             bool is_private;
         } type_declaration;
+
+        struct {
+            ASTNode* owner;
+            Token token;
+            Type payload;
+            ReferenceType reference;
+            bool ambiguous;
+        } enum_variant;
 
         struct {
             Token token;
@@ -351,6 +365,7 @@ void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, Type res
 void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type);
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin);
 void convert_tuple_initializer(ASTNode* ast, Type type);
+void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool pack);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
@@ -366,9 +381,11 @@ ASTNode* create_for_node(Token token);
 ASTNode* create_function_call_node(Token token);
 ASTNode* create_function_definition_node(Token token, StringObject* id);
 ASTNode* create_identifier_node(Token token);
+ASTNode* create_index_node(Token token, ASTNode* target, ASTNode* index);
 ASTNode* create_integer_node(Token token, uint64_t value, Type type_id);
 ASTNode* create_loop_control_node(Token token);
 ASTNode* create_match_node(Token token);
+ASTNode* create_member_access_node(Token token, ASTNode* target, bool call);
 ASTNode* create_parameter_node(Token token, StringObject* id);
 ASTNode* create_prefix_node(Token token, ASTNode* expr);
 ASTNode* create_return_node(Token token, ASTNode* expr);
@@ -377,7 +394,7 @@ ASTNode* create_string_interpolation_node(Token token);
 ASTNode* create_string_node(Token token, StringObject* value);
 ASTNode* create_test_block_node(Token token, StringObject* id);
 ASTNode* create_tuple_node(Token token, bool initializer);
-ASTNode* create_type_declaration_node(Token token, StringObject* id, bool nominal);
+ASTNode* create_type_declaration_node(Token token, StringObject* id, TokenType keyword);
 ASTNode* create_typed_binary_node(ASTNode* left, ASTNode* right, Token token, Type operand_type, Type result_type);
 ASTNode* create_typed_boolean_node(Token token, bool value, Type type);
 ASTNode* create_typed_character_node(Token token, uint32_t value, Type type);

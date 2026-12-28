@@ -8,7 +8,7 @@ typedef struct OwnershipState
 {
     ASTNode* symbol;
     Vector reference_origins;
-    Vector tuple_references;
+    Vector aggregate_references;
     Vector missing_leaves;
     size_t shared_access_count;
     size_t exclusive_access_count;

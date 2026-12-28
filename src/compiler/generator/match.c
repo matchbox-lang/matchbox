@@ -327,7 +327,7 @@ static Operand match_result_operand(Type type, int destination, bool reference)
         return no_operand();
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         return make_typed_operand(destination, true, type);
     }
 

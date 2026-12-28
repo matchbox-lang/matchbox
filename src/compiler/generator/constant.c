@@ -189,7 +189,7 @@ Operand compile_constant(Compiler* compiler, ASTNode* ast)
     size_t slots = get_node_slot_count(ast);
     Type type = get_node_representation(ast);
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         return compile_tuple_constant(compiler, position, type);
     }
 

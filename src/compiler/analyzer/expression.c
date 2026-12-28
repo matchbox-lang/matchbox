@@ -1,11 +1,12 @@
 #include "compiler/analyzer/expression.h"
 #include "common/array_type.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
@@ -18,6 +19,13 @@ static _Noreturn void binary_type_error(Token token, Type left, Type right)
 {
     const char* left_name = get_data_type_name(left);
     const char* right_name = get_data_type_name(right);
+
+    Type left_base = get_type_representation(left);
+    Type right_base = get_type_representation(right);
+
+    if (left_base.kind == TypeEnum || right_base.kind == TypeEnum) {
+        fatal_source_error(token.line, token.column, "Incompatible types %s and %s", left_name, right_name);
+    }
 
     fatal_source_error(token.line, token.column, "No lossless common numeric type for %s and %s", left_name, right_name);
 }
@@ -323,7 +331,7 @@ void analyze_compound_operand(Analyzer* analyzer, ASTNode* ast, Type expected, R
     bool constant = ast->type == ASTPrefix && ast->prefix.operator.type == TokenKeywordConst;
 
     if (constant && expected.kind != TypeUnknown) {
-        clear_tuple_references(analyzer, ast);
+        clear_aggregate_references(analyzer, ast);
         analyze_constant_expression(analyzer, ast, expected, reference);
 
         return;
@@ -390,6 +398,8 @@ Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, T
 
     if (is_array_type(left_base.kind) || is_array_type(right_base.kind)) {
         result = analyze_array_binary_types(analyzer, operator, left, right, operand_type);
+    } else if (left_base.kind == TypeEnum) {
+        result = analyze_enum_binary(analyzer, operator, left_base, operand_type);
     } else if (left_base.kind == TypeTuple || right_base.kind == TypeTuple) {
         result = analyze_tuple_binary(analyzer, operator, left, right, operand_type);
     } else {

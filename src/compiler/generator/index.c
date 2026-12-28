@@ -6,6 +6,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -327,8 +328,8 @@ static Operand compile_cell_index(Compiler* compiler, ASTNode* ast, Type type)
 
     Operand result = make_typed_operand(reg, true, type);
 
-    if (type.kind == TypeTuple && moves_owned_tuple_from_array(compiler, ast)) {
-        Operand empty = compile_zero_tuple(compiler, type);
+    if (is_inline_aggregate(type.kind) && moves_owned_tuple_from_array(compiler, ast)) {
+        Operand empty = compile_zero_aggregate(compiler, type);
 
         store_memory_slots(compiler, buffer, empty, 0);
         result.owned_members = OwnedMembersArrays;

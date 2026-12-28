@@ -3,6 +3,7 @@
 #include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/query.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/control_flow.h"
@@ -16,7 +17,6 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include <stddef.h>
@@ -135,7 +135,7 @@ static Operand compile_for_tuple_element(Compiler* compiler, const ForOperands* 
     Operand address = compile_for_element_address(compiler, loop);
     Operand value = load_memory_slots(compiler, address, 0, type);
     const Builtin* builtin = resolve_builtin("copy", &type, 1);
-    Operand result = emit_tuple_copy(compiler, builtin, type, value);
+    Operand result = emit_aggregate_copy(compiler, builtin, type, value);
 
     emit_operand_mov(compiler, reg, result);
 
@@ -153,7 +153,7 @@ static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, 
         return loop->offset;
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         return compile_for_tuple_element(compiler, loop, type);
     }
 
@@ -312,7 +312,7 @@ static void record_for_source(Compiler* compiler, ASTNode* ast, Operand source, 
 
     Type element = get_type_representation(element_type);
 
-    if (element.kind == TypeTuple && source.owned_members == OwnedMembersArrays) {
+    if (is_inline_aggregate(element.kind) && source.owned_members == OwnedMembersArrays) {
         set_binding_owned_members(&compiler->layout, ast, source.owned_members);
     }
 }

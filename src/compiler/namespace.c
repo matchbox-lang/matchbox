@@ -2,6 +2,7 @@
 #include "common/io.h"
 #include "common/memory.h"
 #include "common/path.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 #include "compiler/token_list.h"
@@ -137,7 +138,7 @@ static ASTNode* exported_symbol(Scope* scope, StringView id)
         return symbol->binding.is_private ? NULL : symbol;
     }
 
-    if (symbol->type == ASTTypeDeclaration) {
+    if (is_type_declaration(symbol)) {
         return symbol->type_declaration.is_private ? NULL : symbol;
     }
 

@@ -3,17 +3,18 @@
 #include "common/slice.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/generic.h"
 #include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/variable.h"
@@ -718,7 +719,7 @@ static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast
         consume_owned_value(analyzer, argument);
     }
 
-    copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
+    copy_aggregate_references(analyzer, ast, argument, 0, 0, leaves);
     analyze_type_constructor(analyzer, ast, destination);
 }
 
@@ -822,6 +823,10 @@ static bool try_analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 
     if (destination_base.kind == TypeUnknown) {
         return false;
+    }
+
+    if (destination_base.kind == TypeEnum) {
+        semantic_error("Use a variant to construct an enum", ast->function_call.token);
     }
 
     if (analyze_aggregate_constructor_call(analyzer, ast, destination, arguments_analyzed)) {
@@ -969,7 +974,7 @@ static void resolve_specialized_return_type(ASTNode* function, ASTNode* expressi
     merge_function_return_value_type(function, type);
 }
 
-static void consume_returned_tuple_reference(Analyzer* analyzer, ASTNode* expression)
+static void consume_returned_aggregate_reference(Analyzer* analyzer, ASTNode* expression)
 {
     if (expression->type == ASTIndex && get_reference_type(expression) == RefExclusive) {
         consume_aggregate_element(analyzer, expression);
@@ -999,6 +1004,12 @@ void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
 {
     if (ast->function_call.token.type == TokenLparen) {
         analyze_parenthesized_initializer(analyzer, ast);
+        return;
+    }
+
+    if (resolve_variant_call(analyzer, ast)) {
+        analyze_enum_value(analyzer, ast);
+
         return;
     }
 
@@ -1040,7 +1051,7 @@ void analyze_parameter(Analyzer* analyzer, ASTNode* ast)
 
     Type type = get_node_data_type(ast);
 
-    initialize_tuple_parameter(analyzer, ast, type, 0);
+    initialize_aggregate_parameter(analyzer, ast, type, 0);
     set_local_symbol(analyzer->current_scope, id, ast);
 }
 
@@ -1056,13 +1067,13 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     }
 
     analyze_node(analyzer, ast->return_statement.expr);
-    consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
+    consume_returned_aggregate_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
     record_function_string_return(function, ast->return_statement.expr);
     consume_direct_binding_value(analyzer, ast->return_statement.expr);
     record_return_initializations(analyzer);
 
-    track_tuple_return(analyzer, ast);
+    track_aggregate_return(analyzer, ast);
 
     if (validate_return_reference_type(analyzer, ast) == RefNone) {
         return;
@@ -1075,7 +1086,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
         validate_reference_escape(origins->data[i], token);
     }
 
-    const Vector* references = get_tuple_references(analyzer, ast->return_statement.expr);
+    const Vector* references = get_aggregate_references(analyzer, ast->return_statement.expr);
 
     if (references->count) {
         return;

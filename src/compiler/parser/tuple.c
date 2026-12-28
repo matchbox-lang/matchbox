@@ -20,28 +20,6 @@ bool parse_tuple_element_type(Parser* parser, TupleElement* element)
     return parse_declared_type(parser, &element->type, &element->reference);
 }
 
-ASTNode* parse_tuple_field(Parser* parser, ASTNode* source)
-{
-    ASTNode* ast = create_ast_node(ASTIndex);
-    ast->index.target = source;
-
-    consume(parser, TokenDot);
-
-    ast->index.token = parser->current_token;
-    ast->index.field_name = create_string_view(parser->current_token.chars, parser->current_token.length);
-    ast->index.index = create_integer_node(parser->current_token, 0, (Type){.kind = TypeUsize});
-
-    if (is_end_of_file(parser)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    consume(parser, TokenIdentifier);
-
-    return ast;
-}
-
 StringView parse_tuple_field_name(Parser* parser)
 {
     if (parser->current_token.type != TokenIdentifier) {

@@ -1,0 +1,26 @@
+enum Data {
+    Empty
+    Items: i32[2]
+    More: i32[3]
+    Borrowed: &i32
+}
+
+test "enum payloads" {
+    let number = 42
+    let items = [1, 2]
+    var data = Items(items)
+    let saved = copy(data)
+
+    data = Empty
+
+    assert(string(saved) == "Items([1, 2])")
+    assert(string(data) == "Empty")
+
+    data = More([3, 4, 5])
+
+    assert(string(data) == "More([3, 4, 5])")
+
+    data = Borrowed(&number)
+
+    assert(string(data) == "Borrowed(42)")
+}

@@ -203,6 +203,28 @@ void convert_tuple_initializer(ASTNode* ast, Type type)
     init_vector(&ast->tuple.field_names);
 }
 
+void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool pack)
+{
+    ASTNode* value = create_ast_node(ASTEnumValue);
+    value->constructor_call.token = token;
+    value->constructor_call.type_id = type;
+    value->constructor_call.variant = variant;
+
+    if (pack) {
+        ASTNode* payload = create_tuple_node(token, false);
+        payload->tuple.elements = ast->function_call.args;
+        init_vector(&ast->function_call.args);
+        value->constructor_call.expr = payload;
+    } else if (ast->type == ASTFunctionCall) {
+        value->constructor_call.expr = pop_vector_item(&ast->function_call.args);
+    }
+
+    ASTNode previous = *ast;
+    *ast = *value;
+    *value = previous;
+    free_ast_node(value);
+}
+
 ASTNode* create_array_node(Token token, Type type, bool flat)
 {
     ASTNode* ast = create_ast_node(ASTArray);
@@ -426,6 +448,16 @@ ASTNode* create_identifier_node(Token token)
     return ast;
 }
 
+ASTNode* create_index_node(Token token, ASTNode* target, ASTNode* index)
+{
+    ASTNode* ast = create_ast_node(ASTIndex);
+    ast->index.token = token;
+    ast->index.target = target;
+    ast->index.index = index;
+
+    return ast;
+}
+
 ASTNode* create_integer_node(Token token, uint64_t value, Type type_id)
 {
     ASTNode* ast = create_ast_node(ASTInteger);
@@ -459,6 +491,20 @@ ASTNode* create_match_node(Token token)
     ast->match.expression = true;
 
     return ast;
+}
+
+ASTNode* create_member_access_node(Token token, ASTNode* target, bool call)
+{
+    ASTNode* index = NULL;
+
+    if (!call) {
+        index = create_integer_node(token, 0, (Type){.kind = TypeUsize});
+    }
+
+    ASTNode* member = create_index_node(token, target, index);
+    member->index.field_name = create_string_view(token.chars, token.length);
+
+    return member;
 }
 
 ASTNode* create_parameter_node(Token token, StringObject* id)
@@ -545,12 +591,13 @@ ASTNode* create_tuple_node(Token token, bool initializer)
     return ast;
 }
 
-ASTNode* create_type_declaration_node(Token token, StringObject* id, bool nominal)
+ASTNode* create_type_declaration_node(Token token, StringObject* id, TokenType keyword)
 {
-    ASTNode* ast = create_ast_node(ASTTypeDeclaration);
+    ASTNodeType kind = keyword == TokenKeywordEnum ? ASTEnumDeclaration : ASTTypeDeclaration;
+    ASTNode* ast = create_ast_node(kind);
     ast->type_declaration.token = token;
     ast->type_declaration.id = id;
-    ast->type_declaration.nominal = nominal;
+    ast->type_declaration.nominal = keyword != TokenKeywordAlias;
     ast->type_declaration.reference_type = RefNone;
 
     init_vector(&ast->type_declaration.bindings.names);
@@ -636,6 +683,7 @@ void free_ast_node(ASTNode* ast)
             free_ast_node(ast->index.value);
             free_vector(&ast->index.reference_origins);
             break;
+        case ASTEnumValue:
         case ASTConstructorCall:
             free_ast_node(ast->constructor_call.expr);
             break;
@@ -673,6 +721,7 @@ void free_ast_node(ASTNode* ast)
             free_vector(&ast->conditional.reference_origins);
             break;
         case ASTFunctionCall:
+            free_ast_node(ast->function_call.callee);
             free_type_dimensions(ast->function_call.constructor_type);
             free_type_argument_vector(&ast->function_call.type_args);
             free_string_object(ast->function_call.id);
@@ -689,7 +738,12 @@ void free_ast_node(ASTNode* ast)
             clear_function_effects(ast);
             free_ast_node(ast->function_definition.body);
             break;
+        case ASTEnumVariant:
+            free_type_dimensions(ast->enum_variant.payload);
+            break;
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
+            free_ast_node_vector(&ast->type_declaration.variants);
             free_type_dimensions(ast->type_declaration.type_id);
             free_type_argument_vector(&ast->type_declaration.terms);
             free_vector_items(&ast->type_declaration.bindings.names);
@@ -880,16 +934,11 @@ static void initialize_destructured_binding(ASTNode* group, ASTNode* source, AST
         return;
     }
 
-    Token binding_token = binding->binding.token;
     Token token = source->binding.token;
-    Type index_type = {.kind = TypeUsize};
-    ASTNode* index = create_ast_node(ASTIndex);
-
-    index->index.token = binding_token;
-    index->index.target = create_identifier_node(token);
-    index->index.index = create_integer_node(token, position, index_type);
+    ASTNode* target = create_identifier_node(token);
+    ASTNode* index = create_integer_node(token, position, (Type){.kind = TypeUsize});
     binding->binding.is_static = source->binding.is_static;
-    binding->binding.expr = index;
+    binding->binding.expr = create_index_node(binding->binding.token, target, index);
 
     wrap_destructured_constant(binding, token);
     push_vector_item(&group->compound.statements, binding);
@@ -1012,6 +1061,7 @@ void set_declaration_private(ASTNode* ast)
         case ASTFunctionDefinition:
             ast->function_definition.is_private = true;
             break;
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             ast->type_declaration.is_private = true;
             break;

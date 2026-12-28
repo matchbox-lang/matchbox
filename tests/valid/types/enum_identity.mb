@@ -1,0 +1,22 @@
+enum Result {
+    Success: i32
+    Failure: i32
+}
+
+func result(ok: bool, code: i32) -> Result {
+    if ok {
+        return Success(code)
+    }
+
+    return Failure(code)
+}
+
+test "enum identity" {
+    let success = result(true, -1)
+    let failure = result(false, -1)
+    let saved = copy(success)
+
+    assert(success != failure)
+    assert(saved == Success(-1))
+    assert(string(failure) == "Failure(-1)")
+}

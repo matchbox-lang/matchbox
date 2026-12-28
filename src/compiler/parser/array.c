@@ -81,14 +81,10 @@ static bool parse_array_elements(Parser* parser, ASTNode* ast)
     return result && !is_end_of_file(parser);
 }
 
-static ASTNode* parse_slice(Parser* parser, ASTNode* index)
+static ASTNode* parse_slice(Parser* parser, Token token, ASTNode* target, ASTNode* start)
 {
-    ASTNode* slice = create_slice_node(index->index.token, index->index.target, index->index.index);
+    ASTNode* slice = create_slice_node(token, target, start);
 
-    index->index.target = NULL;
-    index->index.index = NULL;
-
-    free_ast_node(index);
     consume(parser, TokenRange);
 
     slice->slice.end = parse_expression(parser);
@@ -167,19 +163,18 @@ bool parse_dimensions(Parser* parser, Type* type)
 
 ASTNode* parse_index(Parser* parser, ASTNode* array)
 {
-    ASTNode* ast = create_ast_node(ASTIndex);
-    ast->index.target = array;
-    ast->index.token = parser->current_token;
-
+    Token token = parser->current_token;
     consume(parser, TokenLsquare);
 
-    ast->index.index = parse_expression(parser);
+    ASTNode* index = parse_expression(parser);
 
     if (parser->current_token.type == TokenRange) {
-        return parse_slice(parser, ast);
+        return parse_slice(parser, token, array, index);
     }
 
-    if (!ast->index.index || is_end_of_file(parser)) {
+    ASTNode* ast = create_index_node(token, array, index);
+
+    if (!index || is_end_of_file(parser)) {
         free_ast_node(ast);
 
         return NULL;

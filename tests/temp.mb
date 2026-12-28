@@ -1,5 +1,0 @@
-use optional
-
-let value = Some(100)
-
-print(value)

@@ -53,7 +53,7 @@ static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
     }
 
     if (!ast->type_declaration.nominal || ast->type_declaration.bindings.names.count) {
-        semantic_error("Type sets require a non-generic type declaration", ast->type_declaration.token);
+        fatal_token_error(parser->current_token, "", "Unexpected ");
     }
 
     Vector* members = &ast->type_declaration.terms;

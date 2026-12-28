@@ -171,6 +171,33 @@ void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType ref
     ast->constructor_call.reference_type = reference_type;
 }
 
+static void replace_and_free_ast_node(ASTNode* ast, ASTNode* replacement)
+{
+    ASTNode previous = *ast;
+    *ast = *replacement;
+    *replacement = previous;
+    free_ast_node(replacement);
+}
+
+void convert_static_field(ASTNode* ast, ASTNode* field)
+{
+    Token token = ast->index.token;
+    token.chars = field->binding.id->chars;
+    token.length = field->binding.id->length;
+    ASTNode* replacement;
+
+    if (ast->type == ASTIndexAssignment) {
+        replacement = create_assignment_node(ast->index.operator, token, ast->index.value);
+        replacement->assignment.static_field = field;
+        ast->index.value = NULL;
+    } else {
+        replacement = create_identifier_node(token);
+        replacement->identifier.static_field = field;
+    }
+
+    replace_and_free_ast_node(ast, replacement);
+}
+
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin)
 {
     Vector parts = ast->string_interpolation.parts;
@@ -205,10 +232,7 @@ void convert_tuple_initializer(ASTNode* ast, Type type)
 
 void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool pack)
 {
-    ASTNode* value = create_ast_node(ASTEnumValue);
-    value->constructor_call.token = token;
-    value->constructor_call.type_id = type;
-    value->constructor_call.variant = variant;
+    ASTNode* value = create_enum_value_node(token, type, variant);
 
     if (pack) {
         ASTNode* payload = create_tuple_node(token, false);
@@ -219,10 +243,7 @@ void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool 
         value->constructor_call.expr = pop_vector_item(&ast->function_call.args);
     }
 
-    ASTNode previous = *ast;
-    *ast = *value;
-    *value = previous;
-    free_ast_node(value);
+    replace_and_free_ast_node(ast, value);
 }
 
 ASTNode* create_array_node(Token token, Type type, bool flat)
@@ -313,6 +334,25 @@ ASTNode* create_ast_node(ASTNodeType type)
     return ast;
 }
 
+ASTNode* create_binding_match(Token token, ASTNode* binding, ASTNode* branch, ASTNode* fallback, bool expression)
+{
+    ASTNode* ast = create_match_node(token);
+    ast->match.expression = expression;
+    ast->match.subject = binding->binding.expr;
+    binding->binding.expr = NULL;
+
+    MatchArm* arm = create_match_arm(ast);
+    arm->binding = binding;
+    arm->branch = branch;
+
+    if (fallback) {
+        MatchArm* other = create_match_arm(ast);
+        other->branch = fallback;
+    }
+
+    return ast;
+}
+
 ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type)
 {
     ASTNode* ast = create_ast_node(ASTBinding);
@@ -390,6 +430,16 @@ ASTNode* create_conditional_node(Token token, ASTNode* condition, ASTNode* then_
     ast->conditional.expression = true;
 
     return ast;
+}
+
+ASTNode* create_enum_value_node(Token token, Type type, size_t variant)
+{
+    ASTNode* value = create_ast_node(ASTEnumValue);
+    value->constructor_call.token = token;
+    value->constructor_call.type_id = type;
+    value->constructor_call.variant = variant;
+
+    return value;
 }
 
 ASTNode* create_float_node(Token token, double value, Type type_id)

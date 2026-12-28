@@ -236,6 +236,14 @@ void compile_block_level_statements(Compiler* compiler, Vector* nodes)
     compiler->block_cleanup = block.previous;
 }
 
+void compile_block_with_binding(Compiler* compiler, ASTNode* binding, Vector* nodes)
+{
+    void* items[] = {binding};
+    Vector bindings = {.data = items, .count = 1, .capacity = 1};
+
+    compile_block_with_bindings(compiler, &bindings, nodes);
+}
+
 void compile_block_with_bindings(Compiler* compiler, const Vector* bindings, Vector* nodes)
 {
     const BlockCleanup* outer = compiler->block_cleanup;

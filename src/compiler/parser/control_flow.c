@@ -3,6 +3,7 @@
 #include "compiler/ast/binding.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/variable.h"
+#include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
 
 static ASTNode* parse_conditional_branch(Parser* parser)
@@ -69,6 +70,30 @@ static ASTNode* parse_if_branch(Parser* parser, bool expression)
     }
 
     consume(parser, TokenRbrace);
+
+    return branch;
+}
+
+static ASTNode* parse_else_branch(Parser* parser, bool expression, bool binding)
+{
+    if (is_end_of_file(parser)) {
+        return NULL;
+    }
+
+    consume(parser, TokenKeywordElse);
+
+    if (parser->current_token.type != TokenKeywordIf) {
+        return parse_if_branch(parser, expression);
+    }
+
+    ASTNode* nested = parse_conditional(parser, expression);
+
+    if (!nested || (!binding && nested->type == ASTConditional)) {
+        return nested;
+    }
+
+    ASTNode* branch = create_compound_node(NULL);
+    append_statement(&branch->compound.statements, nested);
 
     return branch;
 }
@@ -172,10 +197,16 @@ ASTNode* parse_conditional(Parser* parser, bool expression)
         return NULL;
     }
 
-    ASTNode* condition = parse_if_condition(parser);
+    TokenType keyword = parser->current_token.type;
+    bool binding = keyword == TokenKeywordLet || keyword == TokenKeywordVar;
+    ASTNode* condition = binding ? parse_binding(parser) : parse_if_condition(parser);
 
     if (!condition) {
         return NULL;
+    }
+
+    if (binding && (condition->type != ASTBinding || condition->binding.expr->type == ASTNone)) {
+        semantic_error("Expected a single binding with an initializer", token);
     }
 
     ASTNode* then_branch = parse_if_branch(parser, expression);
@@ -186,32 +217,22 @@ ASTNode* parse_conditional(Parser* parser, bool expression)
         return NULL;
     }
 
-    ASTNode* ast = create_conditional_node(token, condition, then_branch, NULL);
+    bool has_else = expression || parser->current_token.type == TokenKeywordElse;
+    ASTNode* fallback = has_else ? parse_else_branch(parser, expression, binding) : NULL;
+
+    if (has_else && !fallback) {
+        free_ast_node(condition);
+        free_ast_node(then_branch);
+
+        return NULL;
+    }
+
+    if (binding) {
+        return create_binding_match(token, condition, then_branch, fallback, expression);
+    }
+
+    ASTNode* ast = create_conditional_node(token, condition, then_branch, fallback);
     ast->conditional.expression = expression;
-
-    if (!expression && parser->current_token.type != TokenKeywordElse) {
-        return ast;
-    }
-
-    if (is_end_of_file(parser)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
-    consume(parser, TokenKeywordElse);
-
-    if (parser->current_token.type == TokenKeywordIf) {
-        ast->conditional.else_branch = parse_conditional(parser, expression);
-    } else {
-        ast->conditional.else_branch = parse_if_branch(parser, expression);
-    }
-
-    if (!ast->conditional.else_branch) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
 
     return ast;
 }

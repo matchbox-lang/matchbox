@@ -1,0 +1,55 @@
+enum Optional[T] {
+    Some: T
+    None
+}
+
+func maybe(ok: bool) -> Optional[i32] {
+    if ok {
+        return Some(5)
+    }
+
+    return None
+}
+
+test "conditional binding" {
+    let value = Some(5)
+    var result = 0
+
+    if let n = value {
+        result = n
+    } else {
+        result = -1
+    }
+
+    assert(result == 5)
+
+    if var n = maybe(true) {
+        n += 2
+        result = n
+    }
+
+    assert(result == 7)
+
+    let missing = if let n = maybe(false) { n } else { -1 }
+
+    assert(missing == -1)
+    assert(value != None)
+}
+
+test "owned payload" {
+    let value = Some([1, 2])
+    var result = 0
+
+    if let items = value {
+        result = items[1]
+    }
+
+    assert(result == 2)
+}
+
+test "optional context" {
+    let empty: Optional[i32] = None
+    let fallback: Optional[i32] = if false { Some(5) } else { Optional.None }
+
+    assert(empty == fallback)
+}

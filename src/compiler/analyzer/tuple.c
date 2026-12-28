@@ -2,7 +2,6 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/aggregate.h"
 #include "compiler/analyzer/aggregate_reference.h"
-#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/type.h"
@@ -318,8 +317,7 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
         reference = RefNone;
     }
 
-    apply_declared_type(ast->index.value, type, reference);
-    analyze_node(analyzer, ast->index.value);
+    analyze_node_as(analyzer, ast->index.value, type, reference);
 
     Type actual = get_node_data_type(ast->index.value);
     bool same_reference = get_reference_type(ast->index.value) == reference;

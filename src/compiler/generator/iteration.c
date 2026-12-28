@@ -233,14 +233,6 @@ static void allocate_for_binding(Compiler* compiler, ASTNode* binding)
     set_register_position(&compiler->layout, binding, reg);
 }
 
-static void compile_loop_body(Compiler* compiler, ASTNode* binding, Vector* nodes)
-{
-    void* items[] = {binding};
-    Vector bindings = {.data = items, .count = 1, .capacity = 1};
-
-    compile_block_with_bindings(compiler, &bindings, nodes);
-}
-
 static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)
 {
     int body_register_count = compiler->register_count;
@@ -254,7 +246,7 @@ static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands
 
     compile_for_index_value(compiler, ast->for_statement.index, operands);
     compile_for_value(compiler, ast->for_statement.value, operands, element_type);
-    compile_loop_body(compiler, ast->for_statement.value, &ast->for_statement.body->compound.statements);
+    compile_block_with_binding(compiler, ast->for_statement.value, &ast->for_statement.body->compound.statements);
 
     compiler->register_count = body_register_count;
 

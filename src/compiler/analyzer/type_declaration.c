@@ -1,5 +1,6 @@
 #include "compiler/analyzer/type_declaration.h"
 #include "common/array_type.h"
+#include "common/enum_type.h"
 #include "common/errors.h"
 #include "common/memory.h"
 #include "common/nominal_type.h"
@@ -40,6 +41,23 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
     if (ast->type == ASTEnumDeclaration) {
         register_variants(scope, &ast->type_declaration.variants);
     }
+}
+
+static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source, Vector* arguments)
+{
+    EnumType* result = create_enum_type(source->count);
+    push_vector_item(&analyzer->aggregate_types, result);
+
+    for (size_t i = 0; i < source->count; i++) {
+        result->variants[i] = source->variants[i];
+        ValueMember* member = &result->variants[i].payload;
+        member->type = substitute_type_arguments(analyzer, member->type, arguments);
+        resolve_named_type(analyzer, &member->type, &member->reference);
+    }
+
+    resolve_enum_variants(result);
+
+    return (Type){.kind = TypeEnum, .enumeration = result};
 }
 
 static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
@@ -106,6 +124,10 @@ static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arg
 
     if (type.kind == TypeGeneric && type.generic_index < arguments->count) {
         return *(Type*)arguments->data[type.generic_index];
+    }
+
+    if (arguments->count && type.kind == TypeEnum) {
+        return substitute_enum_arguments(analyzer, type.enumeration, arguments);
     }
 
     if (arguments->count && type.kind == TypeTuple) {
@@ -259,9 +281,8 @@ static void analyze_constructor_arguments(Analyzer* analyzer, ASTNode* ast, Type
     analyze_expression_nodes(analyzer, arguments);
 }
 
-static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, Type type, size_t count)
+static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, Type type, Type pattern, size_t count)
 {
-    Type pattern = get_type_representation(type);
     Vector inferred;
 
     analyze_constructor_arguments(analyzer, ast, pattern);
@@ -371,7 +392,9 @@ Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* argu
         return substitute_type_arguments(analyzer, type, arguments);
     }
 
-    Type destination = specialize_inferred_constructor(analyzer, ast, type, count);
+    Type pattern = get_type_representation(type);
+    Type destination = specialize_inferred_constructor(analyzer, ast, type, pattern, count);
+
     *arguments_analyzed = true;
 
     return destination;
@@ -458,6 +481,40 @@ ASTNode* resolve_type_set(Analyzer* analyzer, Token name)
     resolve_type_declaration(analyzer, set);
 
     return set;
+}
+
+Type specialize_variant(Analyzer* analyzer, ASTNode* ast, Type type, Type pattern, Type expected, Token token,
+    bool* analyzed)
+{
+    bool call = ast->type == ASTFunctionCall;
+    size_t count = type.nominal->argument_count;
+    size_t explicit = call ? ast->function_call.type_args.count : 0;
+
+    if (explicit > count) {
+        semantic_token_error("Incorrect type argument count for variant ", token);
+    }
+
+    if (!count) {
+        return type;
+    }
+
+    if (explicit == count) {
+        return substitute_type_arguments(analyzer, type, &ast->function_call.type_args);
+    }
+
+    bool nominal = expected.kind == TypeNominal && expected.nominal->declaration == type.nominal;
+
+    if (!explicit && nominal) {
+        return expected;
+    }
+
+    if (!call || pattern.kind == TypeVoid) {
+        semantic_token_error("Cannot infer type arguments for variant ", token);
+    }
+
+    *analyzed = true;
+
+    return specialize_inferred_constructor(analyzer, ast, type, pattern, count);
 }
 
 bool type_set_contains(const Vector* members, Type type)

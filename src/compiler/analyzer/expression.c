@@ -269,10 +269,13 @@ static void track_array_operator_read(ASTNode* operand)
 void analyze_binary(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_node(analyzer, ast->binary.left_expr);
-    analyze_node(analyzer, ast->binary.right_expr);
 
     Type left_type = get_node_data_type(ast->binary.left_expr);
     Type left_type_base = get_type_representation(left_type);
+    Type expected = left_type_base.kind == TypeEnum ? left_type : (Type){0};
+
+    analyze_node_as(analyzer, ast->binary.right_expr, expected, RefNone);
+
     Type right_type = get_node_data_type(ast->binary.right_expr);
     Type right_type_base = get_type_representation(right_type);
 
@@ -337,31 +340,29 @@ void analyze_compound_operand(Analyzer* analyzer, ASTNode* ast, Type expected, R
         return;
     }
 
-    apply_declared_type(ast, expected, reference);
-
     Type base = get_type_representation(expected);
     bool array_literal = ast->type == ASTArray && !ast->array.fill;
 
     if (base.kind == TypeArray && array_literal) {
+        apply_declared_type(ast, expected, reference);
         analyze_array_compound_operand(analyzer, ast);
 
         return;
     }
 
     if (base.kind == TypeTuple && is_tuple_literal(ast)) {
+        apply_declared_type(ast, expected, reference);
         analyze_tuple_compound_operand(analyzer, ast);
 
         return;
     }
 
-    analyze_node(analyzer, ast);
+    analyze_node_as(analyzer, ast, expected, reference);
 }
 
-void analyze_prefix(Analyzer* analyzer, ASTNode* ast)
+void analyze_prefix(Analyzer* analyzer, ASTNode* ast, Type expected)
 {
     if (ast->prefix.operator.type == TokenKeywordConst) {
-        Type expected = {.kind = TypeUnknown};
-
         analyze_constant_expression(analyzer, ast, expected, RefNone);
 
         return;

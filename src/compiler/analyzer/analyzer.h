@@ -32,8 +32,10 @@ typedef struct Analyzer
 } Analyzer;
 
 bool analyze(Analyzer* analyzer, size_t start, bool repl_mode);
+void analyze_branch_nodes(Analyzer* analyzer, Vector* nodes, Type result);
 void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes);
 void analyze_node(Analyzer* analyzer, ASTNode* ast);
+void analyze_node_as(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference);
 void init_analyzer(Analyzer* analyzer, ASTNode* ast);
 
 #endif

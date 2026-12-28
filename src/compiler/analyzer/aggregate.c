@@ -66,8 +66,7 @@ static void prepare_member_initializer(Analyzer* analyzer, ASTNode* ast, Type ex
     }
 
     if (analysis == MemberUnanalyzed) {
-        apply_declared_type(ast, expected, reference);
-        analyze_node(analyzer, ast);
+        analyze_node_as(analyzer, ast, expected, reference);
 
         return;
     }

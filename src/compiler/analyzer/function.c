@@ -58,8 +58,7 @@ static void analyze_parameter_default(Analyzer* analyzer, ASTNode* ast)
 
     Scope* previous_scope = analyzer->current_scope;
     analyzer->current_scope = previous_scope->parent;
-    apply_declared_type(value, ast->parameter.type_id, RefNone);
-    analyze_node(analyzer, value);
+    analyze_node_as(analyzer, value, ast->parameter.type_id, RefNone);
     analyzer->current_scope = previous_scope;
 
     Type source = get_node_data_type(value);
@@ -210,9 +209,7 @@ static void analyze_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode
     ReferenceType parameter_reference = get_parameter_argument_reference(parameter);
     ReferenceType reference = is_slice_type(parameter_type_base.kind) ? parameter_reference : RefNone;
 
-    apply_declared_type(argument, parameter_type, reference);
-    analyze_node(analyzer, argument);
-
+    analyze_node_as(analyzer, argument, parameter_type, reference);
     finish_call_argument(analyzer, argument, parameter);
 }
 
@@ -693,18 +690,20 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arg
     return resolve_named_constructor_type(analyzer, ast, arguments_analyzed);
 }
 
-static void apply_aggregate_constructor_argument_type(ASTNode* argument, Type destination, Type destination_base,
-    bool single_field)
+static void analyze_aggregate_constructor_argument(Analyzer* analyzer, ASTNode* argument, Type destination,
+    Type base, bool single_field)
 {
-    if (destination_base.kind == TypeArray) {
-        apply_declared_type(argument, destination, RefNone);
-    }
-
     if (single_field) {
-        TupleElement element = destination_base.tuple->elements[0];
+        TupleElement element = base.tuple->elements[0];
 
-        apply_declared_type(argument, element.type, element.reference);
+        analyze_node_as(analyzer, argument, element.type, element.reference);
+
+        return;
     }
+
+    Type expected = base.kind == TypeArray ? destination : (Type){0};
+
+    analyze_node_as(analyzer, argument, expected, RefNone);
 }
 
 static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
@@ -737,8 +736,7 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
     ASTNode* argument = ast->function_call.args.data[0];
 
     if (!arguments_analyzed) {
-        apply_aggregate_constructor_argument_type(argument, destination, destination_base, single_field);
-        analyze_node(analyzer, argument);
+        analyze_aggregate_constructor_argument(analyzer, argument, destination, destination_base, single_field);
     }
 
     Type source = get_node_data_type(argument);
@@ -1007,13 +1005,11 @@ void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    if (resolve_variant_call(analyzer, ast)) {
-        analyze_enum_value(analyzer, ast);
+    resolve_call_type_arguments(analyzer, ast);
 
+    if (resolve_variant_call(analyzer, ast)) {
         return;
     }
-
-    resolve_call_type_arguments(analyzer, ast);
 
     bool constructor = try_analyze_constructor_call(analyzer, ast);
 
@@ -1060,13 +1056,15 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     validate_return_scope(analyzer, ast);
 
     ASTNode* function = analyzer->function;
+    Type expected = {0};
 
     if (function->function_definition.has_explicit_return_type) {
-        apply_declared_type(ast->return_statement.expr, function->function_definition.return_type_id,
-            function->function_definition.return_reference_type);
+        expected = function->function_definition.return_type_id;
     }
 
-    analyze_node(analyzer, ast->return_statement.expr);
+    ReferenceType reference = function->function_definition.return_reference_type;
+
+    analyze_node_as(analyzer, ast->return_statement.expr, expected, reference);
     consume_returned_aggregate_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
     record_function_string_return(function, ast->return_statement.expr);

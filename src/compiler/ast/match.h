@@ -18,6 +18,7 @@ void free_match_arms(Vector* arms);
 bool is_literal_match_pattern(ASTNode* pattern);
 bool is_match_alternative(ASTNode* pattern);
 bool is_simple_match_value(const ASTNode* ast);
+bool match_binds_payload(const MatchArm* arm);
 bool match_has_wildcard(ASTNode* ast);
 
 #endif

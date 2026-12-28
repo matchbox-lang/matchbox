@@ -58,6 +58,18 @@ static ASTNode* parse_match_branch(Parser* parser, bool expression)
     return branch;
 }
 
+static bool is_match_binding(Parser* parser)
+{
+    if (parser->current_token.type != TokenIdentifier) {
+        return false;
+    }
+
+    Lexer lexer = parser->lexer;
+    Token next = scan_token(&lexer);
+
+    return next.type == TokenColon || next.type == TokenKeywordIf;
+}
+
 static ASTNode* parse_match_binding(Parser* parser)
 {
     Token token = parser->current_token;
@@ -92,7 +104,7 @@ static bool parse_match_arm(Parser* parser, ASTNode* ast)
 
     if (is_wildcard_token(parser->current_token)) {
         consume(parser, TokenIdentifier);
-    } else if (ast->match.subject && parser->current_token.type == TokenIdentifier) {
+    } else if (ast->match.subject && is_match_binding(parser)) {
         arm->binding = parse_match_binding(parser);
     } else {
         arm->pattern = parse_expression(parser);
@@ -108,12 +120,6 @@ static bool parse_match_arm(Parser* parser, ASTNode* ast)
 
     consume(parser, TokenColon);
     arm->branch = parse_match_branch(parser, ast->match.expression);
-
-    if (!arm->pattern && !arm->guard && parser->current_token.type == TokenKeywordCase) {
-        Token token = parser->current_token;
-
-        fatal_source_error(token.line, token.column, "Catch-all match arm must be last");
-    }
 
     return arm->branch != NULL;
 }

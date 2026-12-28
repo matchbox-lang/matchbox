@@ -259,14 +259,11 @@ static void analyze_range_bound(Analyzer* analyzer, ASTNode* bound, Token token)
 Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
 {
     size_t count = count_vector(&branch->compound.statements);
+    Type base = get_type_representation(type);
+    bool contextual = base.kind != TypeVoid && !is_slice_type(base.kind);
+    Type expected = contextual ? type : (Type){0};
 
-    if (count) {
-        ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
-
-        apply_literal_type(result, type);
-    }
-
-    analyze_expression_nodes(analyzer, &branch->compound.statements);
+    analyze_branch_nodes(analyzer, &branch->compound.statements, expected);
 
     if (!count) {
         return (Type){.kind = TypeVoid};

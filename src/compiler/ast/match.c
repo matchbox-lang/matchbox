@@ -82,6 +82,11 @@ bool is_simple_match_value(const ASTNode* ast)
     }
 }
 
+bool match_binds_payload(const MatchArm* arm)
+{
+    return arm->binding && arm->pattern && arm->pattern->type == ASTEnumValue;
+}
+
 bool match_has_wildcard(ASTNode* ast)
 {
     size_t count = count_vector(&ast->match.arms);

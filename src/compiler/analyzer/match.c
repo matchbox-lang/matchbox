@@ -1,11 +1,17 @@
 #include "compiler/analyzer/match.h"
+#include "common/enum_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/ownership.h"
+#include "compiler/analyzer/reference.h"
+#include "compiler/analyzer/type.h"
 #include "compiler/ast/control_flow.h"
 #include "compiler/ast/match.h"
 #include "compiler/ast/query.h"
+#include "compiler/ast/reference.h"
 #include "compiler/diagnostics.h"
 
 static void update_boolean_match_coverage(ASTNode* pattern, bool* covers_false, bool* covers_true)
@@ -63,9 +69,41 @@ static bool match_covers_both_booleans(ASTNode* ast)
     return covers_false && covers_true;
 }
 
+static bool covers_variant(const Vector* arms, size_t index)
+{
+    size_t i = 0;
+    bool covered = false;
+
+    while (i < arms->count && !covered) {
+        const MatchArm* arm = arms->data[i++];
+        bool unconditional = arm->pattern && !arm->guard;
+
+        covered = unconditional && arm->pattern->constructor_call.variant == index;
+    }
+
+    return covered;
+}
+
+static bool match_covers_enum(ASTNode* ast)
+{
+    Type type = get_node_representation(ast->match.subject);
+
+    if (type.kind != TypeEnum) {
+        return false;
+    }
+
+    size_t index = 0;
+
+    while (index < type.enumeration->count && covers_variant(&ast->match.arms, index)) {
+        index++;
+    }
+
+    return index == type.enumeration->count;
+}
+
 static bool match_is_exhaustive(ASTNode* ast)
 {
-    return match_has_wildcard(ast) || match_covers_both_booleans(ast);
+    return match_has_wildcard(ast) || match_covers_both_booleans(ast) || match_covers_enum(ast);
 }
 
 static void merge_match_branch_type(ASTNode* ast, Type branch_type, Type* result_type)
@@ -115,7 +153,7 @@ static void analyze_match_pattern_node(Analyzer* analyzer, ASTNode* ast, ASTNode
 
 static void analyze_match_pattern(Analyzer* analyzer, ASTNode* ast, MatchArm* arm)
 {
-    if (!arm->pattern) {
+    if (!arm->pattern || arm->pattern->type == ASTEnumValue) {
         return;
     }
 
@@ -171,19 +209,84 @@ static void analyze_match_guard(Analyzer* analyzer, MatchArm* arm, Vector* fallt
     free_ownership_states(&guard_states);
 }
 
-static void analyze_match_binding(Analyzer* analyzer, ASTNode* subject, ASTNode* binding)
+static void bind_payload_references(Analyzer* analyzer, ASTNode* binding, ASTNode* subject, ValueMember member)
 {
+    size_t leaves = count_member_leaves(member);
+    copy_aggregate_references(analyzer, binding, subject, member.leaf_offset, 0, leaves);
+    const Vector* references = get_aggregate_references(analyzer, binding);
+
+    for (size_t i = 0; member.reference != RefNone && i < references->count; i++) {
+        const AggregateReference* access = references->data[i];
+        add_reference_origin(&binding->binding.reference_origins, access->origin);
+    }
+}
+
+static void bind_payload(Analyzer* analyzer, ASTNode* subject, MatchArm* arm, Type type)
+{
+    ASTNode* binding = arm->binding;
+    size_t index = arm->pattern->constructor_call.variant;
+    ValueMember member = type.enumeration->variants[index].payload;
+    Type* declared = &binding->binding.type_id;
+
+    if (declared->kind != TypeUnknown) {
+        resolve_type(analyzer, declared);
+    }
+
+    if (declared->kind != TypeUnknown && !types_equal(*declared, member.type)) {
+        semantic_error("Binding type does not match variant payload", binding->binding.token);
+    }
+
+    *declared = member.type;
+    binding->binding.reference_type = member.reference;
+    bind_payload_references(analyzer, binding, subject, member);
+}
+
+static void analyze_match_binding(Analyzer* analyzer, ASTNode* subject, MatchArm* arm)
+{
+    ASTNode* binding = arm->binding;
+
     if (!binding) {
         return;
     }
 
     Type type = get_node_data_type(subject);
-    binding->binding.type_id = type;
-
     Type representation = get_type_representation(type);
+
+    if (match_binds_payload(arm)) {
+        bind_payload(analyzer, subject, arm, representation);
+
+        return;
+    }
+
+    binding->binding.type_id = type;
 
     if (is_inline_aggregate(representation.kind)) {
         record_escaping_allocation(analyzer, subject);
+    }
+}
+
+static void activate_payload(Analyzer* analyzer, ASTNode* subject, MatchArm* arm)
+{
+    ASTNode* binding = arm->binding;
+
+    if (!match_binds_payload(arm)) {
+        return;
+    }
+
+    ReferenceType reference = binding->binding.reference_type;
+    bool owned = reference == RefNone && is_owned_type(binding->binding.type_id);
+    bool transfers = owned || reference == RefExclusive;
+
+    if (transfers && get_reference_type(subject) != RefNone) {
+        semantic_error("Cannot move a payload out of a borrowed enum", binding->binding.token);
+    }
+
+    if (transfers) {
+        consume_owned_value(analyzer, subject);
+    }
+
+    if (has_value_references(analyzer, binding)) {
+        establish_reference_access(analyzer, binding, subject);
     }
 }
 
@@ -192,13 +295,19 @@ static void analyze_match_arm(Analyzer* analyzer, ASTNode* ast, MatchArm* arm, V
 {
     restore_match_continuation(analyzer, continuation_nodes, continuation_start);
     analyze_match_pattern(analyzer, ast, arm);
-    analyze_match_binding(analyzer, ast->match.subject, arm->binding);
+    analyze_match_binding(analyzer, ast->match.subject, arm);
 
     Scope* previous_scope = enter_branch_scope(analyzer, arm->branch, arm->binding);
 
     analyze_match_guard(analyzer, arm, fallthrough_states);
+    activate_payload(analyzer, ast->match.subject, arm);
 
     Type branch_type = analyze_branch_contents(analyzer, arm->branch, ast->match.type_id, ast->match.expression);
+
+    if (arm->binding && arm->binding->binding.reference_access_active) {
+        release_reference_access(analyzer, arm->binding);
+    }
+
     analyzer->current_scope = previous_scope;
 
     if (arm->binding && contains_vector_item(&analyzer->escaping_allocations, arm->binding)) {
@@ -226,6 +335,15 @@ static void analyze_match_arm_ownership(Analyzer* analyzer, ASTNode* ast, MatchA
     free_ownership_states(&states);
 }
 
+static void prepare_match_arm(Analyzer* analyzer, ASTNode* ast, MatchArm* arm, bool last)
+{
+    prepare_enum_pattern(analyzer, ast, arm);
+
+    if (!arm->pattern && !arm->guard && !last) {
+        semantic_error("Catch-all match arm must be last", ast->match.token);
+    }
+}
+
 static void analyze_match_arms(Analyzer* analyzer, ASTNode* ast, Vector* continuation_nodes, size_t continuation_start,
     Type* result_type, Vector* initial_states, Vector* merged_states, bool* merged_initialized)
 {
@@ -233,6 +351,7 @@ static void analyze_match_arms(Analyzer* analyzer, ASTNode* ast, Vector* continu
 
     for (size_t i = 0; i < count; i++) {
         MatchArm* arm = get_vector_at(&ast->match.arms, i);
+        prepare_match_arm(analyzer, ast, arm, i + 1 == count);
         analyze_match_arm_ownership(analyzer, ast, arm, continuation_nodes, continuation_start, result_type,
             initial_states, merged_states, merged_initialized);
     }

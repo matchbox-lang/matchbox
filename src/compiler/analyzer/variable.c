@@ -3,7 +3,6 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
-#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
@@ -225,8 +224,7 @@ static void analyze_assignment_operand(Analyzer* analyzer, ASTNode* ast, Type ty
         return;
     }
 
-    apply_declared_type(expression, type, reference);
-    analyze_node(analyzer, expression);
+    analyze_node_as(analyzer, expression, type, reference);
 }
 
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
@@ -432,8 +430,7 @@ static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
     bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
 
     analyzer->aggregate_projection = ast->binding.destructure_count && projection;
-    apply_declared_type(expression, ast->binding.type_id, ast->binding.reference_type);
-    analyze_node(analyzer, expression);
+    analyze_node_as(analyzer, expression, ast->binding.type_id, ast->binding.reference_type);
     analyzer->aggregate_projection = previous;
 }
 
@@ -566,14 +563,12 @@ void analyze_binding(Analyzer* analyzer, ASTNode* ast)
     track_variable_reference(analyzer, ast);
 }
 
-void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
+void analyze_identifier(Analyzer* analyzer, ASTNode* ast, Type expected)
 {
     ASTNode* field = ast->identifier.static_field;
     ASTNode* symbol = field ? field : find_symbol(analyzer, ast->identifier.token);
 
-    if (resolve_unqualified_variant(analyzer, ast, ast->identifier.token, symbol)) {
-        analyze_enum_value(analyzer, ast);
-
+    if (resolve_unqualified_variant(analyzer, ast, symbol, expected)) {
         return;
     }
 
@@ -622,28 +617,19 @@ ASTNode* find_symbol(Analyzer* analyzer, Token token)
     return get_symbol(file, token);
 }
 
-void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
+static ASTNode* get_type_member_owner(Scope* scope, ASTNode* ast)
 {
     ASTNode* target = ast->index.target;
 
     if (!ast->index.field_name.length || !is_identifier(target)) {
-        return;
+        return NULL;
     }
 
-    ASTNode* owner = get_symbol(analyzer->current_scope, target->identifier.token);
+    return get_symbol(scope, target->identifier.token);
+}
 
-    if (!is_type_declaration(owner)) {
-        return;
-    }
-
-    Token token = ast->index.token;
-
-    if (ast->type == ASTIndex && owner->type == ASTEnumDeclaration) {
-        resolve_variant(analyzer, ast, token, owner);
-
-        return;
-    }
-
+static ASTNode* resolve_static_field(ASTNode* owner, Token token)
+{
     StringObject* id = create_static_field_id(owner->type_declaration.id, token);
     StringView key = get_string_view(id);
     ASTNode* field = get_local_symbol(owner->type_declaration.scope, key);
@@ -654,22 +640,26 @@ void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
         symbol_error(" is not a static field", token);
     }
 
-    token.chars = field->binding.id->chars;
-    token.length = field->binding.id->length;
-    ASTNode* replacement;
+    return field;
+}
 
-    if (ast->type == ASTIndexAssignment) {
-        replacement = create_assignment_node(ast->index.operator, token, ast->index.value);
-        replacement->assignment.static_field = field;
-    } else {
-        replacement = create_identifier_node(token);
-        replacement->identifier.static_field = field;
+void resolve_type_member(Analyzer* analyzer, ASTNode* ast, Type expected)
+{
+    ASTNode* owner = get_type_member_owner(analyzer->current_scope, ast);
+
+    if (!is_type_declaration(owner)) {
+        return;
     }
 
-    free_ast_node(target);
-    free_ast_node(ast->index.index);
-    free_vector(&ast->index.reference_origins);
-    replace_ast_node(ast, replacement);
+    if (ast->type == ASTIndex && owner->type == ASTEnumDeclaration) {
+        resolve_variant(analyzer, ast, ast->index.token, owner, expected);
+
+        return;
+    }
+
+    ASTNode* field = resolve_static_field(owner, ast->index.token);
+
+    convert_static_field(ast, field);
 }
 
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)

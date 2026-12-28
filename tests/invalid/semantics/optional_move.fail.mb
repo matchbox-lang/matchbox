@@ -1,0 +1,9 @@
+enum Optional[T] { Some: T None }
+
+let value = Some([1, 2])
+
+if let items = value {
+    print(items)
+}
+
+print(value)

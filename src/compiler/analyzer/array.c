@@ -4,7 +4,6 @@
 #include "common/memory.h"
 #include "common/slice.h"
 #include "common/vector.h"
-#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
@@ -433,8 +432,7 @@ void analyze_array_compound_operand(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)
 {
-    apply_literal_type(element, expected);
-    analyze_node(analyzer, element);
+    analyze_node_as(analyzer, element, expected, RefNone);
 
     validate_array_element(analyzer, element, expected, token, copies_arrays);
 }

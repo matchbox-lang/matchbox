@@ -1,0 +1,18 @@
+enum Event {
+    Load
+    Status: i32
+}
+
+func code(event: Event) -> i32 {
+    return match event {
+        case Load: 0
+        case Event.Status(n) if n > 0: n
+        case Status(_): -1
+    }
+}
+
+test "match variants" {
+    assert(code(Load) == 0)
+    assert(code(Status(42)) == 42)
+    assert(code(Status(0)) == -1)
+}

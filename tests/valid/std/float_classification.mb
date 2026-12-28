@@ -1,4 +1,4 @@
-use isfinite, isinf, isnan, isnormal from math
+use math
 
 test "finite boundaries" {
     let finite = isfinite(f64.MAX)

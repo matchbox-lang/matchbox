@@ -1,4 +1,4 @@
-use cube, square from math
+use math
 
 test "math powers" {
     const SQUARED = square(-3)

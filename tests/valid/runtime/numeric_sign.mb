@@ -1,4 +1,4 @@
-use sign from math
+use math
 
 test "sign of finite numbers" {
     let wide_zero: i64 = 0

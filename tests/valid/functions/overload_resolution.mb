@@ -1,4 +1,4 @@
-use sign from math
+use math
 
 func select(value: f64) {
     return 64

@@ -1,4 +1,4 @@
-use min from math
+use math
 
 func widen(value: i64) -> i64 {
     return value

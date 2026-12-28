@@ -1,4 +1,4 @@
-use max, min from math
+use math
 
 test "two NaNs" {
     let low = min(f32.NAN, f32.NAN)

@@ -1,4 +1,4 @@
-use sum from math
+use math
 
 func report(value: i64) {
     print("value: ", value)

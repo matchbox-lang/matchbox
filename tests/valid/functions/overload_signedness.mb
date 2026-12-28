@@ -1,4 +1,4 @@
-use sum from math
+use math
 
 func select(value: u64) -> i32 {
     return 1

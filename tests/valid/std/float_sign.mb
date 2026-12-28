@@ -1,4 +1,4 @@
-use copysign, signbit from math
+use math
 
 test "signed zero" {
     const NEGATIVE = copysign(0.0, -1.0)

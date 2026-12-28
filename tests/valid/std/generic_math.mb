@@ -1,4 +1,4 @@
-use clamp, max, min from math
+use math
 
 test "generic clamp" {
     let limited = clamp[u64](u64.MAX, 0, 42)

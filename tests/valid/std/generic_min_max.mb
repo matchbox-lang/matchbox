@@ -1,4 +1,4 @@
-use max, min from math
+use math
 
 test "narrow min and max" {
     let low: i8 = min(i8.MAX, i8.MIN)

@@ -2,7 +2,7 @@ enum Data {
     Empty
     Items: i32[2]
     More: i32[3]
-    Borrowed: &i32
+    Shared: &i32
 }
 
 test "enum payloads" {
@@ -20,7 +20,7 @@ test "enum payloads" {
 
     assert(string(data) == "More([3, 4, 5])")
 
-    data = Borrowed(&number)
+    data = Shared(&number)
 
-    assert(string(data) == "Borrowed(42)")
+    assert(string(data) == "Shared(42)")
 }

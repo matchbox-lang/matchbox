@@ -1,7 +1,7 @@
-enum Data { Borrowed: &i32 }
+enum Data { Shared: &i32 }
 
 func escape() -> Data {
     let local = 42
 
-    return Borrowed(&local)
+    return Shared(&local)
 }

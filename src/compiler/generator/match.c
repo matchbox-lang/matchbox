@@ -8,11 +8,15 @@
 #include "compiler/generator/enum.h"
 #include "compiler/generator/expression.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/index.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/slice.h"
 #include "compiler/generator/storage_layout.h"
+#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include "runtime/code_object.h"
+#include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -288,6 +292,44 @@ static void compile_match_branch(Compiler* compiler, MatchArm* arm, Type type, i
     compile_block_with_binding(compiler, binding, &arm->branch->compound.statements);
 }
 
+static void compile_match_binding(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject)
+{
+    if (!match_binds_payload(arm)) {
+        store_match_binding(compiler, arm->binding, subject);
+
+        return;
+    }
+
+    Type owner = get_node_representation(arm->pattern);
+    size_t offset = enum_payload_offset(owner.enumeration);
+
+    subject.reg += offset;
+
+    if (!arm->binding->binding.references_payload) {
+        subject.slots = get_node_slot_count(arm->binding);
+        store_match_binding(compiler, arm->binding, subject);
+
+        return;
+    }
+
+    Type type = get_node_representation(arm->binding);
+
+    if (type.kind == TypeStringSlice) {
+        Operand string = make_operand(subject.reg, false);
+        Operand slice = emit_string_slice(compiler, string);
+
+        set_register_position(&compiler->layout, arm->binding, slice.reg);
+
+        return;
+    }
+
+    Operand address = compile_tuple_address(compiler, ast->match.subject);
+    address = materialize_operand(compiler, address);
+    address = offset_buffer(compiler, address, offset * sizeof(Value));
+
+    set_register_position(&compiler->layout, arm->binding, address.reg);
+}
+
 static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject, int destination,
     bool needs_end_jump, bool reference)
 {
@@ -295,14 +337,7 @@ static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm,
     size_t next_jump = compile_match_arm_condition(compiler, ast, arm, subject);
     Type type = get_node_representation(ast);
 
-    if (match_binds_payload(arm)) {
-        Type owner = get_node_representation(arm->pattern);
-        size_t offset = enum_payload_offset(owner.enumeration);
-        subject.reg += offset;
-        subject.slots = get_node_slot_count(arm->binding);
-    }
-
-    store_match_binding(compiler, arm->binding, subject);
+    compile_match_binding(compiler, ast, arm, subject);
 
     size_t guard_jump = compile_match_guard(compiler, arm);
 

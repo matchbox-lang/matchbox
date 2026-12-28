@@ -1,0 +1,12 @@
+alias Size = (width: i32, height: i32)
+
+enum Event {
+    Resize: Size
+}
+
+const EVENT = Resize(1, 2)
+
+match EVENT {
+    case Resize(size: ^Size):
+        size.width = 3
+}

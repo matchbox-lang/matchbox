@@ -134,6 +134,19 @@ bool is_variable_parameter(const ASTNode* ast)
     return is_parameter(ast) && ast->parameter.variable;
 }
 
+bool is_variable_reference(const ASTNode* ast)
+{
+    if (is_variable_parameter(ast)) {
+        return true;
+    }
+
+    if (!is_binding_node(ast) || !ast->binding.references_payload) {
+        return false;
+    }
+
+    return ast->binding.binding_type == BindingMutable;
+}
+
 bool is_variable_type(const ASTNode* ast)
 {
     return ast && (ast->type == ASTParameter || ast->type == ASTBinding);

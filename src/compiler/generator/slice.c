@@ -17,31 +17,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static Operand compile_string_slice_source(Compiler* compiler, ASTNode* expression)
-{
-    Operand buffer = compile_expression(compiler, expression, false);
-    buffer = materialize_operand(compiler, buffer);
-    int length = allocate_register(compiler);
-    Opcode load = sizeof(size_t) == sizeof(uint64_t) ? OpLdmi64 : OpLdmi32;
-
-    emit_instruction(compiler, load, length, buffer.reg, offsetof(StringObject, length));
-
-    Operand offset = compile_usize_literal(compiler, offsetof(StringObject, chars));
-
-    emit_buffer_offset(compiler, buffer, offset);
-
-    return make_slice_operand(buffer.reg, true);
-}
-
 static Operand compile_slice_source(Compiler* compiler, ASTNode* expression)
 {
     Type source = get_node_representation(expression);
 
+    Operand buffer = compile_expression(compiler, expression, false);
+
     if (source.kind == TypeString) {
-        return compile_string_slice_source(compiler, expression);
+        return emit_string_slice(compiler, buffer);
     }
 
-    Operand buffer = compile_expression(compiler, expression, false);
     buffer = materialize_operand(compiler, buffer);
 
     if (is_slice_type(source.kind)) {
@@ -211,4 +196,19 @@ Operand compile_string_slice_comparison(Compiler* compiler, ASTNode* ast)
     }
 
     return result;
+}
+
+Operand emit_string_slice(Compiler* compiler, Operand buffer)
+{
+    buffer = materialize_operand(compiler, buffer);
+    int length = allocate_register(compiler);
+    Opcode load = sizeof(size_t) == sizeof(uint64_t) ? OpLdmi64 : OpLdmi32;
+
+    emit_instruction(compiler, load, length, buffer.reg, offsetof(StringObject, length));
+
+    Operand offset = compile_usize_literal(compiler, offsetof(StringObject, chars));
+
+    emit_buffer_offset(compiler, buffer, offset);
+
+    return make_slice_operand(buffer.reg, true);
 }

@@ -1,7 +1,4 @@
-enum Optional[T] {
-    Some: T
-    None
-}
+use optional
 
 let value = Some([1, 2])
 

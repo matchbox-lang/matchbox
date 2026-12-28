@@ -478,11 +478,11 @@ static void copy_pooled_array_elements(Compiler* compiler, Operand array, Type l
     for (size_t i = 0; i < pooled->count; i++) {
         size_t offset = (uintptr_t)pooled->data[i];
         int reg = allocate_register(compiler);
-        Operand borrowed = make_operand(reg, true);
+        Operand pooled_value = make_operand(reg, true);
 
         emit_memory_access(compiler, load, reg, array.reg, offset);
 
-        Operand copy = own_value(compiler, borrowed, leaf);
+        Operand copy = own_value(compiler, pooled_value, leaf);
 
         emit_memory_access(compiler, store, copy.reg, array.reg, offset);
         release_operand(compiler, copy);

@@ -128,6 +128,10 @@ static void validate_variable_argument_origin(ASTNode* origin, Type target, Toke
 
 static void validate_variable_argument(ASTNode* argument, Token name, Token token)
 {
+    if (is_identifier(argument) && is_variable_reference(argument->identifier.symbol)) {
+        return;
+    }
+
     Vector* origins = get_reference_origins_from_expression(argument);
 
     if (!origins->count) {

@@ -1,18 +1,15 @@
-enum Optional[T] {
-    Some: T
-    None
-}
+use optional
 
 func maybe(ok: bool) -> Optional[i32] {
     if ok {
-        return Some(5)
+        return Optional.Some(5)
     }
 
-    return None
+    return Optional.None
 }
 
 test "conditional binding" {
-    let value = Some(5)
+    let value = Optional.Some(5)
     var result = 0
 
     if let n = value {
@@ -30,14 +27,18 @@ test "conditional binding" {
 
     assert(result == 7)
 
-    let missing = if let n = maybe(false) { n } else { -1 }
+    let missing = if let n = maybe(false) {
+        n
+    } else {
+        -1
+    }
 
     assert(missing == -1)
-    assert(value != None)
+    assert(value != Optional.None)
 }
 
 test "owned payload" {
-    let value = Some([1, 2])
+    let value = Optional.Some([1, 2])
     var result = 0
 
     if let items = value {
@@ -48,8 +49,13 @@ test "owned payload" {
 }
 
 test "optional context" {
-    let empty: Optional[i32] = None
-    let fallback: Optional[i32] = if false { Some(5) } else { Optional.None }
+    let empty: Optional[i32] = Optional.None
+
+    let fallback: Optional[i32] = if false {
+        Optional.Some(5)
+    } else {
+        Optional.None
+    }
 
     assert(empty == fallback)
 }

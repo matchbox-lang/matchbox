@@ -1,0 +1,7 @@
+enum Event { Status: i32 }
+
+let event = Status(1)
+
+if var Status(n) = event {
+    print(n)
+}

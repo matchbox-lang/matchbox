@@ -1,0 +1,11 @@
+alias Size = (width: i32, height: i32)
+
+enum Event {
+    Resize: Size
+}
+
+let event = Resize(1, 2)
+
+if case Resize(size: &Size) = event {
+    size.width = 3
+}

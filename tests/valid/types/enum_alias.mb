@@ -1,0 +1,19 @@
+enum Result[T, E] {
+    Success: T
+    Failure: E
+}
+
+alias Checked[T] = Result[T, bool]
+
+test "generic enum alias" {
+    let value = Checked.Success(7)
+    let failure: Checked[i32] = Checked.Failure(false)
+
+    let number = match value {
+        case Checked.Success(n): n
+        case Checked.Failure(_): 0
+    }
+
+    assert(number == 7)
+    assert(failure != value)
+}

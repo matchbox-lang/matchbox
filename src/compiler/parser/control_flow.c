@@ -1,7 +1,9 @@
 #include "compiler/parser/control_flow.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/match.h"
 #include "compiler/parser/expression.h"
+#include "compiler/parser/match.h"
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
 #include "runtime/string_object.h"
@@ -198,15 +200,11 @@ ASTNode* parse_conditional(Parser* parser, bool expression)
     }
 
     TokenType keyword = parser->current_token.type;
-    bool binding = keyword == TokenKeywordLet || keyword == TokenKeywordVar;
-    ASTNode* condition = binding ? parse_binding(parser) : parse_if_condition(parser);
+    bool binding = keyword == TokenKeywordLet || keyword == TokenKeywordVar || keyword == TokenKeywordCase;
+    ASTNode* condition = binding ? parse_conditional_match(parser, token, expression) : parse_if_condition(parser);
 
     if (!condition) {
         return NULL;
-    }
-
-    if (binding && (condition->type != ASTBinding || condition->binding.expr->type == ASTNone)) {
-        semantic_error("Expected a single binding with an initializer", token);
     }
 
     ASTNode* then_branch = parse_if_branch(parser, expression);
@@ -228,7 +226,7 @@ ASTNode* parse_conditional(Parser* parser, bool expression)
     }
 
     if (binding) {
-        return create_binding_match(token, condition, then_branch, fallback, expression);
+        return finish_conditional_match(condition, then_branch, fallback);
     }
 
     ASTNode* ast = create_conditional_node(token, condition, then_branch, fallback);

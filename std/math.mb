@@ -1,4 +1,4 @@
-use Integer, Float, Number from types
+use numeric
 
 func avg(a: f32, b: f32) -> f32 {
     return (a + b) / 2.0

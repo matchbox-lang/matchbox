@@ -1,0 +1,14 @@
+alias Size = (width: i32, height: i32)
+
+enum Event {
+    Load
+    Resize: Size
+}
+
+var event = Resize(1, 2)
+
+match event {
+    case Resize(size: ^Size):
+        event = Load
+        size.width = 3
+}

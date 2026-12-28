@@ -483,6 +483,17 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
+static void move_owned_value(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->type == ASTIndex) {
+        consume_aggregate_element(analyzer, ast);
+    }
+
+    if (ast->type == ASTIdentifier) {
+        consume_owned_variable(analyzer, ast);
+    }
+}
+
 static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
 {
     Type type = get_node_data_type(ast);
@@ -496,16 +507,8 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
         record_escaping_allocation(analyzer, ast);
     }
 
-    if (!is_owned_type(type)) {
-        return;
-    }
-
-    if (ast->type == ASTIndex) {
-        consume_aggregate_element(analyzer, ast);
-    }
-
-    if (ast->type == ASTIdentifier) {
-        consume_owned_variable(analyzer, ast);
+    if (is_owned_type(type)) {
+        move_owned_value(analyzer, ast);
     }
 }
 
@@ -516,6 +519,25 @@ void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast)
     bool escapes = is_inline_aggregate(type.kind) && !transfers_tuple;
 
     consume_value(analyzer, ast, escapes);
+}
+
+void consume_enum_payload(Analyzer* analyzer, ASTNode* subject, ASTNode* binding)
+{
+    Type type = get_node_representation(binding);
+    ReferenceType reference = get_reference_type(binding);
+    bool move_only = has_string_values(type) || is_owned_type(type);
+    bool transfers = reference == RefExclusive || (reference == RefNone && move_only);
+
+    if (!transfers) {
+        return;
+    }
+
+    if (get_reference_type(subject) != RefNone) {
+        semantic_error("Cannot move a payload through an enum reference", binding->binding.token);
+    }
+
+    record_escaping_allocation(analyzer, subject);
+    move_owned_value(analyzer, subject);
 }
 
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast)

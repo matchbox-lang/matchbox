@@ -22,6 +22,19 @@ MatchArm* create_match_arm(ASTNode* ast)
     return arm;
 }
 
+ASTNode* finish_conditional_match(ASTNode* ast, ASTNode* then_branch, ASTNode* fallback)
+{
+    MatchArm* arm = ast->match.arms.data[0];
+    arm->branch = then_branch;
+
+    if (fallback) {
+        MatchArm* other = create_match_arm(ast);
+        other->branch = fallback;
+    }
+
+    return ast;
+}
+
 void free_match_arm(MatchArm* arm)
 {
     free_ast_node(arm->pattern);

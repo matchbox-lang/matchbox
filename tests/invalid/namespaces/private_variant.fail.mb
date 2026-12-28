@@ -1,0 +1,3 @@
+use variants
+
+let value = Secret

@@ -1,0 +1,87 @@
+alias Size = (width: i32, height: i32)
+
+enum Event {
+    Load
+    Resize: Size
+}
+
+test "mutate enum payload" {
+    let event = Resize(800, 600)
+
+    match event {
+        case Resize(size: ^Size) if size.width == 800:
+            size.width = 1024
+            size.height += 198
+    }
+
+    assert(event == Resize(1024, 798))
+}
+
+test "shared payload" {
+    let event = Resize(1, 2)
+    
+    let width = match event {
+        case Event.Resize(size: &Size): size.width
+        case Load: 0
+    }
+
+    assert(width == 1)
+}
+
+func grow(var size: ^Size) {
+    size.height += 1
+}
+
+test "variable payload" {
+    let event = Resize(1, 2)
+
+    match event {
+        case Resize(var size):
+            size = (width: 3, height: 4)
+            assert(size.width == 3)
+    }
+
+    assert(event == Resize(3, 4))
+
+    match event {
+        case Resize(var size: ^Size):
+            grow(size)
+    }
+
+    assert(event == Resize(3, 5))
+}
+
+test "conditional payload" {
+    let event = Resize(1, 2)
+
+    if case Resize(var size) = event {
+        size.width += 1
+    }
+
+    assert(event == Resize(2, 2))
+}
+
+test "replace after match" {
+    var event = Resize(1, 2)
+
+    match event {
+        case Resize(size):
+            size.width = size.height
+    }
+
+    assert(event == Resize(1, 2))
+
+    if case Resize(size: ^Size) = event {
+        size.width = 3
+    }
+
+    if case Resize(size: &Size) = event {
+        assert(size.width == 3)
+    }
+
+    assert(event == Resize(3, 2))
+
+    event = Load
+
+    assert(event == Load)
+}

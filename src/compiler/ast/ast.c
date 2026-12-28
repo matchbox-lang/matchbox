@@ -334,25 +334,6 @@ ASTNode* create_ast_node(ASTNodeType type)
     return ast;
 }
 
-ASTNode* create_binding_match(Token token, ASTNode* binding, ASTNode* branch, ASTNode* fallback, bool expression)
-{
-    ASTNode* ast = create_match_node(token);
-    ast->match.expression = expression;
-    ast->match.subject = binding->binding.expr;
-    binding->binding.expr = NULL;
-
-    MatchArm* arm = create_match_arm(ast);
-    arm->binding = binding;
-    arm->branch = branch;
-
-    if (fallback) {
-        MatchArm* other = create_match_arm(ast);
-        other->branch = fallback;
-    }
-
-    return ast;
-}
-
 ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type)
 {
     ASTNode* ast = create_ast_node(ASTBinding);
@@ -1066,7 +1047,7 @@ static bool is_variable_argument(ASTNode* argument)
         return false;
     }
 
-    return is_variable_parameter(argument->identifier.symbol);
+    return is_variable_reference(argument->identifier.symbol);
 }
 
 bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)

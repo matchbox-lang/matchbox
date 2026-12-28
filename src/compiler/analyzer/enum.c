@@ -7,8 +7,10 @@
 #include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/diagnostics.h"
+#include "compiler/namespace.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
@@ -88,20 +90,42 @@ void analyze_enum_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
     collect_member_references(analyzer, ast, payload, element, token);
 }
 
-static size_t optional_variant(const EnumType* enumeration, Token token)
+static bool is_standard_optional(const Analyzer* analyzer, Type subject)
 {
-    if (enumeration->count != 2) {
-        semantic_error("Conditional binding requires two variants", token);
+    if (subject.kind != TypeNominal) {
+        return false;
     }
 
-    bool first = enumeration->variants[0].payload.type.kind != TypeVoid;
-    bool second = enumeration->variants[1].payload.type.kind != TypeVoid;
+    Token module = {.chars = "optional", .length = 8};
+    StringView name = create_string_view("Optional", 8);
+    ASTNode* declaration = find_standard_declaration(analyzer, module, name);
 
-    if (first == second) {
-        semantic_error("Conditional binding requires exactly one variant with a value", token);
+    if (!declaration || declaration->type != ASTEnumDeclaration) {
+        return false;
     }
 
-    return first ? 0 : 1;
+    while (subject.nominal->underlying.kind == TypeNominal) {
+        subject = subject.nominal->underlying;
+    }
+
+    return subject.nominal->declaration == declaration->type_declaration.type_id.nominal;
+}
+
+static size_t optional_variant(const Analyzer* analyzer, Type subject, Token token)
+{
+    if (!is_standard_optional(analyzer, subject)) {
+        semantic_error("Conditional binding requires the standard Optional type. Use if case for other enums", token);
+    }
+
+    Type type = get_type_representation(subject);
+    StringView some = create_string_view("Some", 4);
+    size_t index = find_enum_variant(type.enumeration, some);
+
+    if (index == type.enumeration->count || type.enumeration->variants[index].payload.type.kind == TypeVoid) {
+        semantic_error("Standard Optional requires a Some variant with a value", token);
+    }
+
+    return index;
 }
 
 static Token pattern_member(Analyzer* analyzer, ASTNode* pattern, Type subject, Token token)
@@ -118,13 +142,11 @@ static Token pattern_member(Analyzer* analyzer, ASTNode* pattern, Type subject, 
 
     ASTNode* owner = get_symbol(analyzer->current_scope, target->identifier.token);
 
-    if (!owner || owner->type != ASTEnumDeclaration) {
+    if (!resolve_enum_owner(analyzer, owner)) {
         semantic_error("Expected an enum type", target->identifier.token);
     }
 
-    resolve_type_declaration(analyzer, owner);
-
-    if (owner->type_declaration.type_id.nominal != subject.nominal->declaration) {
+    if (!matches_variant_type(analyzer, owner, subject)) {
         semantic_error("Variant does not belong to the matched enum", pattern->index.token);
     }
 
@@ -137,6 +159,10 @@ static Token pattern_name(Analyzer* analyzer, MatchArm* arm, Type subject, Token
 
     if (!pattern) {
         return arm->binding->binding.token;
+    }
+
+    if (pattern->type == ASTIdentifier) {
+        return pattern->identifier.token;
     }
 
     if (pattern->type != ASTFunctionCall) {
@@ -204,11 +230,19 @@ static void resolve_enum_pattern(Analyzer* analyzer, MatchArm* arm, Type subject
     }
 
     ValueMember member = enumeration->variants[index].payload;
-    ASTNode* binding = payload_binding(arm->pattern, member, name);
+    bool parsed = arm->pattern && arm->binding;
 
-    free_ast_node(arm->binding);
+    if (parsed && member.type.kind == TypeVoid) {
+        semantic_error("Variant has no payload to bind", name);
+    }
+
+    if (!parsed) {
+        ASTNode* binding = payload_binding(arm->pattern, member, name);
+        free_ast_node(arm->binding);
+        arm->binding = binding;
+    }
+
     free_ast_node(arm->pattern);
-    arm->binding = binding;
     arm->pattern = create_enum_value_node(name, subject, index);
 }
 
@@ -222,22 +256,24 @@ void prepare_enum_pattern(Analyzer* analyzer, ASTNode* ast, MatchArm* arm)
     Type type = get_type_representation(subject);
     Token token = ast->match.token;
 
-    if (token.type == TokenKeywordIf && type.kind != TypeEnum) {
-        semantic_error("Conditional binding requires an enum", token);
+    if (type.kind != TypeEnum && arm->pattern && arm->binding) {
+        semantic_error("Variant binding requires an enum", token);
     }
 
-    if (type.kind != TypeEnum || (arm->pattern && arm->pattern->type == ASTEnumValue)) {
+    if (arm->pattern && arm->pattern->type == ASTEnumValue) {
         return;
     }
 
     if (token.type == TokenKeywordIf) {
-        size_t index = optional_variant(type.enumeration, token);
+        size_t index = optional_variant(analyzer, subject, token);
         arm->pattern = create_enum_value_node(token, subject, index);
 
         return;
     }
 
-    resolve_enum_pattern(analyzer, arm, subject, token);
+    if (type.kind == TypeEnum) {
+        resolve_enum_pattern(analyzer, arm, subject, token);
+    }
 }
 
 static void register_variant(Scope* scope, ASTNode* variant)
@@ -258,7 +294,7 @@ static void register_variant(Scope* scope, ASTNode* variant)
         redefinition_error("Variant", token);
     }
 
-    variant->enum_variant.ambiguous = previous != NULL;
+    variant->enum_variant.previous = previous;
     replace_local_symbol(scope, name, variant);
 }
 
@@ -284,6 +320,27 @@ static EnumVariant resolve_variant_type(Analyzer* analyzer, ASTNode* variant)
     resolve_type(analyzer, type);
 
     return (EnumVariant){.name = name, .payload = {.type = *type, .reference = *reference}};
+}
+
+bool resolve_enum_owner(Analyzer* analyzer, ASTNode* owner)
+{
+    if (!is_type_declaration(owner)) {
+        return false;
+    }
+
+    if (owner->type_declaration.terms.count) {
+        return false;
+    }
+
+    resolve_type_declaration(analyzer, owner);
+
+    Type type = owner->type_declaration.type_id;
+
+    if (type.kind != TypeNominal || owner->type_declaration.reference_type != RefNone) {
+        return false;
+    }
+
+    return type.nominal->reference == RefNone && type.nominal->representation.kind == TypeEnum;
 }
 
 Type resolve_enum_type(Analyzer* analyzer, const Vector* variants)
@@ -332,11 +389,14 @@ bool resolve_unqualified_variant(Analyzer* analyzer, ASTNode* ast, ASTNode* symb
     }
 
     Token token = ast->type == ASTIdentifier ? ast->identifier.token : ast->function_call.token;
+    const Scope* file = get_file_scope(analyzer->current_scope);
+    const Scope* owner = get_file_scope(symbol->enum_variant.owner->type_declaration.scope);
 
-    if (symbol->enum_variant.ambiguous) {
+    if (symbol->enum_variant.previous && file == owner) {
         semantic_token_error("Ambiguous variant ", token);
     }
 
+    resolve_type_declaration(analyzer, symbol->enum_variant.owner);
     resolve_variant(analyzer, ast, token, symbol->enum_variant.owner, expected);
 
     return true;
@@ -344,8 +404,6 @@ bool resolve_unqualified_variant(Analyzer* analyzer, ASTNode* ast, ASTNode* symb
 
 void resolve_variant(Analyzer* analyzer, ASTNode* ast, Token token, ASTNode* owner, Type expected)
 {
-    resolve_type_declaration(analyzer, owner);
-
     Type layout = get_type_representation(owner->type_declaration.type_id);
     const EnumType* enumeration = layout.enumeration;
     StringView name = create_string_view(token.chars, token.length);
@@ -358,8 +416,7 @@ void resolve_variant(Analyzer* analyzer, ASTNode* ast, Token token, ASTNode* own
     ValueMember payload = enumeration->variants[index].payload;
     bool pack = pack_variant_arguments(ast, token, payload);
     bool analyzed = false;
-    Type declaration = owner->type_declaration.type_id;
-    Type type = specialize_variant(analyzer, ast, declaration, payload.type, expected, token, &analyzed);
+    Type type = specialize_variant(analyzer, ast, owner, payload.type, expected, token, &analyzed);
 
     convert_variant(ast, token, type, index, pack);
 
@@ -384,7 +441,7 @@ bool resolve_variant_call(Analyzer* analyzer, ASTNode* ast)
     Token target = callee->index.target->identifier.token;
     ASTNode* owner = get_symbol(analyzer->current_scope, target);
 
-    if (!owner || owner->type != ASTEnumDeclaration) {
+    if (!resolve_enum_owner(analyzer, owner)) {
         semantic_token_error("Expected enum type ", target);
     }
 

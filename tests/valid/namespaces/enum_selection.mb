@@ -1,0 +1,7 @@
+use First from variants
+
+test "selected variant" {
+    let item = Item(42)
+
+    assert(item == First.Item(42))
+}

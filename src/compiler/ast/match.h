@@ -13,6 +13,7 @@ typedef struct MatchArm
 } MatchArm;
 
 MatchArm* create_match_arm(ASTNode* ast);
+ASTNode* finish_conditional_match(ASTNode* ast, ASTNode* then_branch, ASTNode* fallback);
 void free_match_arm(MatchArm* arm);
 void free_match_arms(Vector* arms);
 bool is_literal_match_pattern(ASTNode* pattern);

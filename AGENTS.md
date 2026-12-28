@@ -2,6 +2,7 @@
 
 These rules apply to implementation code, tests, and verification scripts.
 
+- Describe references using shared access, exclusive access, and ownership terminology throughout the project, including in identifiers, diagnostics, tests, and documentation
 - Use `snake_case` for variables, functions, and filenames, including tests
 - Use `PascalCase` for types and structs
 - Use `PascalCase` for enums and enum constants
@@ -51,6 +52,7 @@ These rules apply to implementation code, tests, and verification scripts.
 - Keep the `tests` directory focused on language syntax, features, and errors. Tests can and should use built-in functions where useful
 - Put tests for each new feature in dedicated, focused test files instead of appending examples to existing feature files. Group related cases together and avoid separate files for each numeric overload
 - Smaller, more focused tests are preferred than creating tests with dozens lines
+- Use an alias or named type to keep complex type annotations readable in tests
 - Use short, concise test names
 
 # Temporary Files

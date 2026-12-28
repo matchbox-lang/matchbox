@@ -5,11 +5,16 @@
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/enum.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/type.h"
+#include "compiler/analyzer/type_declaration.h"
+#include "compiler/analyzer/variable.h"
+#include "compiler/ast/binding.h"
 #include "compiler/ast/control_flow.h"
 #include "compiler/ast/match.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/diagnostics.h"
@@ -180,13 +185,25 @@ static void merge_match_result(Analyzer* analyzer, ASTNode* ast, ASTNode* branch
     merge_match_branch_type(ast, branch_type, result_type);
 }
 
+static void adjust_payload_access(MatchArm* arm, int change)
+{
+    if (!arm->binding || !arm->binding->binding.references_payload) {
+        return;
+    }
+
+    ASTNode* binding = arm->binding;
+    adjust_reference_origin_counts(&binding->binding.reference_origins, binding->binding.reference_type, change);
+}
+
 static void analyze_match_guard(Analyzer* analyzer, MatchArm* arm, Vector* fallthrough_states)
 {
     if (!arm->guard) {
         return;
     }
 
+    adjust_payload_access(arm, 1);
     analyze_node(analyzer, arm->guard);
+    adjust_payload_access(arm, -1);
 
     if (get_node_representation(arm->guard).kind != TypeBool) {
         semantic_error("Match guard requires a bool operand", arm->guard_token);
@@ -209,7 +226,7 @@ static void analyze_match_guard(Analyzer* analyzer, MatchArm* arm, Vector* fallt
     free_ownership_states(&guard_states);
 }
 
-static void bind_payload_references(Analyzer* analyzer, ASTNode* binding, ASTNode* subject, ValueMember member)
+static void copy_payload_references(Analyzer* analyzer, ASTNode* binding, ASTNode* subject, ValueMember member)
 {
     size_t leaves = count_member_leaves(member);
     copy_aggregate_references(analyzer, binding, subject, member.leaf_offset, 0, leaves);
@@ -221,6 +238,77 @@ static void bind_payload_references(Analyzer* analyzer, ASTNode* binding, ASTNod
     }
 }
 
+static void bind_payload_reference(Analyzer* analyzer, ASTNode* subject, ASTNode* binding)
+{
+    Token token = binding->binding.token;
+    ReferenceType requested = binding->binding.reference_type;
+
+    if (!is_identifier(subject)) {
+        semantic_error("Payload references require an enum binding", token);
+    }
+
+    ASTNode* owner = subject->identifier.symbol;
+    ReferenceType reference = get_reference_type(owner);
+
+    if (requested == RefExclusive && reference == RefShared) {
+        semantic_error("Cannot take exclusive access to a payload through a shared reference", token);
+    }
+
+    if (requested == RefExclusive) {
+        validate_writable_projection(subject);
+    }
+
+    validate_constant_mutation(owner, requested, subject->identifier.token);
+    validate_constant_reference(analyzer, owner, token);
+    validate_reference_binding_access(owner, requested, token);
+
+    Vector* origins = &binding->binding.reference_origins;
+
+    if (reference != RefNone) {
+        Vector* sources = get_reference_origins_from_expression(subject);
+        merge_reference_origins(origins, sources);
+    }
+
+    add_reference_origin(origins, owner);
+    mark_address_taken(owner);
+}
+
+static void resolve_payload_binding(Analyzer* analyzer, ASTNode* subject, ASTNode* binding, ValueMember member)
+{
+    Type* declared = &binding->binding.type_id;
+    ReferenceType* reference = &binding->binding.reference_type;
+    bool inferred = declared->kind == TypeUnknown;
+
+    if (!inferred) {
+        resolve_named_type(analyzer, declared, reference);
+        resolve_type(analyzer, declared);
+    }
+
+    if (binding->binding.binding_type != BindingMutable) {
+        return;
+    }
+
+    bool temporary = !is_identifier(subject) && !is_index(subject);
+
+    if (inferred && temporary) {
+        return;
+    }
+
+    if (inferred) {
+        *reference = RefExclusive;
+    }
+
+    if (*reference != RefExclusive) {
+        semantic_error("Variable payload binding requires an exclusive reference", binding->binding.token);
+    }
+
+    Type type = get_type_representation(member.type);
+
+    if (type.kind == TypeString || is_slice_type(type.kind)) {
+        semantic_error("Variable payload binding cannot rebind a string or slice", binding->binding.token);
+    }
+}
+
 static void bind_payload(Analyzer* analyzer, ASTNode* subject, MatchArm* arm, Type type)
 {
     ASTNode* binding = arm->binding;
@@ -228,17 +316,33 @@ static void bind_payload(Analyzer* analyzer, ASTNode* subject, MatchArm* arm, Ty
     ValueMember member = type.enumeration->variants[index].payload;
     Type* declared = &binding->binding.type_id;
 
-    if (declared->kind != TypeUnknown) {
-        resolve_type(analyzer, declared);
-    }
+    resolve_payload_binding(analyzer, subject, binding, member);
 
-    if (declared->kind != TypeUnknown && !types_equal(*declared, member.type)) {
+    bool by_reference = binding->binding.reference_type != RefNone && member.reference == RefNone;
+    binding->binding.references_payload = by_reference;
+    bool string_slice = declared->kind == TypeStringSlice && member.type.kind == TypeString;
+    Type expected = by_reference && string_slice ? *declared : member.type;
+
+    if (declared->kind != TypeUnknown && !types_equal(*declared, expected)) {
         semantic_error("Binding type does not match variant payload", binding->binding.token);
     }
 
-    *declared = member.type;
+    *declared = expected;
+    copy_payload_references(analyzer, binding, subject, member);
+
+    if (by_reference) {
+        bind_payload_reference(analyzer, subject, binding);
+
+        return;
+    }
+
+    ReferenceType requested = binding->binding.reference_type;
+
+    if (requested != RefNone && requested != member.reference) {
+        semantic_error("Binding reference does not match variant payload", binding->binding.token);
+    }
+
     binding->binding.reference_type = member.reference;
-    bind_payload_references(analyzer, binding, subject, member);
 }
 
 static void analyze_match_binding(Analyzer* analyzer, ASTNode* subject, MatchArm* arm)
@@ -273,17 +377,14 @@ static void activate_payload(Analyzer* analyzer, ASTNode* subject, MatchArm* arm
         return;
     }
 
-    ReferenceType reference = binding->binding.reference_type;
-    bool owned = reference == RefNone && is_owned_type(binding->binding.type_id);
-    bool transfers = owned || reference == RefExclusive;
+    if (binding->binding.references_payload) {
+        adjust_payload_access(arm, 1);
+        binding->binding.reference_access_active = true;
 
-    if (transfers && get_reference_type(subject) != RefNone) {
-        semantic_error("Cannot move a payload out of a borrowed enum", binding->binding.token);
+        return;
     }
 
-    if (transfers) {
-        consume_owned_value(analyzer, subject);
-    }
+    consume_enum_payload(analyzer, subject, binding);
 
     if (has_value_references(analyzer, binding)) {
         establish_reference_access(analyzer, binding, subject);

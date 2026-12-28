@@ -366,6 +366,32 @@ static void resolve_set_members(Analyzer* analyzer, Vector* members)
     *members = resolved;
 }
 
+bool matches_variant_type(Analyzer* analyzer, ASTNode* owner, Type actual)
+{
+    Type type = owner->type_declaration.type_id;
+
+    if (actual.kind != TypeNominal || actual.nominal->declaration != type.nominal->declaration) {
+        return false;
+    }
+
+    if (owner->type == ASTEnumDeclaration) {
+        return true;
+    }
+
+    size_t count = owner->type_declaration.bindings.names.count;
+
+    if (!count) {
+        return types_equal(type, actual);
+    }
+
+    Vector arguments;
+    bool inferred = infer_nominal_arguments(type, actual, count, &arguments);
+    Type resolved = inferred ? substitute_type_arguments(analyzer, type, &arguments) : type;
+    free_type_argument_vector(&arguments);
+
+    return inferred && types_equal(resolved, actual);
+}
+
 void register_type_declarations(Analyzer* analyzer, Vector* nodes, size_t start)
 {
     for (size_t i = start; i < nodes->count; i++) {
@@ -483,11 +509,12 @@ ASTNode* resolve_type_set(Analyzer* analyzer, Token name)
     return set;
 }
 
-Type specialize_variant(Analyzer* analyzer, ASTNode* ast, Type type, Type pattern, Type expected, Token token,
+Type specialize_variant(Analyzer* analyzer, ASTNode* ast, ASTNode* owner, Type pattern, Type expected, Token token,
     bool* analyzed)
 {
     bool call = ast->type == ASTFunctionCall;
-    size_t count = type.nominal->argument_count;
+    Type type = owner->type_declaration.type_id;
+    size_t count = owner->type_declaration.bindings.names.count;
     size_t explicit = call ? ast->function_call.type_args.count : 0;
 
     if (explicit > count) {
@@ -502,9 +529,7 @@ Type specialize_variant(Analyzer* analyzer, ASTNode* ast, Type type, Type patter
         return substitute_type_arguments(analyzer, type, &ast->function_call.type_args);
     }
 
-    bool nominal = expected.kind == TypeNominal && expected.nominal->declaration == type.nominal;
-
-    if (!explicit && nominal) {
+    if (!explicit && matches_variant_type(analyzer, owner, expected)) {
         return expected;
     }
 

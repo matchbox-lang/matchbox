@@ -121,9 +121,11 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
     }
 
     ReferenceType reference = get_reference_type(symbol);
-    bool variable_parameter = is_variable_parameter(symbol);
+    bool variable_reference = is_variable_reference(symbol);
+    Type type = get_node_representation(symbol);
+    bool check_access = reference == RefNone || variable_reference || type.kind == TypeEnum;
 
-    if ((reference == RefNone || variable_parameter) && has_exclusive_access(symbol)) {
+    if (check_access && has_exclusive_access(symbol)) {
         binding_access_error("Cannot mutate binding ", token, " while exclusive access is active");
     }
 
@@ -138,7 +140,7 @@ static ReferenceType get_assignment_reference(ASTNode* ast, ASTNode* symbol)
 {
     ReferenceType reference = get_reference_type(symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (is_variable_reference(symbol)) {
         return RefNone;
     }
 
@@ -230,15 +232,16 @@ static void analyze_assignment_operand(Analyzer* analyzer, ASTNode* ast, Type ty
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     bool reassigns_binding = ast->assignment.operator.type == TokenEqual && is_binding_node(symbol);
+    bool variable_reference = is_variable_reference(symbol);
 
-    if (reassigns_binding && symbol->binding.reference_access_active) {
+    if (reassigns_binding && !variable_reference && symbol->binding.reference_access_active) {
         release_reference_access(analyzer, symbol);
     }
 
     Type destination_type = get_node_data_type(symbol);
     ReferenceType reference = get_reference_type(symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (variable_reference) {
         destination_type = get_reference_target_type(destination_type);
         reference = RefNone;
     }
@@ -271,7 +274,7 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
     }
 }
 
-static void validate_variable_parameter_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
+static void validate_variable_reference_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     validate_assignment_target(ast, symbol);
 
@@ -305,10 +308,10 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     validate_assignment_type(ast, symbol, destination_type);
 
     Type type = get_type_representation(destination_type);
-    bool replaces_referent = is_variable_parameter(symbol);
+    bool replaces_referent = is_variable_reference(symbol);
 
     if (replaces_referent) {
-        validate_variable_parameter_assignment(analyzer, ast, symbol);
+        validate_variable_reference_assignment(analyzer, ast, symbol);
         validate_reference_replacement(type, ast->assignment.operator, true);
     }
 
@@ -326,7 +329,7 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
 
     validate_assignment_operator(ast, symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (replaces_referent) {
         return;
     }
 
@@ -593,8 +596,9 @@ void analyze_identifier(Analyzer* analyzer, ASTNode* ast, Type expected)
         symbol_error(" is moved", ast->identifier.token);
     }
 
-    if (get_reference_type(symbol) == RefNone
-        && has_exclusive_access(symbol)) {
+    bool check_access = get_reference_type(symbol) == RefNone || type.kind == TypeEnum;
+
+    if (check_access && has_exclusive_access(symbol)) {
         binding_access_error("Cannot read binding ", ast->identifier.token, " while exclusive access is active");
     }
 
@@ -651,7 +655,7 @@ void resolve_type_member(Analyzer* analyzer, ASTNode* ast, Type expected)
         return;
     }
 
-    if (ast->type == ASTIndex && owner->type == ASTEnumDeclaration) {
+    if (ast->type == ASTIndex && resolve_enum_owner(analyzer, owner)) {
         resolve_variant(analyzer, ast, ast->index.token, owner, expected);
 
         return;

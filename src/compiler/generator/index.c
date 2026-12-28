@@ -27,24 +27,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)
-{
-    if (!offset) {
-        return buffer;
-    }
-
-    buffer = materialize_operand(compiler, buffer);
-
-    reserve_pointer_padding(compiler);
-
-    Operand index = compile_usize_literal(compiler, offset);
-
-    emit_buffer_offset(compiler, buffer, index);
-    release_pointer_padding(compiler);
-
-    return buffer;
-}
-
 static uint64_t read_compiled_integer_constant(Compiler* compiler, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
@@ -468,6 +450,24 @@ void compile_index_panic(Compiler* compiler)
     Operand argument = make_operand(reg, true);
 
     compile_call_with_argument(compiler, function, position, argument, true);
+}
+
+Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)
+{
+    if (!offset) {
+        return buffer;
+    }
+
+    buffer = materialize_operand(compiler, buffer);
+
+    reserve_pointer_padding(compiler);
+
+    Operand index = compile_usize_literal(compiler, offset);
+
+    emit_buffer_offset(compiler, buffer, index);
+    release_pointer_padding(compiler);
+
+    return buffer;
 }
 
 void scale_index(Compiler* compiler, Operand index, size_t stride)

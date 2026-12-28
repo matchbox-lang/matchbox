@@ -1,0 +1,5 @@
+use optional
+
+alias OptionalNumber = Optional[i32]
+
+let value = OptionalNumber.Some(true)

@@ -1,7 +1,4 @@
-enum Optional[T] {
-    Some: T
-    None
-}
+use optional
 
 if let n = Some(5) {
     n += 1

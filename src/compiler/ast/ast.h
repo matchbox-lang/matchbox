@@ -69,6 +69,7 @@ typedef struct ASTNode
             char* path;
             ASTNode* previous;
             ASTNode* previous_file;
+            bool stdlib;
         } use;
 
         struct {
@@ -118,6 +119,7 @@ typedef struct ASTNode
             size_t discarded_read_count;
             bool discarded_reads_analyzed;
             bool address_taken;
+            bool references_payload;
             bool is_private;
             bool is_static;
             ASTNode* expr;
@@ -348,7 +350,7 @@ typedef struct ASTNode
             Token token;
             Type payload;
             ReferenceType reference;
-            bool ambiguous;
+            ASTNode* previous;
         } enum_variant;
 
         struct {
@@ -370,7 +372,6 @@ void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool 
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
-ASTNode* create_binding_match(Token token, ASTNode* binding, ASTNode* branch, ASTNode* fallback, bool expression);
 ASTNode* create_binding_node(Token token, StringObject* id, BindingType binding_type);
 ASTNode* create_binary_node(ASTNode* left_expr, ASTNode* right_expr, Token token);
 ASTNode* create_boolean_node(Token token, bool value);

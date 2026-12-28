@@ -25,3 +25,19 @@ test "contextual float literals" {
     assert(explicit == 64)
     assert(inferred == 64)
 }
+
+test "mixed literal overloads" {
+    let first = width(1.0, 1)
+    let second = width(1, 1.0)
+    let wide = width(1.1, 1)
+    let integers = width(1, 1)
+    let large = width(1.0, 16777217)
+    let power: f32 = pow(2.0, 3)
+
+    assert(first == 32)
+    assert(second == 32)
+    assert(wide == 64)
+    assert(integers == 64)
+    assert(large == 64)
+    assert(power == 8.0)
+}

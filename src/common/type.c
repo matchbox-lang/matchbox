@@ -57,15 +57,21 @@ size_t add_overload_argument_cost(size_t cost, size_t argument_cost, size_t coun
         return cost;
     }
 
+    const size_t unit = 2 * count + 1;
+
     if (argument_cost == CONTEXTUAL_NUMERIC_LITERAL) {
-        return cost + 1;
+        return cost + unit;
     }
 
     if (argument_cost == CONTEXTUAL_INTEGER_TO_F32) {
-        return cost + 2;
+        return cost + unit + 2;
     }
 
-    return cost + count * MAX_IMPLICIT_CONVERSION_COST + argument_cost;
+    if (argument_cost == CONTEXTUAL_INTEGER_TO_F64) {
+        return cost + unit + 1;
+    }
+
+    return cost + (count * MAX_IMPLICIT_CONVERSION_COST + argument_cost) * unit;
 }
 
 bool can_assign_type(Type source, Type destination, ReferenceType source_ref, ReferenceType dest_ref)
@@ -278,7 +284,7 @@ size_t get_integer_literal_conversion_cost(uint64_t value, bool negative, Type d
 
     Type base = get_type_representation(destination);
 
-    return base.kind == TypeF32 ? CONTEXTUAL_INTEGER_TO_F32 : CONTEXTUAL_NUMERIC_LITERAL;
+    return base.kind == TypeF32 ? CONTEXTUAL_INTEGER_TO_F32 : CONTEXTUAL_INTEGER_TO_F64;
 }
 
 size_t get_integer_type_size(TypeKind kind)

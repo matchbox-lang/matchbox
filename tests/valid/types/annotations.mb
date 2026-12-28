@@ -14,7 +14,6 @@ test "annotations" {
     let rounded_up: f32 = ceil(1.25)
     let rounded_down: f64 = floor(1.75)
     let square_root: f32 = sqrt(9.0)
-    let order: i32 = byteorder()
 
     assert(inverse_hyperbolic_cosine >= 1.316958 - 0.00001)
     assert(inverse_hyperbolic_cosine <= 1.316958 + 0.00001)
@@ -27,6 +26,5 @@ test "annotations" {
     assert(rounded_up == 2.0)
     assert(rounded_down == 1.0)
     assert(square_root == 3.0)
-    assert(order == 0 or order == 1)
     exit(0)
 }

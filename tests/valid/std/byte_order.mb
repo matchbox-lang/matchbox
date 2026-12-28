@@ -1,0 +1,14 @@
+use system
+
+test "byte order" {
+    const LITTLE: bool = islittleendian()
+    const BIG: bool = isbigendian()
+    let order: ByteOrder = byteorder()
+
+    assert(LITTLE != BIG)
+
+    match order {
+        case LittleEndian: assert(LITTLE)
+        case BigEndian: assert(BIG)
+    }
+}

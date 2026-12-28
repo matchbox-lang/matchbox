@@ -1,0 +1,12 @@
+enum ByteOrder {
+    BigEndian,
+    LittleEndian
+}
+
+func byteorder() -> ByteOrder {
+    if isbigendian() {
+        return BigEndian
+    }
+
+    return LittleEndian
+}

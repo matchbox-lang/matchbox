@@ -1,6 +1,7 @@
 #include "builtin/system.h"
 #include "common/errors.h"
 #include "runtime/string_object.h"
+#include <stdint.h>
 #include <stdio.h>
 
 void builtin_assert(VM*, const FunctionObject*, Value* frame)
@@ -26,12 +27,21 @@ void builtin_assert_message(VM*, const FunctionObject*, Value* frame)
     raise_error();
 }
 
-void builtin_byteorder(VM*, const FunctionObject*, Value* frame)
+static inline bool is_little_endian(void)
 {
-    const int32_t i = 1;
-    const char* c = (const char*)&i;
-    
-    frame[-2] = I32_VALUE(*c == 0);
+    const uint16_t value = 1;
+
+    return *(const unsigned char*)&value == 1;
+}
+
+void builtin_isbigendian(VM*, const FunctionObject*, Value* frame)
+{
+    frame[-2] = BOOL_VALUE(!is_little_endian());
+}
+
+void builtin_islittleendian(VM*, const FunctionObject*, Value* frame)
+{
+    frame[-2] = BOOL_VALUE(is_little_endian());
 }
 
 void builtin_panic(VM*, const FunctionObject*, Value* frame)

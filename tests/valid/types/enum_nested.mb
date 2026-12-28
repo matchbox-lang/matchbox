@@ -3,7 +3,7 @@ enum Label {
 }
 
 enum Packet {
-    Data: (Label, i32)
+    Data: (Label, i32),
     None
 }
 

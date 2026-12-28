@@ -1,7 +1,7 @@
 enum Data {
-    Empty
-    Items: i32[2]
-    More: i32[3]
+    Empty,
+    Items: i32[2],
+    More: i32[3],
     Shared: &i32
 }
 

@@ -92,6 +92,25 @@ static bool parse_variant(Parser* parser, ASTNode* owner)
     return parse_declared_type(parser, &variant->enum_variant.payload, &variant->enum_variant.reference);
 }
 
+static bool parse_next_variant(Parser* parser, ASTNode* ast)
+{
+    if (!parse_variant(parser, ast) || is_end_of_file(parser)) {
+        return false;
+    }
+
+    if (parser->current_token.type == TokenRbrace) {
+        return true;
+    }
+
+    if (parser->current_token.type != TokenComma) {
+        expected_tokens_error(TokenComma, TokenRbrace, parser->current_token);
+    }
+
+    advance(parser);
+
+    return true;
+}
+
 static bool parse_enum(Parser* parser, ASTNode* ast)
 {
     if (is_end_of_file(parser)) {
@@ -103,8 +122,7 @@ static bool parse_enum(Parser* parser, ASTNode* ast)
     bool complete = true;
 
     while (complete && parser->current_token.type == TokenIdentifier) {
-        complete = parse_variant(parser, ast);
-        consume_statement_separator(parser, TokenRbrace);
+        complete = parse_next_variant(parser, ast);
     }
 
     if (!complete || is_end_of_file(parser)) {

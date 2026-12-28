@@ -1,6 +1,6 @@
 enum Event {
-    Load
-    Status: i32
+    Load,
+    Status: i32,
     Quit
 }
 

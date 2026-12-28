@@ -1,7 +1,7 @@
 use optional
 
 enum SearchResult {
-    Missing
+    Missing,
     Found: i32
 }
 

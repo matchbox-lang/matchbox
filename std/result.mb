@@ -1,4 +1,4 @@
 enum Result[T, E] {
-    Success: T
+    Success: T,
     Failure: E
 }

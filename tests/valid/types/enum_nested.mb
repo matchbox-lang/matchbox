@@ -3,8 +3,8 @@ enum Label {
 }
 
 enum Packet {
-    None
     Data: (Label, i32)
+    None
 }
 
 test "nested enum" {

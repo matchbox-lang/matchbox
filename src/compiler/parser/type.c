@@ -104,6 +104,7 @@ static bool parse_enum(Parser* parser, ASTNode* ast)
 
     while (complete && parser->current_token.type == TokenIdentifier) {
         complete = parse_variant(parser, ast);
+        consume_statement_separator(parser, TokenRbrace);
     }
 
     if (!complete || is_end_of_file(parser)) {

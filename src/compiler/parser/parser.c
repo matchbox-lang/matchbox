@@ -12,15 +12,6 @@
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 
-static void consume_statement_separator(Parser* parser, TokenType end_type)
-{
-    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
-
-    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
-        consume(parser, TokenSemicolon);
-    }
-}
-
 static void validate_file_declaration(const ASTNode* ast, Token modifier)
 {
     if (!ast) {
@@ -125,6 +116,15 @@ void consume(Parser* parser, TokenType type)
     }
 
     advance(parser);
+}
+
+void consume_statement_separator(Parser* parser, TokenType end_type)
+{
+    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
+
+    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
+        consume(parser, TokenSemicolon);
+    }
 }
 
 _Noreturn void expected_expression_error(Token token)

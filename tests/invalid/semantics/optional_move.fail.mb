@@ -1,4 +1,7 @@
-enum Optional[T] { Some: T None }
+enum Optional[T] {
+    Some: T
+    None
+}
 
 let value = Some([1, 2])
 

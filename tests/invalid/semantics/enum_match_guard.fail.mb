@@ -1,4 +1,7 @@
-enum Event { Load Status: i32 }
+enum Event {
+    Load
+    Status: i32
+}
 
 let code = match Load {
     case Load: 0

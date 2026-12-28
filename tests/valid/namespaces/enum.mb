@@ -1,0 +1,8 @@
+use a.b.c
+
+test "qualified variants" {
+    let event: a.b.c.Event = a.b.c.Event.Status(200)
+
+    assert(event == a.b.c.status(200))
+    assert(a.b.c.Event.Load == a.b.c.Event.Load())
+}

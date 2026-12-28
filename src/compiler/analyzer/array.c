@@ -4,11 +4,9 @@
 #include "common/memory.h"
 #include "common/slice.h"
 #include "common/vector.h"
-#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/ast.h"
@@ -429,14 +427,12 @@ Type analyze_array_binary_types(Analyzer* analyzer, Token operator, Type left, T
 
 void analyze_array_compound_operand(Analyzer* analyzer, ASTNode* ast)
 {
-    clear_tuple_references(analyzer, ast);
     analyze_array_literal(analyzer, ast, true);
 }
 
 void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token, bool copies_arrays)
 {
-    apply_literal_type(element, expected);
-    analyze_node(analyzer, element);
+    analyze_node_as(analyzer, element, expected, RefNone);
 
     validate_array_element(analyzer, element, expected, token, copies_arrays);
 }

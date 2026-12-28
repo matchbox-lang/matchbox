@@ -1,0 +1,8 @@
+enum Result {
+    Success: i32
+    Failure: i32
+}
+
+if let n = Success(5) {
+    print(n)
+}

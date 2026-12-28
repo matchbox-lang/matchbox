@@ -1,0 +1,9 @@
+enum Event {
+    Load
+    Status: i32
+}
+
+let code = match Load {
+    case Load: 0
+    case Status(n) if n > 0: n
+}

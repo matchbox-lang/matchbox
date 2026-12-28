@@ -1,0 +1,27 @@
+use result
+
+func search(found: bool) -> Result[i32, string] {
+    if found {
+        return Success(4)
+    }
+
+    return Failure("missing")
+}
+
+test "standard result" {
+    let success = search(true)
+    let failure = search(false)
+
+    let value = match success {
+        case Success(n): n
+        case Failure(_): 0
+    }
+
+    let message = match failure {
+        case Success(_): ""
+        case Failure(reason): reason
+    }
+
+    assert(value == 4)
+    assert(message == "missing")
+}

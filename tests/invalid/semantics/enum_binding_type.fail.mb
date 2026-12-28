@@ -1,0 +1,8 @@
+enum Event { Status: i32 }
+
+let event = Status(1)
+
+match event {
+    case Status(code: &bool):
+        print(code)
+}

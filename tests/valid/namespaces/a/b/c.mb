@@ -1,0 +1,8 @@
+enum Event {
+    Load
+    Status: i32
+}
+
+func status(code: i32) -> Event {
+    return Status(code)
+}

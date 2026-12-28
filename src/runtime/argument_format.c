@@ -1,8 +1,8 @@
 #include "runtime/argument_format.h"
 #include "common/errors.h"
+#include "runtime/aggregate_format.h"
 #include "runtime/array_format.h"
 #include "runtime/concatenation.h"
-#include "runtime/tuple_format.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -14,12 +14,12 @@ typedef struct FormattedArguments
 } FormattedArguments;
 
 static void format_array_data(Writer* writer, const ArrayFormat* format, const uint8_t* data, size_t count);
-static void format_tuple_data(Writer* writer, const TupleFormat* format, const uint8_t* data);
+static void format_aggregate_data(Writer* writer, const AggregateFormat* format, const uint8_t* data);
 
 static void format_argument(Writer* writer, const Value* argument, const ArgumentFormat* format)
 {
-    if (format->tuple) {
-        format_tuple_data(writer, format->tuple, (const uint8_t*)argument);
+    if (format->aggregate) {
+        format_aggregate_data(writer, format->aggregate, (const uint8_t*)argument);
 
         return;
     }
@@ -54,7 +54,7 @@ static size_t argument_capacity(const Value* frame, const ArgumentFormat* format
         return format->capacity;
     }
 
-    if (format->array || format->tuple) {
+    if (format->array || format->aggregate) {
         Writer writer;
 
         init_buffer_writer(&writer, NULL, 0);
@@ -94,7 +94,7 @@ static size_t get_arguments_capacity(const Value* frame, const ArgumentFormat* f
     return capacity;
 }
 
-static void format_tuple_field(Writer* writer, const TupleFieldFormat* field, const uint8_t* data, size_t index)
+static void format_member(Writer* writer, const MemberFormat* field, const uint8_t* data, size_t index)
 {
     if (index) {
         write_bytes(writer, ", ", 2);
@@ -102,8 +102,8 @@ static void format_tuple_field(Writer* writer, const TupleFieldFormat* field, co
 
     data += field->format.slot * sizeof(Value);
 
-    if (!field->reference && field->format.tuple) {
-        format_tuple_data(writer, field->format.tuple, data);
+    if (!field->reference && field->format.aggregate) {
+        format_aggregate_data(writer, field->format.aggregate, data);
 
         return;
     }
@@ -121,12 +121,50 @@ static void format_tuple_field(Writer* writer, const TupleFieldFormat* field, co
     format_argument(writer, value, &field->format);
 }
 
-static void format_tuple_data(Writer* writer, const TupleFormat* format, const uint8_t* data)
+static void format_variant(Writer* writer, const AggregateFormat* format, const uint8_t* data)
 {
+    size_t index = 1;
+
+    if (format->count > 1) {
+        memcpy(&index, data, sizeof(index));
+    }
+
+    if (!index || index > format->count) {
+        fatal_error("Invalid enum tag");
+    }
+
+    const MemberFormat* field = &format->fields[index - 1];
+    write_bytes(writer, field->variant->chars, field->variant->length);
+
+    if (!field->size) {
+        return;
+    }
+
+    const AggregateFormat* tuple = field->format.aggregate;
+
+    if (tuple && tuple->count > 1 && !tuple->fields[0].variant) {
+        format_member(writer, field, data, 0);
+
+        return;
+    }
+
+    write_bytes(writer, "(", 1);
+    format_member(writer, field, data, 0);
+    write_bytes(writer, ")", 1);
+}
+
+static void format_aggregate_data(Writer* writer, const AggregateFormat* format, const uint8_t* data)
+{
+    if (format->count && format->fields[0].variant) {
+        format_variant(writer, format, data);
+
+        return;
+    }
+
     write_bytes(writer, "(", 1);
 
     for (size_t i = 0; i < format->count; i++) {
-        format_tuple_field(writer, &format->fields[i], data, i);
+        format_member(writer, &format->fields[i], data, i);
     }
 
     if (format->count == 1) {
@@ -148,8 +186,8 @@ static void format_array_item(Writer* writer, const ArrayFormat* format, const u
         return;
     }
 
-    if (format->element.tuple) {
-        format_tuple_data(writer, format->element.tuple, data);
+    if (format->element.aggregate) {
+        format_aggregate_data(writer, format->element.aggregate, data);
 
         return;
     }

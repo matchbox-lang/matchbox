@@ -1,0 +1,27 @@
+use optional
+
+type OptionalInt = Optional[i32]
+
+test "standard optional" {
+    let value = OptionalInt.Some(4)
+    let empty = OptionalInt.None
+
+    if var n = value {
+        n += 1
+    }
+
+    let result = if let n = value {
+        n
+    } else {
+        0
+    }
+
+    let missing = if case None = empty {
+        true
+    } else {
+        false
+    }
+
+    assert(result == 5)
+    assert(missing)
+}

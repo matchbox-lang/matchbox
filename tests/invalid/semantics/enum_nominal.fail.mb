@@ -1,0 +1,4 @@
+enum Event { Load }
+enum Action { Load }
+
+let value: Action = Event.Load

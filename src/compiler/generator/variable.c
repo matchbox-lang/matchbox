@@ -5,6 +5,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -72,7 +73,7 @@ static Operand load_global_variable(Compiler* compiler, ASTNode* ast)
     size_t position = get_global_position(&compiler->layout, ast);
     Type type = get_node_representation(ast);
 
-    if (type.kind == TypeTuple && get_reference_type(ast) == RefNone) {
+    if (is_inline_aggregate(type.kind) && get_reference_type(ast) == RefNone) {
         return load_global_tuple(compiler, position, type);
     }
 
@@ -101,7 +102,7 @@ static Operand load_local_variable(Compiler* compiler, ASTNode* ast)
     int position = get_local_position(compiler, ast);
     Type type = get_node_representation(ast);
 
-    if (type.kind == TypeTuple && get_reference_type(ast) == RefNone) {
+    if (is_inline_aggregate(type.kind) && get_reference_type(ast) == RefNone) {
         return make_typed_operand(position, false, type);
     }
 
@@ -223,7 +224,7 @@ static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Typ
         return;
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         emit_binding_cleanup(compiler, symbol);
 
         return;
@@ -265,7 +266,7 @@ static void compile_simple_assignment(Compiler* compiler, ASTNode* ast)
     ASTNode* symbol = ast->assignment.symbol;
     ASTNode* expression = ast->assignment.expr;
     bool reference = get_reference_type(symbol) != RefNone;
-    bool rebinds_reference = reference && !is_variable_parameter(symbol);
+    bool rebinds_reference = reference && !is_variable_reference(symbol);
 
     if (rebinds_reference) {
         Operand value = compile_reference_expression(compiler, expression);
@@ -312,7 +313,7 @@ static void compile_tuple_compound_assignment(Compiler* compiler, ASTNode* ast, 
     }
 
     Operand right = compile_expression(compiler, expression, false);
-    Operand result = emit_tuple_binary_value(
+    Operand result = emit_aggregate_binary_value(
         compiler, operator, left_type, right_type, left_type, ast->assignment.operand_type, left, right);
 
     store_assignment_value(compiler, symbol, result);
@@ -360,8 +361,8 @@ static Operand compile_zero_value(Compiler* compiler, Type type, size_t slots)
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
-        return compile_zero_tuple(compiler, type);
+    if (is_inline_aggregate(type.kind)) {
+        return compile_zero_aggregate(compiler, type);
     }
 
     if (slots == 2) {
@@ -400,7 +401,7 @@ static void initialize_global_variable(Compiler* compiler, ASTNode* ast, Operand
     release_operand(compiler, value);
 }
 
-void clear_tuple_storage_slot(Compiler* compiler, ASTNode* binding, size_t offset)
+void clear_storage_slot(Compiler* compiler, ASTNode* binding, size_t offset)
 {
     if (!is_top_level_scope(binding->binding.scope)) {
         int slot = get_local_position(compiler, binding) + (int)offset;
@@ -444,7 +445,7 @@ void compile_assignment(Compiler* compiler, ASTNode* ast)
     compile_assignment_operator(compiler, ast);
 }
 
-static bool borrows_tuple_parameter_strings(const ASTNode* source)
+static bool shares_aggregate_parameter_strings(const ASTNode* source)
 {
     if (!is_identifier(source)) {
         return false;
@@ -455,7 +456,7 @@ static bool borrows_tuple_parameter_strings(const ASTNode* source)
     return is_parameter(symbol) && get_reference_type(symbol) == RefNone;
 }
 
-static bool borrows_tuple_call_strings(Compiler* compiler, const ASTNode* source)
+static bool shares_tuple_call_strings(Compiler* compiler, const ASTNode* source)
 {
     if (source->type != ASTFunctionCall || get_reference_type(source) != RefNone) {
         return false;
@@ -467,7 +468,7 @@ static bool borrows_tuple_call_strings(Compiler* compiler, const ASTNode* source
     return members != OwnedMembersConcatenated;
 }
 
-static bool borrows_destructured_string(Compiler* compiler, const ASTNode* expression)
+static bool shares_destructured_string(Compiler* compiler, const ASTNode* expression)
 {
     if (expression->type != ASTIndex || !is_identifier(expression->index.target)) {
         return false;
@@ -482,14 +483,14 @@ static bool borrows_destructured_string(Compiler* compiler, const ASTNode* expre
     Type type = get_node_representation(source);
     const ASTNode* initializer = source->binding.expr;
 
-    if (type.kind != TypeTuple) {
+    if (!is_inline_aggregate(type.kind)) {
         return false;
     }
 
-    return borrows_tuple_parameter_strings(initializer) || borrows_tuple_call_strings(compiler, initializer);
+    return shares_aggregate_parameter_strings(initializer) || shares_tuple_call_strings(compiler, initializer);
 }
 
-static bool borrows_string_initializer(Compiler* compiler, const ASTNode* binding, Type type)
+static bool shares_string_initializer(Compiler* compiler, const ASTNode* binding, Type type)
 {
     bool fixed = binding->binding.binding_type == BindingFixed && !binding->binding.address_taken;
 
@@ -507,10 +508,10 @@ static bool borrows_string_initializer(Compiler* compiler, const ASTNode* bindin
         return function_returns_pooled_string(expression->function_call.symbol);
     }
 
-    return expression->type == ASTString || borrows_destructured_string(compiler, expression);
+    return expression->type == ASTString || shares_destructured_string(compiler, expression);
 }
 
-static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, Type type, size_t slots, bool borrows)
+static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, Type type, size_t slots, bool shared)
 {
     if (is_none(ast->binding.expr)) {
         return compile_zero_value(compiler, type, slots);
@@ -518,7 +519,7 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, Ty
 
     bool reference = get_reference_type(ast) != RefNone;
     bool projection = ast->binding.destructure_count && type.kind == TypeTuple;
-    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection && !borrows;
+    bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection && !shared;
 
     if (owns_value) {
         return compile_owned_expression(compiler, ast->binding.expr, type);
@@ -566,12 +567,12 @@ static void compile_binding_value(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_node_representation(ast);
-    bool borrows = borrows_string_initializer(compiler, ast, type);
-    Operand value = compile_variable_initializer(compiler, ast, type, slots, borrows);
+    bool shared = shares_string_initializer(compiler, ast, type);
+    Operand value = compile_variable_initializer(compiler, ast, type, slots, shared);
     bool direct = ast->binding.reference_type == RefNone && !constant_binding;
     bool empty_tuple = is_none(ast->binding.expr) && is_owned_type(type);
-    bool owns_tuple = type.kind == TypeTuple && (empty_tuple || value.owned_members != OwnedMembersNone);
-    bool owns_storage = direct && !borrows && (is_allocation_value(type) || owns_tuple);
+    bool owns_tuple = is_inline_aggregate(type.kind) && (empty_tuple || value.owned_members != OwnedMembersNone);
+    bool owns_storage = direct && !shared && (is_allocation_value(type) || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
     record_array_member_ownership(compiler, ast, type, value);

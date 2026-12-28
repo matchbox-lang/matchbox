@@ -1,0 +1,9 @@
+use optional
+
+test "optional variants" {
+    let value = Some(100)
+    let empty: Optional[i32] = None
+
+    assert(value == Optional.Some(100))
+    assert(empty == Optional.None)
+}

@@ -20,7 +20,7 @@ typedef struct Builtin
 typedef size_t (*BuiltinArgumentCost)(const Builtin* builtin, const void* args, size_t position);
 
 size_t get_builtin_type_cost(const Builtin* builtin, Type type, size_t position);
-bool is_builtin_collection_copy(const Builtin* builtin);
+bool is_builtin_aggregate_copy(const Builtin* builtin);
 bool is_builtin_name(const Builtin* builtin, const char* name);
 bool is_registered_builtin(const char* name);
 const Builtin* resolve_builtin(const char* name, const Type* argument_types, size_t argument_count);

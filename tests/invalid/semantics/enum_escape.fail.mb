@@ -1,0 +1,7 @@
+enum Data { Shared: &i32 }
+
+func escape() -> Data {
+    let local = 42
+
+    return Shared(&local)
+}

@@ -5,6 +5,7 @@
 #include "compiler/lexer/token.h"
 #include "compiler/parser/array.h"
 #include "compiler/parser/control_flow.h"
+#include "compiler/parser/function.h"
 #include "compiler/parser/literal.h"
 #include "compiler/parser/match.h"
 #include "compiler/parser/string.h"
@@ -108,10 +109,43 @@ static ASTNode* parse_primary(Parser* parser)
     }
 }
 
+static ASTNode* parse_member_access(Parser* parser, ASTNode* source)
+{
+    consume(parser, TokenDot);
+
+    if (is_end_of_file(parser)) {
+        free_ast_node(source);
+
+        return NULL;
+    }
+
+    Token token = parser->current_token;
+    consume(parser, TokenIdentifier);
+
+    bool is_call = source->type == ASTIdentifier && parser->current_token.type == TokenLparen;
+    ASTNode* member = create_member_access_node(token, source, is_call);
+
+    if (!is_call) {
+        return member;
+    }
+
+    ASTNode* call = parse_function_call(parser);
+
+    if (!call) {
+        free_ast_node(member);
+
+        return NULL;
+    }
+
+    call->function_call.callee = member;
+
+    return call;
+}
+
 static ASTNode* parse_projection(Parser* parser, ASTNode* ast)
 {
     if (parser->current_token.type == TokenDot) {
-        return parse_tuple_field(parser, ast);
+        return parse_member_access(parser, ast);
     }
 
     return parse_index(parser, ast);

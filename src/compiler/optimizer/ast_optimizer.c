@@ -703,6 +703,9 @@ static void optimize_node(ASTNode* ast)
         case ASTBuiltinConstant:
             replace_ast_node(ast, ast->builtin_constant.literal);
             break;
+        case ASTEnumValue:
+            optimize_node(ast->constructor_call.expr);
+            break;
         case ASTConstructorCall:
             optimize_constructor_call(ast);
             break;
@@ -907,6 +910,7 @@ static void mark_called_functions(ASTNode* ast)
             mark_called_functions(ast->conditional.then_branch);
             mark_called_functions(ast->conditional.else_branch);
             break;
+        case ASTEnumValue:
         case ASTConstructorCall:
             mark_called_functions(ast->constructor_call.expr);
             break;

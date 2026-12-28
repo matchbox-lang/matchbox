@@ -17,7 +17,9 @@ bool is_prefix(const ASTNode* ast);
 bool is_prefix_operand(const ASTNode* ast);
 bool is_tuple_literal(const ASTNode* ast);
 bool is_tuple_value(const ASTNode* ast);
+bool is_type_declaration(const ASTNode* ast);
 bool is_variable_parameter(const ASTNode* ast);
+bool is_variable_reference(const ASTNode* ast);
 bool is_variable_type(const ASTNode* ast);
 
 #endif

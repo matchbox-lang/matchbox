@@ -5,13 +5,18 @@
 #include "compiler/ast/query.h"
 #include "compiler/generator/control_flow.h"
 #include "compiler/generator/emitter.h"
+#include "compiler/generator/enum.h"
 #include "compiler/generator/expression.h"
 #include "compiler/generator/generator.h"
+#include "compiler/generator/index.h"
 #include "compiler/generator/operand.h"
+#include "compiler/generator/slice.h"
 #include "compiler/generator/storage_layout.h"
+#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include "runtime/code_object.h"
+#include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -222,6 +227,13 @@ static size_t compile_match_arm_condition(Compiler* compiler, ASTNode* ast, Matc
         return 0;
     }
 
+    if (arm->pattern->type == ASTEnumValue) {
+        Type type = get_node_representation(arm->pattern);
+        size_t index = arm->pattern->constructor_call.variant;
+
+        return skip_inactive_variant(compiler, type, subject, index, -1);
+    }
+
     if (can_use_literal_match_alternatives(ast, arm, subject)) {
         return compile_match_alternative_condition(compiler, arm->pattern, subject);
     }
@@ -265,6 +277,59 @@ static size_t compile_match_guard(Compiler* compiler, MatchArm* arm)
     return next_jump;
 }
 
+static void compile_match_branch(Compiler* compiler, MatchArm* arm, Type type, int destination, bool reference)
+{
+    if (type.kind != TypeVoid || !match_binds_payload(arm)) {
+        compile_conditional_branch(compiler, arm->branch, type, destination, reference);
+
+        return;
+    }
+
+    ASTNode* binding = arm->binding;
+    bool owned = binding->binding.reference_type == RefNone && is_owned_type(binding->binding.type_id);
+
+    record_binding_allocation(compiler, binding, owned);
+    compile_block_with_binding(compiler, binding, &arm->branch->compound.statements);
+}
+
+static void compile_match_binding(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject)
+{
+    if (!match_binds_payload(arm)) {
+        store_match_binding(compiler, arm->binding, subject);
+
+        return;
+    }
+
+    Type owner = get_node_representation(arm->pattern);
+    size_t offset = enum_payload_offset(owner.enumeration);
+
+    subject.reg += offset;
+
+    if (!arm->binding->binding.references_payload) {
+        subject.slots = get_node_slot_count(arm->binding);
+        store_match_binding(compiler, arm->binding, subject);
+
+        return;
+    }
+
+    Type type = get_node_representation(arm->binding);
+
+    if (type.kind == TypeStringSlice) {
+        Operand string = make_operand(subject.reg, false);
+        Operand slice = emit_string_slice(compiler, string);
+
+        set_register_position(&compiler->layout, arm->binding, slice.reg);
+
+        return;
+    }
+
+    Operand address = compile_tuple_address(compiler, ast->match.subject);
+    address = materialize_operand(compiler, address);
+    address = offset_buffer(compiler, address, offset * sizeof(Value));
+
+    set_register_position(&compiler->layout, arm->binding, address.reg);
+}
+
 static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm, Operand subject, int destination,
     bool needs_end_jump, bool reference)
 {
@@ -272,11 +337,11 @@ static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm,
     size_t next_jump = compile_match_arm_condition(compiler, ast, arm, subject);
     Type type = get_node_representation(ast);
 
-    store_match_binding(compiler, arm->binding, subject);
+    compile_match_binding(compiler, ast, arm, subject);
 
     size_t guard_jump = compile_match_guard(compiler, arm);
 
-    compile_conditional_branch(compiler, arm->branch, type, destination, reference);
+    compile_match_branch(compiler, arm, type, destination, reference);
     compiler->register_count = branch_register_count;
 
     size_t end_jump = SIZE_MAX;
@@ -285,7 +350,7 @@ static size_t compile_match_arm(Compiler* compiler, ASTNode* ast, MatchArm* arm,
         end_jump = emit_jump(compiler, OpJmp, 0);
     }
 
-    if (arm->pattern) {
+    if (arm->pattern && next_jump != SIZE_MAX) {
         patch_jump(compiler, next_jump);
     }
 
@@ -327,7 +392,7 @@ static Operand match_result_operand(Type type, int destination, bool reference)
         return no_operand();
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         return make_typed_operand(destination, true, type);
     }
 

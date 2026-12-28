@@ -12,15 +12,6 @@
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 
-static void consume_statement_separator(Parser* parser, TokenType end_type)
-{
-    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
-
-    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
-        consume(parser, TokenSemicolon);
-    }
-}
-
 static void validate_file_declaration(const ASTNode* ast, Token modifier)
 {
     if (!ast) {
@@ -31,6 +22,7 @@ static void validate_file_declaration(const ASTNode* ast, Token modifier)
         case ASTBinding:
         case ASTCompound:
         case ASTFunctionDefinition:
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             return;
         default:
@@ -126,6 +118,15 @@ void consume(Parser* parser, TokenType type)
     advance(parser);
 }
 
+void consume_statement_separator(Parser* parser, TokenType end_type)
+{
+    bool same_line_statement = parser->current_token.type != end_type && requires_statement_separator(parser);
+
+    if (same_line_statement || parser->current_token.type == TokenSemicolon) {
+        consume(parser, TokenSemicolon);
+    }
+}
+
 _Noreturn void expected_expression_error(Token token)
 {
     fatal_token_error(token, "", "Expected expression but found ");
@@ -193,6 +194,7 @@ ASTNode* parse_statement(Parser* parser)
 {
     switch (parser->current_token.type) {
         case TokenKeywordAlias:
+        case TokenKeywordEnum:
         case TokenKeywordType:
             return parse_type_declaration(parser);
         case TokenKeywordFunc:

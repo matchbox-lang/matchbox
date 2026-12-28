@@ -3,6 +3,7 @@
 #include "common/errors.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/tuple.h"
 #include "compiler/ast/query.h"
@@ -27,6 +28,18 @@ static void validate_variadic_arguments(Vector* args, Token token)
     }
 }
 
+static void analyze_aggregate_copy(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Token token)
+{
+    Type type = get_node_data_type(argument);
+    size_t leaves = count_type_leaves(type);
+
+    if (has_exclusive_member(type)) {
+        semantic_error("Cannot copy a value containing an exclusive reference", token);
+    }
+
+    copy_aggregate_references(analyzer, ast, argument, 0, 0, leaves);
+}
+
 static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builtin* builtin, Token token)
 {
     size_t count = count_vector(&ast->function_call.args);
@@ -41,8 +54,8 @@ static void validate_builtin_call(Analyzer* analyzer, ASTNode* ast, const Builti
         semantic_token_error("Invalid arguments to function ", token);
     }
 
-    if (is_builtin_collection_copy(builtin)) {
-        analyze_tuple_copy(analyzer, ast, ast->function_call.args.data[0], token);
+    if (is_builtin_aggregate_copy(builtin)) {
+        analyze_aggregate_copy(analyzer, ast, ast->function_call.args.data[0], token);
     }
 
     if (builtin->params[0] == TypeArray) {
@@ -122,8 +135,8 @@ void analyze_builtin_call(Analyzer* analyzer, ASTNode* ast)
 
     const Builtin* builtin = ast->builtin_call.builtin;
 
-    if (is_builtin_collection_copy(builtin)) {
-        analyze_tuple_copy(analyzer, ast, ast->builtin_call.args.data[0], ast->builtin_call.token);
+    if (is_builtin_aggregate_copy(builtin)) {
+        analyze_aggregate_copy(analyzer, ast, ast->builtin_call.args.data[0], ast->builtin_call.token);
     }
 
     if (builtin->param_count >= 0) {

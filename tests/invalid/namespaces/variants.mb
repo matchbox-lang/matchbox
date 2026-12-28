@@ -1,0 +1,4 @@
+private enum Hidden { Secret }
+
+enum First { Item: i32 }
+enum Second { Item: bool }

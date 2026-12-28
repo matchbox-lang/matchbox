@@ -1,0 +1,10 @@
+use optional
+
+type First = Optional[i32]
+type Second = Optional[i32]
+
+let value = First.Some(1)
+
+if case Second.Some(n) = value {
+    print(n)
+}

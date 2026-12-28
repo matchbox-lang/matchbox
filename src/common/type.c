@@ -1,5 +1,6 @@
 #include "common/type.h"
 #include "common/array_type.h"
+#include "common/enum_type.h"
 #include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include <float.h>
@@ -38,20 +39,12 @@ static const char* get_type_kind_name(TypeKind kind)
         case TypeVoid:          return "void";
         case TypeString:        return "string";
         case TypeStringSlice:   return "string view";
+        case TypeEnum:           return "enum";
         case TypeTuple:          return "tuple";
         case TypeGeneric:       return "generic";
         default:
             return "unknown token";
     }
-}
-
-static bool is_owned_tuple_element(TupleElement element)
-{
-    if (element.reference == RefExclusive) {
-        return true;
-    }
-
-    return element.reference == RefNone && is_owned_type(element.type);
 }
 
 size_t add_overload_argument_cost(size_t cost, size_t argument_cost, size_t count)
@@ -64,15 +57,21 @@ size_t add_overload_argument_cost(size_t cost, size_t argument_cost, size_t coun
         return cost;
     }
 
+    const size_t unit = 2 * count + 1;
+
     if (argument_cost == CONTEXTUAL_NUMERIC_LITERAL) {
-        return cost + 1;
+        return cost + unit;
     }
 
     if (argument_cost == CONTEXTUAL_INTEGER_TO_F32) {
-        return cost + 2;
+        return cost + unit + 2;
     }
 
-    return cost + count * MAX_IMPLICIT_CONVERSION_COST + argument_cost;
+    if (argument_cost == CONTEXTUAL_INTEGER_TO_F64) {
+        return cost + unit + 1;
+    }
+
+    return cost + (count * MAX_IMPLICIT_CONVERSION_COST + argument_cost) * unit;
 }
 
 bool can_assign_type(Type source, Type destination, ReferenceType source_ref, ReferenceType dest_ref)
@@ -173,11 +172,33 @@ bool can_implicitly_widen_type(Type source, Type destination)
     return can_implicitly_widen_kind(source.kind, destination.kind);
 }
 
+size_t count_member_leaves(ValueMember member)
+{
+    if (member.type.kind == TypeVoid) {
+        return 0;
+    }
+
+    return member.reference == RefNone ? count_type_leaves(member.type) : 1;
+}
+
 size_t count_type_leaves(Type type)
 {
     type = get_type_representation(type);
 
+    if (type.kind == TypeEnum) {
+        return type.enumeration->leaf_count;
+    }
+
     return type.kind == TypeTuple ? type.tuple->leaf_count : 1;
+}
+
+size_t count_value_members(Type type)
+{
+    if (type.kind == TypeEnum) {
+        return type.enumeration->count;
+    }
+
+    return type.kind == TypeTuple ? type.tuple->count : 0;
 }
 
 TypeKind get_common_numeric_type(TypeKind left, TypeKind right)
@@ -263,7 +284,7 @@ size_t get_integer_literal_conversion_cost(uint64_t value, bool negative, Type d
 
     Type base = get_type_representation(destination);
 
-    return base.kind == TypeF32 ? CONTEXTUAL_INTEGER_TO_F32 : CONTEXTUAL_NUMERIC_LITERAL;
+    return base.kind == TypeF32 ? CONTEXTUAL_INTEGER_TO_F32 : CONTEXTUAL_INTEGER_TO_F64;
 }
 
 size_t get_integer_type_size(TypeKind kind)
@@ -327,6 +348,88 @@ Type get_type_representation(Type type)
     return type.kind == TypeNominal ? type.nominal->representation : type;
 }
 
+ValueMember get_value_member(Type type, size_t index)
+{
+    if (type.kind == TypeEnum) {
+        return type.enumeration->variants[index].payload;
+    }
+
+    TupleElement element = type.tuple->elements[index];
+
+    return (ValueMember){element.type, element.reference, element.leaf_offset};
+}
+
+static bool any_member(Type type, bool (*matches)(ValueMember))
+{
+    size_t count = count_value_members(type);
+    size_t index = 0;
+
+    bool found = false;
+
+    while (index < count && !found) {
+        ValueMember member = get_value_member(type, index++);
+        found = matches(member);
+    }
+
+    return found;
+}
+
+static bool is_exclusive_member(ValueMember member)
+{
+    return member.reference == RefExclusive || has_exclusive_member(member.type);
+}
+
+bool has_exclusive_member(Type type)
+{
+    type = get_type_representation(type);
+
+    return any_member(type, is_exclusive_member);
+}
+
+static bool is_readonly_element(TupleElement element)
+{
+    return element.readonly || has_readonly_field(element.type);
+}
+
+bool has_readonly_field(Type type)
+{
+    type = get_type_representation(type);
+
+    if (type.kind == TypeArray) {
+        return has_readonly_field(type.array->element_type);
+    }
+
+    if (type.kind != TypeTuple) {
+        return false;
+    }
+
+    size_t index = 0;
+
+    while (index < type.tuple->count && !is_readonly_element(type.tuple->elements[index])) {
+        index++;
+    }
+
+    return index < type.tuple->count;
+}
+
+static bool member_has_strings(ValueMember member)
+{
+    return member.reference == RefNone && has_string_values(member.type);
+}
+
+bool has_string_values(Type type)
+{
+    type = get_type_representation(type);
+
+    if (type.kind == TypeArray) {
+        Type leaf = get_array_leaf_type(type);
+
+        return has_string_values(leaf);
+    }
+
+    return type.kind == TypeString || any_member(type, member_has_strings);
+}
+
 bool integer_literal_fits_float(uint64_t value, Type type)
 {
     type = get_type_representation(type);
@@ -378,34 +481,6 @@ bool integer_literal_fits_type(uint64_t value, bool negative, Type type)
     return negative ? value <= limit : value < limit;
 }
 
-static bool tuple_element_has_string_values(TupleElement element)
-{
-    return element.reference == RefNone && has_string_values(element.type);
-}
-
-bool has_string_values(Type type)
-{
-    type = get_type_representation(type);
-
-    if (type.kind == TypeArray) {
-        Type leaf = get_array_leaf_type(type);
-
-        return has_string_values(leaf);
-    }
-
-    if (type.kind != TypeTuple) {
-        return type.kind == TypeString;
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !tuple_element_has_string_values(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
-}
-
 bool is_64_bit_integer_type(TypeKind kind)
 {
     return get_integer_type_size(kind) == 8;
@@ -413,7 +488,7 @@ bool is_64_bit_integer_type(TypeKind kind)
 
 bool is_aggregate_type(TypeKind kind)
 {
-    return kind == TypeTuple || is_array_type(kind);
+    return is_inline_aggregate(kind) || is_array_type(kind);
 }
 
 bool is_array_type(TypeKind kind)
@@ -431,26 +506,30 @@ bool is_float_type(TypeKind kind)
     return kind == TypeF32 || kind == TypeF64;
 }
 
+bool is_inline_aggregate(TypeKind kind)
+{
+    return kind == TypeTuple || kind == TypeEnum;
+}
+
 bool is_integer_type(TypeKind kind)
 {
     return get_integer_type_size(kind) != 0;
+}
+
+static bool is_owned_member(ValueMember member)
+{
+    if (member.reference == RefExclusive) {
+        return true;
+    }
+
+    return member.reference == RefNone && is_owned_type(member.type);
 }
 
 bool is_owned_type(Type type)
 {
     type = get_type_representation(type);
 
-    if (type.kind != TypeTuple) {
-        return is_array_type(type.kind);
-    }
-
-    size_t index = 0;
-
-    while (index < type.tuple->count && !is_owned_tuple_element(type.tuple->elements[index])) {
-        index++;
-    }
-
-    return index < type.tuple->count;
+    return is_array_type(type.kind) || any_member(type, is_owned_member);
 }
 
 bool is_printable_type(TypeKind kind)
@@ -494,6 +573,10 @@ bool types_equal(Type left, Type right)
 
     if (left.kind == TypeNominal) {
         return left.nominal == right.nominal;
+    }
+
+    if (left.kind == TypeEnum) {
+        return left.enumeration == right.enumeration;
     }
 
     if (left.kind == TypeTuple) {

@@ -1,0 +1,32 @@
+enum Event {
+    PageLoad
+    KeyPress: char
+    Paste: string
+    Resize: (i32, i32)
+    Status: i32
+}
+
+enum Response {
+    Status: i32
+}
+
+func status(code: i32) -> Event {
+    return Event.Status(code)
+}
+
+test "enum variants" {
+    var event: Event = Event.PageLoad
+
+    assert(event == PageLoad())
+    assert(PageLoad == Event.PageLoad())
+    assert(Event.KeyPress('A') != KeyPress('B'))
+    assert(Event.Paste("Hello") == Paste("Hello"))
+    assert(Event.Resize(800, 600) == Resize(800, 600))
+    assert(Resize(800, 600) != Resize(800, 601))
+
+    event = status(200)
+
+    assert(event == Event.Status(200))
+    assert(event != PageLoad)
+    assert(Response.Status(200) != Response.Status(404))
+}

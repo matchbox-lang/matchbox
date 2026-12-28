@@ -568,6 +568,15 @@ void infer_constructor_type_arguments(ASTNode* call, Type pattern, size_t count,
     semantic_token_error("Cannot infer type arguments for type ", call->function_call.token);
 }
 
+bool infer_nominal_arguments(Type pattern, Type actual, size_t count, Vector* types)
+{
+    Vector explicit = {0};
+    create_type_arguments(&explicit, count, types);
+    bool inferred = infer_nominal_type_argument(pattern, actual, types, 0);
+
+    return inferred && constructor_types_are_concrete(types);
+}
+
 ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode* candidate, Token** uninferred)
 {
     if (!is_generic_function(candidate)) {

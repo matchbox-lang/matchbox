@@ -1,0 +1,16 @@
+enum Label {
+    Number: i32
+}
+
+enum Packet {
+    Data: (Label, i32)
+    None
+}
+
+test "nested enum" {
+    let packet = Data(Number(-1), 3)
+
+    assert(packet != None)
+    assert(packet != Data(Number(1), 3))
+    assert(string(packet) == "Data(Number(-1), 3)")
+}

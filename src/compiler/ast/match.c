@@ -22,6 +22,19 @@ MatchArm* create_match_arm(ASTNode* ast)
     return arm;
 }
 
+ASTNode* finish_conditional_match(ASTNode* ast, ASTNode* then_branch, ASTNode* fallback)
+{
+    MatchArm* arm = ast->match.arms.data[0];
+    arm->branch = then_branch;
+
+    if (fallback) {
+        MatchArm* other = create_match_arm(ast);
+        other->branch = fallback;
+    }
+
+    return ast;
+}
+
 void free_match_arm(MatchArm* arm)
 {
     free_ast_node(arm->pattern);
@@ -80,6 +93,11 @@ bool is_simple_match_value(const ASTNode* ast)
         default:
             return false;
     }
+}
+
+bool match_binds_payload(const MatchArm* arm)
+{
+    return arm->binding && arm->pattern && arm->pattern->type == ASTEnumValue;
 }
 
 bool match_has_wildcard(ASTNode* ast)

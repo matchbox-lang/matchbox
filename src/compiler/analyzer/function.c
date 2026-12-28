@@ -3,17 +3,18 @@
 #include "common/slice.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/generic.h"
 #include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/variable.h"
@@ -57,8 +58,7 @@ static void analyze_parameter_default(Analyzer* analyzer, ASTNode* ast)
 
     Scope* previous_scope = analyzer->current_scope;
     analyzer->current_scope = previous_scope->parent;
-    apply_declared_type(value, ast->parameter.type_id, RefNone);
-    analyze_node(analyzer, value);
+    analyze_node_as(analyzer, value, ast->parameter.type_id, RefNone);
     analyzer->current_scope = previous_scope;
 
     Type source = get_node_data_type(value);
@@ -128,6 +128,10 @@ static void validate_variable_argument_origin(ASTNode* origin, Type target, Toke
 
 static void validate_variable_argument(ASTNode* argument, Token name, Token token)
 {
+    if (is_identifier(argument) && is_variable_reference(argument->identifier.symbol)) {
+        return;
+    }
+
     Vector* origins = get_reference_origins_from_expression(argument);
 
     if (!origins->count) {
@@ -209,9 +213,7 @@ static void analyze_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode
     ReferenceType parameter_reference = get_parameter_argument_reference(parameter);
     ReferenceType reference = is_slice_type(parameter_type_base.kind) ? parameter_reference : RefNone;
 
-    apply_declared_type(argument, parameter_type, reference);
-    analyze_node(analyzer, argument);
-
+    analyze_node_as(analyzer, argument, parameter_type, reference);
     finish_call_argument(analyzer, argument, parameter);
 }
 
@@ -692,18 +694,20 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arg
     return resolve_named_constructor_type(analyzer, ast, arguments_analyzed);
 }
 
-static void apply_aggregate_constructor_argument_type(ASTNode* argument, Type destination, Type destination_base,
-    bool single_field)
+static void analyze_aggregate_constructor_argument(Analyzer* analyzer, ASTNode* argument, Type destination,
+    Type base, bool single_field)
 {
-    if (destination_base.kind == TypeArray) {
-        apply_declared_type(argument, destination, RefNone);
-    }
-
     if (single_field) {
-        TupleElement element = destination_base.tuple->elements[0];
+        TupleElement element = base.tuple->elements[0];
 
-        apply_declared_type(argument, element.type, element.reference);
+        analyze_node_as(analyzer, argument, element.type, element.reference);
+
+        return;
     }
+
+    Type expected = base.kind == TypeArray ? destination : (Type){0};
+
+    analyze_node_as(analyzer, argument, expected, RefNone);
 }
 
 static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast, ASTNode* argument, Type source,
@@ -718,7 +722,7 @@ static void complete_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast
         consume_owned_value(analyzer, argument);
     }
 
-    copy_tuple_references(analyzer, ast, argument, 0, 0, leaves);
+    copy_aggregate_references(analyzer, ast, argument, 0, 0, leaves);
     analyze_type_constructor(analyzer, ast, destination);
 }
 
@@ -736,8 +740,7 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
     ASTNode* argument = ast->function_call.args.data[0];
 
     if (!arguments_analyzed) {
-        apply_aggregate_constructor_argument_type(argument, destination, destination_base, single_field);
-        analyze_node(analyzer, argument);
+        analyze_aggregate_constructor_argument(analyzer, argument, destination, destination_base, single_field);
     }
 
     Type source = get_node_data_type(argument);
@@ -822,6 +825,10 @@ static bool try_analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
 
     if (destination_base.kind == TypeUnknown) {
         return false;
+    }
+
+    if (destination_base.kind == TypeEnum) {
+        semantic_error("Use a variant to construct an enum", ast->function_call.token);
     }
 
     if (analyze_aggregate_constructor_call(analyzer, ast, destination, arguments_analyzed)) {
@@ -969,7 +976,7 @@ static void resolve_specialized_return_type(ASTNode* function, ASTNode* expressi
     merge_function_return_value_type(function, type);
 }
 
-static void consume_returned_tuple_reference(Analyzer* analyzer, ASTNode* expression)
+static void consume_returned_aggregate_reference(Analyzer* analyzer, ASTNode* expression)
 {
     if (expression->type == ASTIndex && get_reference_type(expression) == RefExclusive) {
         consume_aggregate_element(analyzer, expression);
@@ -1003,6 +1010,10 @@ void analyze_function_call(Analyzer* analyzer, ASTNode* ast)
     }
 
     resolve_call_type_arguments(analyzer, ast);
+
+    if (resolve_variant_call(analyzer, ast)) {
+        return;
+    }
 
     bool constructor = try_analyze_constructor_call(analyzer, ast);
 
@@ -1040,7 +1051,7 @@ void analyze_parameter(Analyzer* analyzer, ASTNode* ast)
 
     Type type = get_node_data_type(ast);
 
-    initialize_tuple_parameter(analyzer, ast, type, 0);
+    initialize_aggregate_parameter(analyzer, ast, type, 0);
     set_local_symbol(analyzer->current_scope, id, ast);
 }
 
@@ -1049,20 +1060,22 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     validate_return_scope(analyzer, ast);
 
     ASTNode* function = analyzer->function;
+    Type expected = {0};
 
     if (function->function_definition.has_explicit_return_type) {
-        apply_declared_type(ast->return_statement.expr, function->function_definition.return_type_id,
-            function->function_definition.return_reference_type);
+        expected = function->function_definition.return_type_id;
     }
 
-    analyze_node(analyzer, ast->return_statement.expr);
-    consume_returned_tuple_reference(analyzer, ast->return_statement.expr);
+    ReferenceType reference = function->function_definition.return_reference_type;
+
+    analyze_node_as(analyzer, ast->return_statement.expr, expected, reference);
+    consume_returned_aggregate_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);
     record_function_string_return(function, ast->return_statement.expr);
     consume_direct_binding_value(analyzer, ast->return_statement.expr);
     record_return_initializations(analyzer);
 
-    track_tuple_return(analyzer, ast);
+    track_aggregate_return(analyzer, ast);
 
     if (validate_return_reference_type(analyzer, ast) == RefNone) {
         return;
@@ -1075,7 +1088,7 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
         validate_reference_escape(origins->data[i], token);
     }
 
-    const Vector* references = get_tuple_references(analyzer, ast->return_statement.expr);
+    const Vector* references = get_aggregate_references(analyzer, ast->return_statement.expr);
 
     if (references->count) {
         return;

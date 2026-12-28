@@ -2,10 +2,10 @@
 #include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/diagnostics.h"
@@ -35,7 +35,7 @@ void analyze_constructor_call(Analyzer* analyzer, ASTNode* ast)
         consume_owned_value(analyzer, expression);
     }
 
-    copy_tuple_references(analyzer, ast, expression, 0, 0, leaves);
+    copy_aggregate_references(analyzer, ast, expression, 0, 0, leaves);
     consume_exclusive_reference(analyzer, expression);
 }
 

@@ -168,6 +168,9 @@ static void validate_node(const ASTNode* ast, bool check_zero)
         case ASTConditional:
             validate_conditional(ast, check_zero);
             break;
+        case ASTEnumValue:
+            validate_node(ast->constructor_call.expr, check_zero);
+            break;
         case ASTConstructorCall:
             validate_constructor_call(ast, check_zero);
             break;

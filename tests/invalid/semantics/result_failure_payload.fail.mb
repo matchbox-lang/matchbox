@@ -1,0 +1,3 @@
+use result
+
+let invalid: Result[i32, string] = Failure(4)

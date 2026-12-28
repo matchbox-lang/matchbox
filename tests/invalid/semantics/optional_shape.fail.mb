@@ -1,0 +1,12 @@
+use optional
+
+enum SearchResult {
+    Missing
+    Found: i32
+}
+
+var result = Found(5)
+
+if var n = result {
+    n += 1
+}

@@ -1,9 +1,12 @@
 #include "compiler/analyzer/analyzer.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/constructor.h"
 #include "compiler/analyzer/control_flow.h"
+#include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/index.h"
@@ -12,7 +15,6 @@
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
 #include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
@@ -30,19 +32,21 @@ static void release_finished_references(Analyzer* analyzer, ASTNode* ast, size_t
     release_inactive_reference_access(analyzer, &lifetimes->releases[position]);
 }
 
-static void analyze_pending_nodes(Analyzer* analyzer, Vector* nodes, size_t start)
+static void analyze_pending_nodes(Analyzer* analyzer, Vector* nodes, size_t start, Type result)
 {
     for (size_t i = start; i < nodes->count; i++) {
         ASTNode* ast = get_vector_at(nodes, i);
         analyzer->current_nodes = nodes;
         analyzer->next_node = i + 1;
 
-        analyze_node(analyzer, ast);
+        Type expected = i + 1 == nodes->count ? result : (Type){0};
+
+        analyze_node_as(analyzer, ast, expected, RefNone);
         release_finished_references(analyzer, ast, i);
     }
 }
 
-static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start, bool track_lifetimes)
+static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start, bool track_lifetimes, Type result)
 {
     size_t count = count_vector(nodes);
 
@@ -62,7 +66,7 @@ static void analyze_nodes(Analyzer* analyzer, Vector* nodes, size_t start, bool 
     }
 
     analyzer->reference_lifetimes = track_lifetimes ? &lifetimes : NULL;
-    analyze_pending_nodes(analyzer, nodes, start);
+    analyze_pending_nodes(analyzer, nodes, start, result);
     analyzer->reference_lifetimes = previous_lifetimes;
     analyzer->current_nodes = previous_nodes;
     analyzer->next_node = previous_next;
@@ -77,7 +81,7 @@ static void analyze_file(Analyzer* analyzer, ASTNode* file, size_t start)
     Scope* previous = analyzer->current_scope;
     analyzer->current_scope = file->compound.scope;
 
-    analyze_nodes(analyzer, &file->compound.statements, start, !analyzer->repl_mode);
+    analyze_nodes(analyzer, &file->compound.statements, start, !analyzer->repl_mode, (Type){0});
     validate_constant_expressions(file, start);
     analyzer->current_scope = previous;
 }
@@ -87,22 +91,36 @@ bool analyze(Analyzer* analyzer, size_t start, bool repl_mode)
     analyzer->repl_mode = repl_mode;
 
     analyze_file(analyzer, analyzer->top_level, start);
-    discard_transient_tuple_references(analyzer);
+    discard_transient_aggregate_references(analyzer);
 
     return true;
 }
 
+void analyze_branch_nodes(Analyzer* analyzer, Vector* nodes, Type result)
+{
+    analyze_nodes(analyzer, nodes, 0, true, result);
+}
+
 void analyze_expression_nodes(Analyzer* analyzer, Vector* nodes)
 {
-    analyze_nodes(analyzer, nodes, 0, true);
+    analyze_nodes(analyzer, nodes, 0, true, (Type){0});
 }
 
 void analyze_node(Analyzer* analyzer, ASTNode* ast)
 {
-    clear_tuple_references(analyzer, ast);
+    analyze_node_as(analyzer, ast, (Type){0}, RefNone);
+}
+
+void analyze_node_as(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference)
+{
+    if (expected.kind != TypeUnknown) {
+        apply_declared_type(ast, expected, reference);
+    }
+
+    clear_aggregate_references(analyzer, ast);
 
     if (ast->type == ASTIndex || ast->type == ASTIndexAssignment) {
-        resolve_static_field(analyzer, ast);
+        resolve_type_member(analyzer, ast, expected);
     }
 
     switch (ast->type) {
@@ -113,11 +131,15 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
 
             register_import(analyzer, ast);
             break;
+        case ASTEnumDeclaration:
         case ASTTypeDeclaration:
             resolve_type_declaration(analyzer, ast);
             break;
         case ASTArray:
             analyze_array(analyzer, ast);
+            break;
+        case ASTEnumValue:
+            analyze_enum_value(analyzer, ast, false);
             break;
         case ASTTuple:
             analyze_tuple(analyzer, ast);
@@ -174,7 +196,7 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
             analyze_parameter(analyzer, ast);
             break;
         case ASTPrefix:
-            analyze_prefix(analyzer, ast);
+            analyze_prefix(analyzer, ast, expected);
             break;
         case ASTReturn:
             analyze_return(analyzer, ast);
@@ -183,7 +205,7 @@ void analyze_node(Analyzer* analyzer, ASTNode* ast)
             analyze_binding(analyzer, ast);
             break;
         case ASTIdentifier:
-            analyze_identifier(analyzer, ast);
+            analyze_identifier(analyzer, ast, expected);
             break;
         default:
             break;
@@ -195,8 +217,8 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
     init_vector(&analyzer->array_types);
     init_vector(&analyzer->escaping_allocations);
     init_vector(&analyzer->nominal_types);
-    init_vector(&analyzer->tuple_types);
-    init_table(&analyzer->tuple_references, 128);
+    init_vector(&analyzer->aggregate_types);
+    init_table(&analyzer->aggregate_references, 128);
 
     analyzer->top_level = ast;
     analyzer->files = NULL;

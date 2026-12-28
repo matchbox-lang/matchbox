@@ -5,11 +5,10 @@
 #include "common/table.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/control_flow.h"
 #include "compiler/analyzer/lifetime.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/predicate.h"
@@ -58,7 +57,7 @@ static void apply_function_binding_initializations(ASTNode* function)
     }
 }
 
-static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, const TupleMoveEffect* move)
+static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, const AggregateMoveEffect* move)
 {
     if (move->symbol != symbol) {
         return false;
@@ -70,7 +69,7 @@ static bool apply_aggregate_move_effect(Analyzer* analyzer, ASTNode* symbol, con
         return true;
     }
 
-    remove_tuple_references(analyzer, symbol, move->leaf_offset, 1);
+    remove_aggregate_references(analyzer, symbol, move->leaf_offset, 1);
     mark_leaves_missing(symbol, move->leaf_offset, 1);
 
     return true;
@@ -80,8 +79,8 @@ static bool apply_aggregate_move_effects(Analyzer* analyzer, ASTNode* symbol, co
 {
     bool partial = false;
 
-    for (size_t i = 0; i < effects->tuple_field_changes.count; i++) {
-        bool applied = apply_aggregate_move_effect(analyzer, symbol, effects->tuple_field_changes.data[i]);
+    for (size_t i = 0; i < effects->aggregate_moves.count; i++) {
+        bool applied = apply_aggregate_move_effect(analyzer, symbol, effects->aggregate_moves.data[i]);
         partial = partial || applied;
     }
 
@@ -130,7 +129,7 @@ static void apply_function_binding_moves(Analyzer* analyzer, ASTNode* function)
     }
 }
 
-static void apply_tuple_reference_effect(Analyzer* analyzer, const TupleReferenceEffect* effect)
+static void apply_aggregate_reference_effect(Analyzer* analyzer, const AggregateReferenceEffect* effect)
 {
     if (!effect->changes_references) {
         return;
@@ -142,11 +141,11 @@ static void apply_tuple_reference_effect(Analyzer* analyzer, const TupleReferenc
         release_reference_access(analyzer, symbol);
     }
 
-    set_tuple_reference_vector(analyzer, symbol, &effect->references);
-    activate_merged_tuple_access(analyzer, symbol);
+    set_aggregate_reference_vector(analyzer, symbol, &effect->references);
+    activate_merged_aggregate_access(analyzer, symbol);
 }
 
-static void apply_function_tuple_references(Analyzer* analyzer, ASTNode* function)
+static void apply_function_aggregate_references(Analyzer* analyzer, ASTNode* function)
 {
     FunctionEffects* effects = function->function_definition.effects;
 
@@ -154,8 +153,8 @@ static void apply_function_tuple_references(Analyzer* analyzer, ASTNode* functio
         return;
     }
 
-    for (size_t i = 0; i < effects->tuple_references.count; i++) {
-        apply_tuple_reference_effect(analyzer, effects->tuple_references.data[i]);
+    for (size_t i = 0; i < effects->aggregate_references.count; i++) {
+        apply_aggregate_reference_effect(analyzer, effects->aggregate_references.data[i]);
     }
 }
 
@@ -163,14 +162,14 @@ void apply_function_ownership_effects(Analyzer* analyzer, ASTNode* function)
 {
     apply_function_binding_moves(analyzer, function);
     apply_function_binding_initializations(function);
-    apply_function_tuple_references(analyzer, function);
+    apply_function_aggregate_references(analyzer, function);
 }
 
 static void apply_ownership_state(Analyzer* analyzer, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
 
-    set_tuple_reference_vector(analyzer, symbol, &state->tuple_references);
+    set_aggregate_reference_vector(analyzer, symbol, &state->aggregate_references);
 
     Vector* moves = get_missing_leaves(symbol);
 
@@ -200,11 +199,11 @@ void apply_ownership_states(Analyzer* analyzer, Vector* states)
 static void update_ownership_state(Analyzer* analyzer, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
-    const Vector* symbol_tuple_references = get_tuple_references(analyzer, symbol);
+    const Vector* symbol_aggregate_references = get_aggregate_references(analyzer, symbol);
     Vector* origins = get_reference_origins(symbol);
 
     copy_reference_origins(&state->reference_origins, origins);
-    copy_tuple_reference_vector(&state->tuple_references, symbol_tuple_references);
+    copy_aggregate_reference_vector(&state->aggregate_references, symbol_aggregate_references);
 
     Vector* moves = get_missing_leaves(symbol);
 
@@ -228,7 +227,7 @@ static void capture_symbol_ownership(Analyzer* analyzer, Vector* states, ASTNode
     state->symbol = symbol;
 
     init_vector(&state->reference_origins);
-    init_vector(&state->tuple_references);
+    init_vector(&state->aggregate_references);
     init_vector(&state->missing_leaves);
     update_ownership_state(analyzer, state);
     push_vector_item(states, state);
@@ -268,7 +267,7 @@ static void consume_aggregate_region(Analyzer* analyzer, ASTNode* owner, size_t 
         semantic_error("Cannot move an element while its owner has active references", token);
     }
 
-    remove_tuple_references(analyzer, owner, offset, leaves);
+    remove_aggregate_references(analyzer, owner, offset, leaves);
     mark_leaves_missing(owner, offset, leaves);
 }
 
@@ -404,7 +403,7 @@ static void consume_array_destructuring_source(Analyzer* analyzer, ASTNode* expr
 {
     Type element = get_type_representation(type.array->element_type);
 
-    if (is_identifier(expression) && element.kind == TypeTuple) {
+    if (is_identifier(expression) && is_inline_aggregate(element.kind)) {
         track_non_escaping_member_read(expression->identifier.symbol);
     }
 
@@ -460,7 +459,7 @@ static bool should_release_owned_reference_access(ASTNode* symbol, const Vector*
 static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* symbol = ast->identifier.symbol;
-    const Vector* symbol_tuple_references = get_tuple_references(analyzer, symbol);
+    const Vector* symbol_aggregate_references = get_aggregate_references(analyzer, symbol);
     bool moved = is_moved(symbol);
     bool exclusive = has_exclusive_access(symbol);
     size_t shared = *get_shared_access_count(symbol);
@@ -471,7 +470,7 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
 
     Type type = get_node_representation(symbol);
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         size_t leaves = count_type_leaves(type);
 
         mark_leaves_missing(symbol, 0, leaves);
@@ -479,8 +478,19 @@ static void consume_owned_variable(Analyzer* analyzer, ASTNode* ast)
         set_moved_state(symbol, true);
     }
 
-    if (should_release_owned_reference_access(symbol, symbol_tuple_references)) {
+    if (should_release_owned_reference_access(symbol, symbol_aggregate_references)) {
         release_reference_access(analyzer, symbol);
+    }
+}
+
+static void move_owned_value(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->type == ASTIndex) {
+        consume_aggregate_element(analyzer, ast);
+    }
+
+    if (ast->type == ASTIdentifier) {
+        consume_owned_variable(analyzer, ast);
     }
 }
 
@@ -497,16 +507,8 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
         record_escaping_allocation(analyzer, ast);
     }
 
-    if (!is_owned_type(type)) {
-        return;
-    }
-
-    if (ast->type == ASTIndex) {
-        consume_aggregate_element(analyzer, ast);
-    }
-
-    if (ast->type == ASTIdentifier) {
-        consume_owned_variable(analyzer, ast);
+    if (is_owned_type(type)) {
+        move_owned_value(analyzer, ast);
     }
 }
 
@@ -514,9 +516,28 @@ void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
     bool transfers_tuple = ast->type == ASTIdentifier || ast->type == ASTIndex || ast->type == ASTConstructorCall;
-    bool escapes = type.kind == TypeTuple && !transfers_tuple;
+    bool escapes = is_inline_aggregate(type.kind) && !transfers_tuple;
 
     consume_value(analyzer, ast, escapes);
+}
+
+void consume_enum_payload(Analyzer* analyzer, ASTNode* subject, ASTNode* binding)
+{
+    Type type = get_node_representation(binding);
+    ReferenceType reference = get_reference_type(binding);
+    bool move_only = has_string_values(type) || is_owned_type(type);
+    bool transfers = reference == RefExclusive || (reference == RefNone && move_only);
+
+    if (!transfers) {
+        return;
+    }
+
+    if (get_reference_type(subject) != RefNone) {
+        semantic_error("Cannot move a payload through an enum reference", binding->binding.token);
+    }
+
+    record_escaping_allocation(analyzer, subject);
+    move_owned_value(analyzer, subject);
 }
 
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast)
@@ -528,7 +549,7 @@ void consume_transferred_value(Analyzer* analyzer, ASTNode* ast)
 {
     Type type = get_node_representation(ast);
 
-    consume_value(analyzer, ast, type.kind == TypeTuple);
+    consume_value(analyzer, ast, is_inline_aggregate(type.kind));
 }
 
 static void init_ownership_state_copy(OwnershipState* destination, OwnershipState* source)
@@ -536,10 +557,10 @@ static void init_ownership_state_copy(OwnershipState* destination, OwnershipStat
     *destination = *source;
 
     init_vector(&destination->reference_origins);
-    init_vector(&destination->tuple_references);
+    init_vector(&destination->aggregate_references);
     init_vector(&destination->missing_leaves);
     copy_missing_leaves(&destination->missing_leaves, &source->missing_leaves);
-    copy_tuple_reference_vector(&destination->tuple_references, &source->tuple_references);
+    copy_aggregate_reference_vector(&destination->aggregate_references, &source->aggregate_references);
     copy_reference_origins(&destination->reference_origins, &source->reference_origins);
 }
 
@@ -561,7 +582,7 @@ void free_ownership_states(Vector* states)
     for (size_t i = 0; i < count_vector(states); i++) {
         OwnershipState* state = get_vector_at(states, i);
         free_vector(&state->reference_origins);
-        free_tuple_reference_vector(&state->tuple_references);
+        free_aggregate_reference_vector(&state->aggregate_references);
         free_vector(&state->missing_leaves);
         free_memory(state);
     }
@@ -593,7 +614,7 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
 
     init_ownership_state_copy(&merged, then_state);
     merge_reference_origins(&merged.reference_origins, &else_state->reference_origins);
-    merge_tuple_reference_vectors(&merged.tuple_references, &else_state->tuple_references);
+    merge_aggregate_reference_vectors(&merged.aggregate_references, &else_state->aggregate_references);
     merge_missing_leaves(&merged.missing_leaves, &else_state->missing_leaves);
 
     merged.binding_state = merge_binding_states(then_state->binding_state, else_state->binding_state);
@@ -602,21 +623,21 @@ static void merge_ownership_state(Analyzer* analyzer, OwnershipState* then_state
 
     apply_ownership_state(analyzer, &merged);
     free_vector(&merged.reference_origins);
-    free_tuple_reference_vector(&merged.tuple_references);
+    free_aggregate_reference_vector(&merged.aggregate_references);
     free_vector(&merged.missing_leaves);
 }
 
-static void adjust_binding_access_counts(ReferenceType reference, const Vector* origins, const Vector* tuple_references,
-    int change)
+static void adjust_binding_access_counts(ReferenceType reference, const Vector* origins,
+    const Vector* aggregate_references, int change)
 {
-    if (reference != RefNone || !tuple_references->count) {
+    if (reference != RefNone || !aggregate_references->count) {
         adjust_reference_origin_counts(origins, reference, change);
 
         return;
     }
 
-    for (size_t i = 0; i < tuple_references->count; i++) {
-        const TupleReference* access = tuple_references->data[i];
+    for (size_t i = 0; i < aggregate_references->count; i++) {
+        const AggregateReference* access = aggregate_references->data[i];
 
         adjust_reference_access_count(access->origin, access->reference, change);
     }
@@ -633,7 +654,7 @@ static void reconcile_binding_access_counts(Analyzer* analyzer, const OwnershipS
     ReferenceType reference = get_reference_type(symbol);
 
     if (then_state->reference_access_active) {
-        adjust_binding_access_counts(reference, &then_state->reference_origins, &then_state->tuple_references, -1);
+        adjust_binding_access_counts(reference, &then_state->reference_origins, &then_state->aggregate_references, -1);
     }
 
     if (!symbol->binding.reference_access_active) {
@@ -641,7 +662,7 @@ static void reconcile_binding_access_counts(Analyzer* analyzer, const OwnershipS
     }
 
     Vector* origins = get_reference_origins(symbol);
-    const Vector* references = get_tuple_references(analyzer, symbol);
+    const Vector* references = get_aggregate_references(analyzer, symbol);
 
     adjust_binding_access_counts(reference, origins, references, 1);
 }
@@ -699,13 +720,13 @@ static void record_uninitialized_binding_return(ASTNode* function, OwnershipStat
     push_vector_item(&effects->uninitialized_returns, symbol);
 }
 
-static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
+static void record_aggregate_return_moves(ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
     Type type = get_node_representation(symbol);
     Vector* moves = &state->missing_leaves;
 
-    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol) || !moves->count) {
+    if (!is_inline_aggregate(type.kind) || !is_tracked_global_binding(symbol) || !moves->count) {
         return;
     }
 
@@ -716,55 +737,55 @@ static void record_tuple_return_moves(ASTNode* function, OwnershipState* state)
     for (size_t i = 0; i < moves->count; i++) {
         size_t offset = (uintptr_t)moves->data[i] - 1;
 
-        add_function_tuple_move(function, symbol, offset, false);
+        add_function_aggregate_move(function, symbol, offset, false);
     }
 }
 
-static void record_tuple_reference_effect(ASTNode* function, ASTNode* symbol, const Vector* references)
+static void record_aggregate_reference_effect(ASTNode* function, ASTNode* symbol, const Vector* references)
 {
     Type type = get_node_representation(symbol);
 
-    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol)) {
+    if (!is_inline_aggregate(type.kind) || !is_tracked_global_binding(symbol)) {
         return;
     }
 
-    TupleReferenceEffect* effect = get_tuple_reference_effect(function, symbol);
+    AggregateReferenceEffect* effect = get_aggregate_reference_effect(function, symbol);
 
-    merge_tuple_reference_vectors(&effect->references, references);
+    merge_aggregate_reference_vectors(&effect->references, references);
 }
 
 static void record_return_ownership(ASTNode* function, OwnershipState* state)
 {
     record_uninitialized_binding_return(function, state);
-    record_tuple_return_moves(function, state);
+    record_aggregate_return_moves(function, state);
 
-    if (state->tuple_references.count) {
-        record_tuple_reference_effect(function, state->symbol, &state->tuple_references);
+    if (state->aggregate_references.count) {
+        record_aggregate_reference_effect(function, state->symbol, &state->aggregate_references);
     }
 }
 
-static void record_tuple_slot_move(ASTNode* function, OwnershipState* state, void* move)
+static void record_aggregate_slot_move(ASTNode* function, OwnershipState* state, void* move)
 {
     size_t offset = (uintptr_t)move - 1;
     bool existing = missing_leaves_overlap(&state->missing_leaves, offset, 1);
 
     if (!existing) {
-        add_function_tuple_move(function, state->symbol, offset, false);
+        add_function_aggregate_move(function, state->symbol, offset, false);
     }
 }
 
-static void record_tuple_slot_restoration(ASTNode* function, OwnershipState* state, void* move)
+static void record_aggregate_slot_restoration(ASTNode* function, OwnershipState* state, void* move)
 {
     size_t offset = (uintptr_t)move - 1;
     Vector* moves = get_missing_leaves(state->symbol);
     bool moved = missing_leaves_overlap(moves, offset, 1);
 
     if (!moved) {
-        add_function_tuple_move(function, state->symbol, offset, true);
+        add_function_aggregate_move(function, state->symbol, offset, true);
     }
 }
 
-static void record_tuple_move_effects(ASTNode* function, OwnershipState* state)
+static void record_aggregate_move_effects(ASTNode* function, OwnershipState* state)
 {
     if (is_moved(state->symbol)) {
         return;
@@ -773,11 +794,11 @@ static void record_tuple_move_effects(ASTNode* function, OwnershipState* state)
     Vector* moves = get_missing_leaves(state->symbol);
 
     for (size_t i = 0; i < moves->count; i++) {
-        record_tuple_slot_move(function, state, moves->data[i]);
+        record_aggregate_slot_move(function, state, moves->data[i]);
     }
 
     for (size_t i = 0; i < state->missing_leaves.count; i++) {
-        record_tuple_slot_restoration(function, state, state->missing_leaves.data[i]);
+        record_aggregate_slot_restoration(function, state, state->missing_leaves.data[i]);
     }
 }
 
@@ -798,7 +819,7 @@ static void record_binding_move_effect(ASTNode* function, OwnershipState* state)
     }
 
     push_vector_item(&effects->moves, state->symbol);
-    record_tuple_move_effects(function, state);
+    record_aggregate_move_effects(function, state);
 }
 
 static void record_function_binding_initialization(ASTNode* function, OwnershipState* state)
@@ -851,32 +872,32 @@ static void record_function_binding_move(ASTNode* function, OwnershipState* stat
     record_function_binding_initialization(function, state);
 }
 
-static void record_function_tuple_references(Analyzer* analyzer, ASTNode* function, OwnershipState* state)
+static void record_function_aggregate_references(Analyzer* analyzer, ASTNode* function, OwnershipState* state)
 {
     ASTNode* symbol = state->symbol;
     Type type = get_node_representation(symbol);
 
-    if (type.kind != TypeTuple || !is_tracked_global_binding(symbol)) {
+    if (!is_inline_aggregate(type.kind) || !is_tracked_global_binding(symbol)) {
         return;
     }
 
-    const Vector* references = get_tuple_references(analyzer, symbol);
-    bool unchanged = tuple_reference_vectors_equal(references, &state->tuple_references);
+    const Vector* references = get_aggregate_references(analyzer, symbol);
+    bool unchanged = aggregate_reference_vectors_equal(references, &state->aggregate_references);
     FunctionEffects* effects = function->function_definition.effects;
-    bool has_returns = effects && effects->tuple_references.count;
+    bool has_returns = effects && effects->aggregate_references.count;
 
     if (unchanged && !has_returns) {
         return;
     }
 
-    TupleReferenceEffect* effect = get_tuple_reference_effect(function, symbol);
+    AggregateReferenceEffect* effect = get_aggregate_reference_effect(function, symbol);
 
-    merge_tuple_reference_vectors(&effect->references, references);
+    merge_aggregate_reference_vectors(&effect->references, references);
 
-    effect->changes_references = !tuple_reference_vectors_equal(&effect->references, &state->tuple_references);
+    effect->changes_references = !aggregate_reference_vectors_equal(&effect->references, &state->aggregate_references);
 }
 
-static void merge_tuple_return_moves(ASTNode* function)
+static void merge_aggregate_return_moves(ASTNode* function)
 {
     FunctionEffects* effects = function->function_definition.effects;
 
@@ -884,22 +905,22 @@ static void merge_tuple_return_moves(ASTNode* function)
         return;
     }
 
-    for (size_t i = 0; i < effects->tuple_field_changes.count; i++) {
-        TupleMoveEffect* move = effects->tuple_field_changes.data[i];
+    for (size_t i = 0; i < effects->aggregate_moves.count; i++) {
+        AggregateMoveEffect* move = effects->aggregate_moves.data[i];
 
         mark_leaves_missing(move->symbol, move->leaf_offset, 1);
     }
 
-    free_vector_items(&effects->tuple_field_changes);
-    init_vector(&effects->tuple_field_changes);
+    free_vector_items(&effects->aggregate_moves);
+    init_vector(&effects->aggregate_moves);
 }
 
 void record_function_binding_moves(Analyzer* analyzer, ASTNode* function, Vector* states)
 {
-    merge_tuple_return_moves(function);
+    merge_aggregate_return_moves(function);
 
     for (size_t i = 0; i < states->count; i++) {
-        record_function_tuple_references(analyzer, function, states->data[i]);
+        record_function_aggregate_references(analyzer, function, states->data[i]);
         record_function_binding_move(function, states->data[i]);
     }
 
@@ -960,7 +981,7 @@ void record_escaping_allocation(Analyzer* analyzer, ASTNode* ast)
     }
 
     Type type = get_node_representation(ast);
-    bool tuple = type.kind == TypeTuple && is_owned_type(type);
+    bool tuple = is_inline_aggregate(type.kind) && is_owned_type(type);
     bool pointer = is_identifier(ast) && (type.kind == TypeArray || type.kind == TypeString);
 
     if (!tuple && !pointer) {
@@ -1061,7 +1082,7 @@ void validate_global_destructuring_source(Analyzer* analyzer, ASTNode* binding)
 
     bool global = scope && is_top_level_scope(scope);
 
-    if (!global || type.kind != TypeTuple || !is_owned_projection(expression)) {
+    if (!global || !is_inline_aggregate(type.kind) || !is_owned_projection(expression)) {
         return;
     }
 
@@ -1109,24 +1130,24 @@ static void validate_loop_reference_origins(OwnershipState* entry, Token token)
     }
 }
 
-static void validate_loop_tuple_moves(OwnershipState* entry, Token token)
+static void validate_loop_aggregate_moves(OwnershipState* entry, Token token)
 {
     Vector* moves = get_missing_leaves(entry->symbol);
     bool unchanged = missing_leaves_include(&entry->missing_leaves, moves);
 
     if (!unchanged) {
-        semantic_error("Cannot move an outer tuple element across iterations", token);
+        semantic_error("Cannot move an outer aggregate member across iterations", token);
     }
 }
 
-static void validate_loop_tuple_reference_origins(Analyzer* analyzer, const OwnershipState* entry, Token token)
+static void validate_loop_aggregate_reference_origins(Analyzer* analyzer, const OwnershipState* entry, Token token)
 {
-    const Vector* references = get_tuple_references(analyzer, entry->symbol);
+    const Vector* references = get_aggregate_references(analyzer, entry->symbol);
 
-    bool unchanged = tuple_reference_vector_includes(&entry->tuple_references, references);
+    bool unchanged = aggregate_reference_vector_includes(&entry->aggregate_references, references);
 
     if (!unchanged) {
-        semantic_error("Cannot change origin of an outer tuple reference", token);
+        semantic_error("Cannot change origin of an outer aggregate reference", token);
     }
 }
 
@@ -1143,9 +1164,9 @@ void validate_loop_ownership(Analyzer* analyzer, Vector* entry_states, Token tok
             semantic_error("Cannot move outer reference across iterations", token);
         }
 
-        validate_loop_tuple_moves(entry, token);
+        validate_loop_aggregate_moves(entry, token);
         validate_loop_reference_origins(entry, token);
-        validate_loop_tuple_reference_origins(analyzer, entry, token);
+        validate_loop_aggregate_reference_origins(analyzer, entry, token);
         validate_loop_initialization(entry, token);
     }
 }

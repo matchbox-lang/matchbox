@@ -1,5 +1,4 @@
 #include "compiler/generator/function.h"
-#include "builtin/array.h"
 #include "builtin/builtin.h"
 #include "common/array_type.h"
 #include "common/errors.h"
@@ -10,6 +9,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/argument_format.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
@@ -246,7 +246,7 @@ static ASTNode* get_argument_expression(Vector* args, ASTNode* parameter, size_t
 
 static bool owns_tuple_arrays(Type type, ReferenceType reference)
 {
-    return reference == RefNone && type.kind == TypeTuple && is_owned_type(type);
+    return reference == RefNone && is_inline_aggregate(type.kind) && is_owned_type(type);
 }
 
 static Operand compile_transferred_value(Compiler* compiler, ASTNode* expression, Type type)
@@ -260,7 +260,7 @@ static Operand compile_transferred_value(Compiler* compiler, ASTNode* expression
     }
 
     const Builtin* builtin = resolve_builtin("copy", &type, 1);
-    Operand copy = emit_tuple_copy(compiler, builtin, type, value);
+    Operand copy = emit_aggregate_copy(compiler, builtin, type, value);
 
     emit_operand_mov(compiler, start, copy);
 
@@ -431,9 +431,10 @@ static void initialize_function_return_layout(FunctionObject* function, ASTNode*
     }
 
     TypeKind return_kind = return_type.kind;
-    bool tuple_result = return_kind == TypeTuple && ast->function_definition.return_reference_type == RefNone;
+    bool by_value = ast->function_definition.return_reference_type == RefNone;
+    bool aggregate_result = by_value && is_inline_aggregate(return_kind);
 
-    if (is_slice_type(return_kind) || tuple_result) {
+    if (is_slice_type(return_kind) || aggregate_result) {
         function->param_count++;
         function->return_count = 0;
     }
@@ -498,9 +499,10 @@ static bool returns_slice(Compiler* compiler, uint16_t position)
 
     Type type = definition->function_definition.return_type_id;
     type = get_type_representation(type);
-    bool tuple_result = type.kind == TypeTuple && definition->function_definition.return_reference_type == RefNone;
+    bool by_value = definition->function_definition.return_reference_type == RefNone;
+    bool aggregate_result = by_value && is_inline_aggregate(type.kind);
 
-    return is_slice_type(type.kind) || tuple_result;
+    return is_slice_type(type.kind) || aggregate_result;
 }
 
 static Operand reserve_call_result(Compiler* compiler, Type type)
@@ -706,8 +708,8 @@ static Operand compile_copy(Compiler* compiler, ASTNode* ast, bool discard)
     ASTNode* argument = ast->builtin_call.args.data[0];
     Type type = get_node_representation(argument);
 
-    if (type.kind == TypeTuple) {
-        return compile_tuple_copy(compiler, ast, discard);
+    if (is_inline_aggregate(type.kind)) {
+        return compile_aggregate_copy(compiler, ast, discard);
     }
 
     return compile_array_copy(compiler, ast, discard);
@@ -783,7 +785,7 @@ Operand compile_builtin_call(Compiler* compiler, ASTNode* ast, bool discard)
         return compile_length(compiler, ast, discard);
     }
 
-    if (builtin->entry == builtin_copy_array) {
+    if (is_builtin_aggregate_copy(builtin)) {
         return compile_copy(compiler, ast, discard);
     }
 
@@ -964,7 +966,7 @@ void compile_function_definition(Compiler* compiler, ASTNode* ast)
 
 static void emit_return_value(Compiler* compiler, Type return_type, Operand value, bool reference)
 {
-    if (return_type.kind == TypeTuple && !reference) {
+    if (is_inline_aggregate(return_type.kind) && !reference) {
         int output = compiler->function->param_count - 1;
         Operand buffer = make_operand(output, false);
 

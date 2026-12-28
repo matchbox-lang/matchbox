@@ -1,0 +1,5 @@
+enum Event {
+    Resize: (i32, i32)
+}
+
+let value = Resize(800, "600")

@@ -1,11 +1,11 @@
 #include "compiler/analyzer/control_flow.h"
 #include "common/array_type.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/control_flow.h"
@@ -259,14 +259,11 @@ static void analyze_range_bound(Analyzer* analyzer, ASTNode* bound, Token token)
 Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
 {
     size_t count = count_vector(&branch->compound.statements);
+    Type base = get_type_representation(type);
+    bool contextual = base.kind != TypeVoid && !is_slice_type(base.kind);
+    Type expected = contextual ? type : (Type){0};
 
-    if (count) {
-        ASTNode* result = get_vector_at(&branch->compound.statements, count - 1);
-
-        apply_literal_type(result, type);
-    }
-
-    analyze_expression_nodes(analyzer, &branch->compound.statements);
+    analyze_branch_nodes(analyzer, &branch->compound.statements, expected);
 
     if (!count) {
         return (Type){.kind = TypeVoid};
@@ -327,7 +324,7 @@ static void track_tuple_iteration_read(ASTNode* source, Type element_type)
 {
     Type element = get_type_representation(element_type);
 
-    if (element.kind == TypeTuple && is_identifier(source)) {
+    if (is_inline_aggregate(element.kind) && is_identifier(source)) {
         track_non_escaping_member_read(source->identifier.symbol);
     }
 }
@@ -434,8 +431,8 @@ void merge_branch_reference(Analyzer* analyzer, ASTNode* ast, ASTNode* result, b
     Type value_type = get_node_data_type(result);
     size_t leaves = count_type_leaves(value_type);
 
-    validate_tuple_value_references(analyzer, result, token);
-    copy_tuple_references(analyzer, ast, result, 0, 0, leaves);
+    validate_aggregate_references(analyzer, result, token);
+    copy_aggregate_references(analyzer, ast, result, 0, 0, leaves);
 }
 
 void validate_expression_branch(ASTNode* branch, Token token)

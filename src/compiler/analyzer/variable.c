@@ -1,12 +1,13 @@
 #include "compiler/analyzer/variable.h"
 #include "common/array_type.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
-#include "compiler/analyzer/conversion.h"
+#include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple_reference.h"
+#include "compiler/analyzer/tuple.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
@@ -120,9 +121,11 @@ static void validate_assignment_target(ASTNode* ast, ASTNode* symbol)
     }
 
     ReferenceType reference = get_reference_type(symbol);
-    bool variable_parameter = is_variable_parameter(symbol);
+    bool variable_reference = is_variable_reference(symbol);
+    Type type = get_node_representation(symbol);
+    bool check_access = reference == RefNone || variable_reference || type.kind == TypeEnum;
 
-    if ((reference == RefNone || variable_parameter) && has_exclusive_access(symbol)) {
+    if (check_access && has_exclusive_access(symbol)) {
         binding_access_error("Cannot mutate binding ", token, " while exclusive access is active");
     }
 
@@ -137,7 +140,7 @@ static ReferenceType get_assignment_reference(ASTNode* ast, ASTNode* symbol)
 {
     ReferenceType reference = get_reference_type(symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (is_variable_reference(symbol)) {
         return RefNone;
     }
 
@@ -223,22 +226,22 @@ static void analyze_assignment_operand(Analyzer* analyzer, ASTNode* ast, Type ty
         return;
     }
 
-    apply_declared_type(expression, type, reference);
-    analyze_node(analyzer, expression);
+    analyze_node_as(analyzer, expression, type, reference);
 }
 
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     bool reassigns_binding = ast->assignment.operator.type == TokenEqual && is_binding_node(symbol);
+    bool variable_reference = is_variable_reference(symbol);
 
-    if (reassigns_binding && symbol->binding.reference_access_active) {
+    if (reassigns_binding && !variable_reference && symbol->binding.reference_access_active) {
         release_reference_access(analyzer, symbol);
     }
 
     Type destination_type = get_node_data_type(symbol);
     ReferenceType reference = get_reference_type(symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (variable_reference) {
         destination_type = get_reference_target_type(destination_type);
         reference = RefNone;
     }
@@ -271,14 +274,14 @@ static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
     }
 }
 
-static void validate_variable_parameter_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
+static void validate_variable_reference_assignment(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     validate_assignment_target(ast, symbol);
 
-    const Vector* references = get_tuple_references(analyzer, symbol);
+    const Vector* references = get_aggregate_references(analyzer, symbol);
 
     if (references->count) {
-        semantic_error("Cannot change reference origins through a tuple reference", ast->assignment.token);
+        semantic_error("Cannot change reference origins through an aggregate reference", ast->assignment.token);
     }
 }
 
@@ -305,10 +308,10 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
     validate_assignment_type(ast, symbol, destination_type);
 
     Type type = get_type_representation(destination_type);
-    bool replaces_referent = is_variable_parameter(symbol);
+    bool replaces_referent = is_variable_reference(symbol);
 
     if (replaces_referent) {
-        validate_variable_parameter_assignment(analyzer, ast, symbol);
+        validate_variable_reference_assignment(analyzer, ast, symbol);
         validate_reference_replacement(type, ast->assignment.operator, true);
     }
 
@@ -326,7 +329,7 @@ static void complete_assignment(Analyzer* analyzer, ASTNode* ast, Type destinati
 
     validate_assignment_operator(ast, symbol);
 
-    if (is_variable_parameter(symbol)) {
+    if (replaces_referent) {
         return;
     }
 
@@ -414,7 +417,7 @@ static void initialize_deferred_tuple(ASTNode* ast)
 {
     Type type = get_node_representation(ast);
 
-    if (type.kind != TypeTuple || get_reference_type(ast) != RefNone) {
+    if (!is_inline_aggregate(type.kind) || get_reference_type(ast) != RefNone) {
         return;
     }
 
@@ -430,8 +433,7 @@ static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
     bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
 
     analyzer->aggregate_projection = ast->binding.destructure_count && projection;
-    apply_declared_type(expression, ast->binding.type_id, ast->binding.reference_type);
-    analyze_node(analyzer, expression);
+    analyze_node_as(analyzer, expression, ast->binding.type_id, ast->binding.reference_type);
     analyzer->aggregate_projection = previous;
 }
 
@@ -487,13 +489,13 @@ static void validate_variable_type(ASTNode* ast)
 
 static void track_variable_reference(Analyzer* analyzer, ASTNode* ast)
 {
-    const Vector* ast_tuple_references = get_tuple_references(analyzer, ast);
+    const Vector* ast_aggregate_references = get_aggregate_references(analyzer, ast);
 
     if (ast->binding.destructure_count) {
         return;
     }
 
-    if ((ast->binding.reference_type == RefNone && !ast_tuple_references->count)
+    if ((ast->binding.reference_type == RefNone && !ast_aggregate_references->count)
         || ast->binding.binding_state != BindingInitialized) {
         return;
     }
@@ -564,10 +566,14 @@ void analyze_binding(Analyzer* analyzer, ASTNode* ast)
     track_variable_reference(analyzer, ast);
 }
 
-void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
+void analyze_identifier(Analyzer* analyzer, ASTNode* ast, Type expected)
 {
     ASTNode* field = ast->identifier.static_field;
     ASTNode* symbol = field ? field : find_symbol(analyzer, ast->identifier.token);
+
+    if (resolve_unqualified_variant(analyzer, ast, symbol, expected)) {
+        return;
+    }
 
     if (!symbol || !is_variable_type(symbol)) {
         symbol_error(" is undefined", ast->identifier.token);
@@ -590,8 +596,9 @@ void analyze_identifier(Analyzer* analyzer, ASTNode* ast)
         symbol_error(" is moved", ast->identifier.token);
     }
 
-    if (get_reference_type(symbol) == RefNone
-        && has_exclusive_access(symbol)) {
+    bool check_access = get_reference_type(symbol) == RefNone || type.kind == TypeEnum;
+
+    if (check_access && has_exclusive_access(symbol)) {
         binding_access_error("Cannot read binding ", ast->identifier.token, " while exclusive access is active");
     }
 
@@ -614,21 +621,19 @@ ASTNode* find_symbol(Analyzer* analyzer, Token token)
     return get_symbol(file, token);
 }
 
-void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
+static ASTNode* get_type_member_owner(Scope* scope, ASTNode* ast)
 {
     ASTNode* target = ast->index.target;
 
     if (!ast->index.field_name.length || !is_identifier(target)) {
-        return;
+        return NULL;
     }
 
-    ASTNode* owner = get_symbol(analyzer->current_scope, target->identifier.token);
+    return get_symbol(scope, target->identifier.token);
+}
 
-    if (!owner || owner->type != ASTTypeDeclaration) {
-        return;
-    }
-
-    Token token = ast->index.token;
+static ASTNode* resolve_static_field(ASTNode* owner, Token token)
+{
     StringObject* id = create_static_field_id(owner->type_declaration.id, token);
     StringView key = get_string_view(id);
     ASTNode* field = get_local_symbol(owner->type_declaration.scope, key);
@@ -639,22 +644,26 @@ void resolve_static_field(Analyzer* analyzer, ASTNode* ast)
         symbol_error(" is not a static field", token);
     }
 
-    token.chars = field->binding.id->chars;
-    token.length = field->binding.id->length;
-    ASTNode* replacement;
+    return field;
+}
 
-    if (ast->type == ASTIndexAssignment) {
-        replacement = create_assignment_node(ast->index.operator, token, ast->index.value);
-        replacement->assignment.static_field = field;
-    } else {
-        replacement = create_identifier_node(token);
-        replacement->identifier.static_field = field;
+void resolve_type_member(Analyzer* analyzer, ASTNode* ast, Type expected)
+{
+    ASTNode* owner = get_type_member_owner(analyzer->current_scope, ast);
+
+    if (!is_type_declaration(owner)) {
+        return;
     }
 
-    free_ast_node(target);
-    free_ast_node(ast->index.index);
-    free_vector(&ast->index.reference_origins);
-    replace_ast_node(ast, replacement);
+    if (ast->type == ASTIndex && resolve_enum_owner(analyzer, owner)) {
+        resolve_variant(analyzer, ast, ast->index.token, owner, expected);
+
+        return;
+    }
+
+    ASTNode* field = resolve_static_field(owner, ast->index.token);
+
+    convert_static_field(ast, field);
 }
 
 void validate_constant_binding(Analyzer* analyzer, ASTNode* symbol, Token token)

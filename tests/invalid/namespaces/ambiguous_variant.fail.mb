@@ -1,0 +1,3 @@
+use First, Second from variants
+
+let value = Item(1)

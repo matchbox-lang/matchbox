@@ -24,6 +24,7 @@ typedef struct Parser
 void advance(Parser* parser);
 void append_statement(Vector* nodes, ASTNode* statement);
 void consume(Parser* parser, TokenType type);
+void consume_statement_separator(Parser* parser, TokenType end_type);
 _Noreturn void expected_expression_error(Token token);
 _Noreturn void expected_token_error(TokenType type, Token token);
 _Noreturn void expected_tokens_error(TokenType first_type, TokenType second_type, Token token);

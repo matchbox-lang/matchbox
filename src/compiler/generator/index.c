@@ -6,6 +6,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -25,24 +26,6 @@
 #include "runtime/value.h"
 #include <stddef.h>
 #include <stdint.h>
-
-static Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)
-{
-    if (!offset) {
-        return buffer;
-    }
-
-    buffer = materialize_operand(compiler, buffer);
-
-    reserve_pointer_padding(compiler);
-
-    Operand index = compile_usize_literal(compiler, offset);
-
-    emit_buffer_offset(compiler, buffer, index);
-    release_pointer_padding(compiler);
-
-    return buffer;
-}
 
 static uint64_t read_compiled_integer_constant(Compiler* compiler, ASTNode* ast)
 {
@@ -327,8 +310,8 @@ static Operand compile_cell_index(Compiler* compiler, ASTNode* ast, Type type)
 
     Operand result = make_typed_operand(reg, true, type);
 
-    if (type.kind == TypeTuple && moves_owned_tuple_from_array(compiler, ast)) {
-        Operand empty = compile_zero_tuple(compiler, type);
+    if (is_inline_aggregate(type.kind) && moves_owned_tuple_from_array(compiler, ast)) {
+        Operand empty = compile_zero_aggregate(compiler, type);
 
         store_memory_slots(compiler, buffer, empty, 0);
         result.owned_members = OwnedMembersArrays;
@@ -467,6 +450,24 @@ void compile_index_panic(Compiler* compiler)
     Operand argument = make_operand(reg, true);
 
     compile_call_with_argument(compiler, function, position, argument, true);
+}
+
+Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)
+{
+    if (!offset) {
+        return buffer;
+    }
+
+    buffer = materialize_operand(compiler, buffer);
+
+    reserve_pointer_padding(compiler);
+
+    Operand index = compile_usize_literal(compiler, offset);
+
+    emit_buffer_offset(compiler, buffer, index);
+    release_pointer_padding(compiler);
+
+    return buffer;
 }
 
 void scale_index(Compiler* compiler, Operand index, size_t stride)

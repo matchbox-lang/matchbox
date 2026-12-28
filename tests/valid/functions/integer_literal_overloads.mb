@@ -16,3 +16,21 @@ test "contextual integer literals" {
     assert(wide == 32)
     assert(explicit == 32)
 }
+
+func is_integer(value: f64) {
+    return false
+}
+
+func is_integer(value: i64) {
+    return true
+}
+
+test "integer before float" {
+    let positive = is_integer(1)
+    let negative = is_integer(-1)
+    let floating = is_integer(1.0)
+
+    assert(positive)
+    assert(negative)
+    assert(not floating)
+}

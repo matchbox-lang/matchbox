@@ -1,0 +1,51 @@
+enum Event {
+    Load
+    Status: i32
+    Quit
+}
+
+func code(event: Event) -> i32 {
+    if case Status(n) = event {
+        return n
+    } else if case Event.Load = event {
+        return 0
+    }
+
+    return -1
+}
+
+test "if case" {
+    let status = Status(7)
+    let load = Load
+
+    let result = if case Status(n) = load {
+        n
+    } else {
+        1
+    }
+
+    assert(code(status) == 7)
+    assert(code(load) == 0)
+    assert(code(Quit) == -1)
+    assert(result == 1)
+}
+
+test "literal case" {
+    const EXPECTED = 3
+    let number = 3
+
+    let matched = if case 2 | 3 = number {
+        true
+    } else {
+        false
+    }
+
+    let equal = if case EXPECTED = number {
+        true
+    } else {
+        false
+    }
+
+    assert(matched)
+    assert(equal)
+}

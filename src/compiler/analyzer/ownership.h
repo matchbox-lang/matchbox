@@ -8,7 +8,7 @@ typedef struct OwnershipState
 {
     ASTNode* symbol;
     Vector reference_origins;
-    Vector tuple_references;
+    Vector aggregate_references;
     Vector missing_leaves;
     size_t shared_access_count;
     size_t exclusive_access_count;
@@ -25,6 +25,7 @@ void capture_ownership_states(Analyzer* analyzer, Vector* states, Scope* scope);
 void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast);
 bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode* expression);
 void consume_direct_binding_value(Analyzer* analyzer, ASTNode* ast);
+void consume_enum_payload(Analyzer* analyzer, ASTNode* subject, ASTNode* binding);
 void consume_owned_value(Analyzer* analyzer, ASTNode* ast);
 void consume_transferred_value(Analyzer* analyzer, ASTNode* ast);
 void copy_ownership_states(Vector* destination, Vector* source);

@@ -1,5 +1,6 @@
 #include "compiler/generator/type_layout.h"
 #include "common/array_type.h"
+#include "common/enum_type.h"
 #include "common/errors.h"
 #include "common/tuple_type.h"
 #include "compiler/generator/slice.h"
@@ -40,7 +41,7 @@ size_t get_type_storage_size(Type type)
 {
     type = get_type_representation(type);
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         size_t slots = get_value_slot_count(type);
 
         return slots * sizeof(Value);
@@ -68,19 +69,32 @@ size_t get_value_slot_count(Type type)
 {
     type = get_type_representation(type);
 
+    if (type.kind == TypeVoid) {
+        return 0;
+    }
+
     if (is_array_type(type.kind)) {
         get_type_storage_size(type);
     }
 
-    if (type.kind != TypeTuple) {
+    if (!is_inline_aggregate(type.kind)) {
         return get_type_slot_count(type.kind);
     }
 
+    size_t count = count_value_members(type);
     size_t slots = 0;
 
-    for (size_t i = 0; i < type.tuple->count; i++) {
-        TupleElement element = type.tuple->elements[i];
-        slots += get_reference_slot_count(element.type, element.reference);
+    for (size_t i = 0; i < count; i++) {
+        ValueMember member = get_value_member(type, i);
+        size_t width = get_reference_slot_count(member.type, member.reference);
+        size_t largest = width > slots ? width : slots;
+        slots = type.kind == TypeEnum ? largest : slots + width;
+    }
+
+    if (type.kind == TypeEnum) {
+        size_t offset = enum_payload_offset(type.enumeration);
+
+        return slots ? slots + offset : 1;
     }
 
     return slots;
@@ -88,5 +102,5 @@ size_t get_value_slot_count(Type type)
 
 bool uses_value_cells(TypeKind kind)
 {
-    return kind == TypeTuple || is_slice_type(kind);
+    return is_inline_aggregate(kind) || is_slice_type(kind);
 }

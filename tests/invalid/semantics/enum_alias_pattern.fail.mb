@@ -1,0 +1,9 @@
+use optional
+
+alias OptionalNumber = Optional[i32]
+
+let flag = Some(true)
+
+if case OptionalNumber.Some(n) = flag {
+    print(n)
+}

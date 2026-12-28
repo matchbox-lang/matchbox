@@ -313,6 +313,7 @@ static bool visit_node_uses(ASTNode* ast, VisitId visit, void* context)
             return visit_while_uses(ast, visit, context);
         case ASTConditional:
             return visit_conditional_uses(ast, visit, context);
+        case ASTEnumValue:
         case ASTConstructorCall:
             return visit_node_uses(ast->constructor_call.expr, visit, context);
         case ASTFunctionCall:

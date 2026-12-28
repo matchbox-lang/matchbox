@@ -6,8 +6,8 @@
 struct FunctionEffects
 {
     Vector moves;
-    Vector tuple_field_changes;
-    Vector tuple_references;
+    Vector aggregate_moves;
+    Vector aggregate_references;
     Vector initializations;
     Vector possible_initializations;
     Vector uninitialized_returns;
@@ -15,25 +15,25 @@ struct FunctionEffects
     bool returns_owned_string;
 };
 
-typedef struct TupleMoveEffect
+typedef struct AggregateMoveEffect
 {
     ASTNode* symbol;
     size_t leaf_offset;
     bool restores;
-} TupleMoveEffect;
+} AggregateMoveEffect;
 
-typedef struct TupleReferenceEffect
+typedef struct AggregateReferenceEffect
 {
     ASTNode* symbol;
     Vector references;
     bool changes_references;
-} TupleReferenceEffect;
+} AggregateReferenceEffect;
 
-void add_function_tuple_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores);
+void add_function_aggregate_move(ASTNode* function, ASTNode* symbol, size_t offset, bool restores);
 void clear_function_effects(ASTNode* function);
 FunctionEffects* create_function_effects(ASTNode* function);
 bool function_returns_pooled_string(const ASTNode* function);
-TupleReferenceEffect* get_tuple_reference_effect(ASTNode* function, ASTNode* symbol);
+AggregateReferenceEffect* get_aggregate_reference_effect(ASTNode* function, ASTNode* symbol);
 void record_function_string_return(ASTNode* function, const ASTNode* expression);
 
 #endif

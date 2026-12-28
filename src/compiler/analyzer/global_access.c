@@ -1,10 +1,10 @@
 #include "compiler/analyzer/global_access.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/builtin.h"
 #include "compiler/analyzer/function.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
-#include "compiler/analyzer/tuple_reference.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
@@ -56,10 +56,10 @@ static void add_global_argument_origin(ASTNode* call, ASTNode* origin, Reference
 
 static void track_global_argument_access(Analyzer* analyzer, ASTNode* call, ASTNode* argument, ReferenceType type)
 {
-    const Vector* fields = get_tuple_references(analyzer, argument);
+    const Vector* fields = get_aggregate_references(analyzer, argument);
 
     for (size_t i = 0; i < fields->count; i++) {
-        TupleReference* field = fields->data[i];
+        AggregateReference* field = fields->data[i];
 
         add_global_argument_origin(call, field->origin, field->reference);
     }
@@ -153,10 +153,10 @@ static void validate_function_binding_moves(Analyzer* analyzer, ASTNode* functio
         validate_global_binding_access(analyzer, moves->data[i], RefExclusive, function->function_definition.token);
     }
 
-    Vector* changes = &effects->tuple_field_changes;
+    Vector* changes = &effects->aggregate_moves;
 
     for (size_t i = 0; i < changes->count; i++) {
-        TupleMoveEffect* change = changes->data[i];
+        AggregateMoveEffect* change = changes->data[i];
 
         validate_call_global_access(analyzer, change->symbol, RefExclusive, function->function_definition.token);
     }
@@ -247,11 +247,11 @@ static void validate_global_aggregate_projection(Analyzer* analyzer, ASTNode* as
     Type type = get_node_representation(ast->index.target);
     Scope* scope = get_scope(owner);
 
-    if (!owner || type.kind != TypeTuple || !is_top_level_scope(scope)) {
+    if (!owner || !is_inline_aggregate(type.kind) || !is_top_level_scope(scope)) {
         return;
     }
 
-    bool tuple_projection = analyzer->aggregate_projection && ast->index.type_id.kind == TypeTuple;
+    bool tuple_projection = analyzer->aggregate_projection && is_inline_aggregate(ast->index.type_id.kind);
 
     if (!tuple_projection) {
         validate_aggregate_projection(ast);
@@ -320,7 +320,7 @@ static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* orig
     Scope* scope = get_scope(origin);
     Type type = get_node_representation(origin);
 
-    if (!is_top_level_scope(scope) || type.kind != TypeTuple || analyzer->aggregate_projection) {
+    if (!is_top_level_scope(scope) || !is_inline_aggregate(type.kind) || analyzer->aggregate_projection) {
         return;
     }
 
@@ -408,6 +408,7 @@ static void validate_node_global_access(Analyzer* analyzer, ASTNode* ast)
         case ASTMatch:
             validate_match_global_access(analyzer, ast);
             break;
+        case ASTEnumValue:
         case ASTConstructorCall:
             validate_node_global_access(analyzer, ast->constructor_call.expr);
             break;

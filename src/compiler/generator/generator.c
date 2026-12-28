@@ -6,11 +6,13 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/constructor.h"
 #include "compiler/generator/control_flow.h"
 #include "compiler/generator/emitter.h"
+#include "compiler/generator/enum.h"
 #include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/index.h"
@@ -61,7 +63,7 @@ static bool compile_discarded_array_binary(Compiler* compiler, ASTNode* ast)
     Type operand_type = ast->binary.operand_type;
     operand_type = get_type_representation(operand_type);
 
-    if (!is_array_type(left_type.kind) || operand_type.kind == TypeTuple
+    if (!is_array_type(left_type.kind) || is_inline_aggregate(operand_type.kind)
         || (division && is_integer_type(operand_type.kind))) {
         return false;
     }
@@ -102,6 +104,8 @@ static Operand compile_value_expression(Compiler* compiler, ASTNode* ast)
             return compile_slice(compiler, ast);
         case ASTArray:
             return compile_array(compiler, ast);
+        case ASTEnumValue:
+            return compile_enum_value(compiler, ast);
         case ASTTuple:
             return compile_tuple(compiler, ast);
         case ASTIndex:
@@ -230,6 +234,14 @@ void compile_block_level_statements(Compiler* compiler, Vector* nodes)
     }
 
     compiler->block_cleanup = block.previous;
+}
+
+void compile_block_with_binding(Compiler* compiler, ASTNode* binding, Vector* nodes)
+{
+    void* items[] = {binding};
+    Vector bindings = {.data = items, .count = 1, .capacity = 1};
+
+    compile_block_with_bindings(compiler, &bindings, nodes);
 }
 
 void compile_block_with_bindings(Compiler* compiler, const Vector* bindings, Vector* nodes)

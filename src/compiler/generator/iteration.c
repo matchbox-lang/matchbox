@@ -3,6 +3,7 @@
 #include "common/array_type.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/query.h"
+#include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/control_flow.h"
@@ -16,7 +17,6 @@
 #include "compiler/generator/operand.h"
 #include "compiler/generator/scope_cleanup.h"
 #include "compiler/generator/storage_layout.h"
-#include "compiler/generator/tuple.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
 #include <stddef.h>
@@ -135,7 +135,7 @@ static Operand compile_for_tuple_element(Compiler* compiler, const ForOperands* 
     Operand address = compile_for_element_address(compiler, loop);
     Operand value = load_memory_slots(compiler, address, 0, type);
     const Builtin* builtin = resolve_builtin("copy", &type, 1);
-    Operand result = emit_tuple_copy(compiler, builtin, type, value);
+    Operand result = emit_aggregate_copy(compiler, builtin, type, value);
 
     emit_operand_mov(compiler, reg, result);
 
@@ -153,7 +153,7 @@ static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, 
         return loop->offset;
     }
 
-    if (type.kind == TypeTuple) {
+    if (is_inline_aggregate(type.kind)) {
         return compile_for_tuple_element(compiler, loop, type);
     }
 
@@ -233,14 +233,6 @@ static void allocate_for_binding(Compiler* compiler, ASTNode* binding)
     set_register_position(&compiler->layout, binding, reg);
 }
 
-static void compile_loop_body(Compiler* compiler, ASTNode* binding, Vector* nodes)
-{
-    void* items[] = {binding};
-    Vector bindings = {.data = items, .count = 1, .capacity = 1};
-
-    compile_block_with_bindings(compiler, &bindings, nodes);
-}
-
 static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands* operands, Type element_type)
 {
     int body_register_count = compiler->register_count;
@@ -254,7 +246,7 @@ static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands
 
     compile_for_index_value(compiler, ast->for_statement.index, operands);
     compile_for_value(compiler, ast->for_statement.value, operands, element_type);
-    compile_loop_body(compiler, ast->for_statement.value, &ast->for_statement.body->compound.statements);
+    compile_block_with_binding(compiler, ast->for_statement.value, &ast->for_statement.body->compound.statements);
 
     compiler->register_count = body_register_count;
 
@@ -312,7 +304,7 @@ static void record_for_source(Compiler* compiler, ASTNode* ast, Operand source, 
 
     Type element = get_type_representation(element_type);
 
-    if (element.kind == TypeTuple && source.owned_members == OwnedMembersArrays) {
+    if (is_inline_aggregate(element.kind) && source.owned_members == OwnedMembersArrays) {
         set_binding_owned_members(&compiler->layout, ast, source.owned_members);
     }
 }

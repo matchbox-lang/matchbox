@@ -1,0 +1,6 @@
+enum Data { Items: i32[2] }
+
+let items = [1, 2]
+let data = Items(items)
+
+print(items)

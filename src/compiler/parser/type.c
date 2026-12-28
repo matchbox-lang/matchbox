@@ -73,6 +73,49 @@ static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
     return complete;
 }
 
+static bool parse_variant(Parser* parser, ASTNode* owner)
+{
+    ASTNode* variant = create_ast_node(ASTEnumVariant);
+    variant->enum_variant.owner = owner;
+    variant->enum_variant.token = parser->current_token;
+    variant->enum_variant.reference = RefNone;
+
+    push_vector_item(&owner->type_declaration.variants, variant);
+    consume(parser, TokenIdentifier);
+
+    if (parser->current_token.type != TokenColon) {
+        return true;
+    }
+
+    consume(parser, TokenColon);
+
+    return parse_declared_type(parser, &variant->enum_variant.payload, &variant->enum_variant.reference);
+}
+
+static bool parse_enum(Parser* parser, ASTNode* ast)
+{
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    consume(parser, TokenLbrace);
+
+    bool complete = true;
+
+    while (complete && parser->current_token.type == TokenIdentifier) {
+        complete = parse_variant(parser, ast);
+        consume_statement_separator(parser, TokenRbrace);
+    }
+
+    if (!complete || is_end_of_file(parser)) {
+        return false;
+    }
+
+    consume(parser, TokenRbrace);
+
+    return true;
+}
+
 static bool parse_type_declaration_definition(Parser* parser, ASTNode* ast)
 {
     consume(parser, TokenIdentifier);
@@ -82,9 +125,13 @@ static bool parse_type_declaration_definition(Parser* parser, ASTNode* ast)
     }
 
     GenericBindings* parent = parser->generic_bindings;
+
     ast->type_declaration.bindings.parent = parent;
     parser->generic_bindings = &ast->type_declaration.bindings;
-    bool complete = parse_type_declaration_target(parser, ast);
+
+    bool enumeration = ast->type == ASTEnumDeclaration;
+    bool complete = enumeration ? parse_enum(parser, ast) : parse_type_declaration_target(parser, ast);
+
     parser->generic_bindings = parent;
 
     return complete;
@@ -378,7 +425,7 @@ static void validate_static_field(const TupleType* tuple, const ASTNode* field)
 
 ASTNode* parse_type_declaration(Parser* parser)
 {
-    bool nominal = parser->current_token.type == TokenKeywordType;
+    TokenType keyword = parser->current_token.type;
 
     consume(parser, parser->current_token.type);
 
@@ -388,7 +435,7 @@ ASTNode* parse_type_declaration(Parser* parser)
 
     Token token = parser->current_token;
     StringObject* id = copy_string_object(token.chars, token.length);
-    ASTNode* ast = create_type_declaration_node(token, id, nominal);
+    ASTNode* ast = create_type_declaration_node(token, id, keyword);
     ASTNode* previous = parser->type_group;
     ASTNode* group = create_compound_node(NULL);
     group->compound.flatten = true;

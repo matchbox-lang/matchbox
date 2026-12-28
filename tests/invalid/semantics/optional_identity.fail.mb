@@ -1,3 +1,5 @@
+use optional
+
 enum Optional[T] {
     Some: T
     None
@@ -7,6 +9,4 @@ let value = Some(5)
 
 if let n = value {
     print(n)
-} else {
-    print("None")
 }

@@ -2,6 +2,7 @@
 #include "common/io.h"
 #include "common/memory.h"
 #include "common/path.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 #include "compiler/token_list.h"
@@ -115,6 +116,8 @@ static void read_namespace(Parser* parser, ASTNode* ast)
     if (!load_file(parser, ast, path)) {
         semantic_token_error("Unresolved namespace ", name);
     }
+
+    ast->use.stdlib = true;
 }
 
 static bool selected(Vector* names, StringView id)
@@ -125,10 +128,8 @@ static bool selected(Vector* names, StringView id)
     return index < names->count;
 }
 
-static ASTNode* exported_symbol(Scope* scope, StringView id)
+static ASTNode* exported_symbol(ASTNode* symbol)
 {
-    ASTNode* symbol = get_local_symbol(scope, id);
-
     if (!symbol) {
         return NULL;
     }
@@ -137,7 +138,7 @@ static ASTNode* exported_symbol(Scope* scope, StringView id)
         return symbol->binding.is_private ? NULL : symbol;
     }
 
-    if (symbol->type == ASTTypeDeclaration) {
+    if (is_type_declaration(symbol)) {
         return symbol->type_declaration.is_private ? NULL : symbol;
     }
 
@@ -156,24 +157,11 @@ static void validate_import(Scope* scope, Token* name)
 {
     StringView id = create_string_view(name->chars, name->length);
 
-    if (!exported_symbol(scope, id)) {
+    ASTNode* symbol = get_local_symbol(scope, id);
+
+    if (!exported_symbol(symbol)) {
         semantic_token_error("Unknown or private declaration ", *name);
     }
-}
-
-static ASTNode* import_candidate(ASTNode* item, Token prefix, StringView id, bool selective)
-{
-    if (prefix.length && !matches_namespace(item, prefix)) {
-        return NULL;
-    }
-
-    Vector* names = &item->use.names;
-
-    if (selective ? !selected(names, id) : names->count != 0) {
-        return NULL;
-    }
-
-    return exported_symbol(item->use.file->compound.scope, id);
 }
 
 static ASTNode* merge_import(ASTNode* result, ASTNode* symbol, Token token)
@@ -185,12 +173,69 @@ static ASTNode* merge_import(ASTNode* result, ASTNode* symbol, Token token)
     return symbol ? symbol : result;
 }
 
+static bool imports_variant(Vector* names, ASTNode* variant)
+{
+    ASTNode* owner = variant->enum_variant.owner;
+
+    if (owner->type_declaration.is_private) {
+        return false;
+    }
+
+    if (!names->count) {
+        return true;
+    }
+
+    size_t index = find_token_name(names, owner->type_declaration.token);
+
+    return index < names->count;
+}
+
+static ASTNode* imported_variant(Vector* names, ASTNode* variant, Token token)
+{
+    ASTNode* result = NULL;
+
+    while (variant) {
+        bool visible = imports_variant(names, variant);
+        ASTNode* candidate = visible ? variant : NULL;
+        result = merge_import(result, candidate, token);
+        variant = variant->enum_variant.previous;
+    }
+
+    return result;
+}
+
+static ASTNode* import_candidate(ASTNode* item, Token prefix, StringView id, bool selective, Token token)
+{
+    if (prefix.length && !matches_namespace(item, prefix)) {
+        return NULL;
+    }
+
+    Vector* names = &item->use.names;
+
+    if (selective != (names->count != 0)) {
+        return NULL;
+    }
+
+    Scope* scope = item->use.file->compound.scope;
+    ASTNode* symbol = get_local_symbol(scope, id);
+
+    if (symbol && symbol->type == ASTEnumVariant) {
+        return imported_variant(names, symbol, token);
+    }
+
+    if (selective && !selected(names, id)) {
+        return NULL;
+    }
+
+    return exported_symbol(symbol);
+}
+
 static ASTNode* lookup_import(ASTNode* imports, Token token, Token prefix, StringView id, bool selective)
 {
     ASTNode* result = NULL;
 
     for (ASTNode* item = imports; item; item = item->use.previous) {
-        ASTNode* symbol = import_candidate(item, prefix, id, selective);
+        ASTNode* symbol = import_candidate(item, prefix, id, selective, token);
         result = merge_import(result, symbol, token);
     }
 
@@ -223,6 +268,21 @@ ASTNode* find_import(ASTNode* imports, Token token)
     }
 
     return symbol;
+}
+
+ASTNode* find_standard_declaration(const Analyzer* analyzer, Token module, StringView name)
+{
+    ASTNode* file = analyzer->files;
+
+    while (file && (!file->use.stdlib || !matches_namespace(file, module))) {
+        file = file->use.previous_file;
+    }
+
+    if (!file) {
+        return NULL;
+    }
+
+    return get_local_symbol(file->use.file->compound.scope, name);
 }
 
 void load_namespace(Parser* parser, ASTNode* ast)

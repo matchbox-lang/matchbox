@@ -11,7 +11,6 @@
 #include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/generic.h"
 #include "compiler/analyzer/global_access.h"
-#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
@@ -215,7 +214,6 @@ static void analyze_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode
     ReferenceType reference = is_slice_type(parameter_type_base.kind) ? parameter_reference : RefNone;
 
     analyze_node_as(analyzer, argument, parameter_type, reference);
-    forward_operand(analyzer, argument, parameter->parameter.token, parameter_type);
     finish_call_argument(analyzer, argument, parameter);
 }
 
@@ -363,10 +361,6 @@ static ASTNode* resolve_function_overload(Analyzer* analyzer, ASTNode* caller, A
 
     for (ASTNode* candidate = symbol; candidate; candidate = candidate->function_definition.next_overload) {
         best = consider_function_overload(analyzer, caller, candidate, best, &best_cost, &ambiguous, &uninferred);
-    }
-
-    if (!best && forward_arguments(analyzer, caller)) {
-        return resolve_function_overload(analyzer, caller, symbol);
     }
 
     if (!best) {
@@ -1075,10 +1069,6 @@ void analyze_return(Analyzer* analyzer, ASTNode* ast)
     ReferenceType reference = function->function_definition.return_reference_type;
 
     analyze_node_as(analyzer, ast->return_statement.expr, expected, reference);
-
-    if (expected.kind != TypeUnknown) {
-        forward_operand(analyzer, ast->return_statement.expr, ast->return_statement.token, expected);
-    }
 
     consume_returned_aggregate_reference(analyzer, ast->return_statement.expr);
     resolve_specialized_return_type(function, ast->return_statement.expr);

@@ -231,10 +231,6 @@ void resolve_builtin_call(Analyzer* analyzer, ASTNode* ast)
 {
     const Builtin* builtin = find_builtin_overload(ast);
 
-    while (!builtin && forward_arguments(analyzer, ast)) {
-        builtin = find_builtin_overload(ast);
-    }
-
     validate_builtin_resolution(ast, builtin);
 
     bool bitcast = is_builtin_name(builtin, "bitcast");

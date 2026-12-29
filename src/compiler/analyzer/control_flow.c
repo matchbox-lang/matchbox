@@ -4,7 +4,6 @@
 #include "compiler/analyzer/aggregate.h"
 #include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/conversion.h"
-#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/type.h"
@@ -42,9 +41,8 @@ static void validate_conditional_expression(ASTNode* ast)
 static void analyze_conditional_condition(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_node(analyzer, ast->conditional.condition);
-    Type expected = {.kind = TypeBool};
-    Type type = forward_operand(analyzer, ast->conditional.condition, ast->conditional.token, expected);
-    Type type_base = get_type_representation(type);
+
+    Type type_base = get_node_representation(ast->conditional.condition);
 
     if (type_base.kind != TypeBool) {
         semantic_error("Condition must have type bool", ast->conditional.token);
@@ -376,9 +374,8 @@ void analyze_while(Analyzer* analyzer, ASTNode* ast)
     capture_ownership_states(analyzer, &entry_states, analyzer->current_scope);
     copy_ownership_states(&body_states, &entry_states);
     analyze_node(analyzer, ast->while_statement.condition);
-    Type expected = {.kind = TypeBool};
-    Type type = forward_operand(analyzer, ast->while_statement.condition, ast->while_statement.token, expected);
-    Type type_base = get_type_representation(type);
+
+    Type type_base = get_node_representation(ast->while_statement.condition);
 
     if (type_base.kind != TypeBool) {
         semantic_error("While condition must have type bool", ast->while_statement.token);

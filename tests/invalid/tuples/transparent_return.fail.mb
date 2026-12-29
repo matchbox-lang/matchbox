@@ -1,0 +1,5 @@
+type Counter = (transparent value: i32)
+
+func unwrap(counter: Counter) -> i32 {
+    return counter
+}

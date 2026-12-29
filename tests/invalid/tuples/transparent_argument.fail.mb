@@ -1,0 +1,9 @@
+type Counter = (transparent value: i32)
+
+func take(value: i32) -> i32 {
+    return value
+}
+
+let counter = Counter(10)
+
+take(counter)

@@ -323,7 +323,11 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
         analyze_node_as(analyzer, ast->index.value, type, reference);
     }
 
-    Type actual = forward_operand(analyzer, ast->index.value, ast->index.token, type);
+    if (compound) {
+        forward_operand(analyzer, ast->index.value, ast->index.token, type);
+    }
+
+    Type actual = get_node_data_type(ast->index.value);
     bool same_reference = get_reference_type(ast->index.value) == reference;
     bool compatible = can_assign_type(actual, type, reference, reference);
 

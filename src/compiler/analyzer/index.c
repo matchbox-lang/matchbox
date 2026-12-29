@@ -307,18 +307,6 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
     finish_index_assignment(analyzer, ast, false);
 }
 
-bool forward_arguments(Analyzer* analyzer, ASTNode* ast)
-{
-    Vector* args = &ast->function_call.args;
-    bool forwarded = false;
-
-    for (size_t i = 0; i < args->count; i++) {
-        forwarded |= forward_field(analyzer, args->data[i], ast->function_call.token);
-    }
-
-    return forwarded;
-}
-
 bool forward_compound_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     Type left = get_node_data_type(ast->assignment.symbol);

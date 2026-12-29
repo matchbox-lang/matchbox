@@ -1,0 +1,4 @@
+type Counter = (transparent value: i32)
+
+let counter = Counter(10)
+let value: i32 = counter

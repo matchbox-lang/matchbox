@@ -453,10 +453,6 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
         analyze_binding_initializer(analyzer, ast);
     }
 
-    if (ast->binding.type_id.kind != TypeUnknown) {
-        forward_operand(analyzer, expression, ast->binding.token, ast->binding.type_id);
-    }
-
     resolve_variable_type(ast, expression);
 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
@@ -539,7 +535,7 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
         return;
     }
 
-    if (!aggregate) {
+    if (compound && !aggregate) {
         forward_operand(analyzer, ast->assignment.expr, ast->assignment.token, destination_type);
     }
 

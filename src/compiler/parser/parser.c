@@ -15,6 +15,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#define MAX_STACK_SIZE (1u << 30)
+#define MIN_STACK_SIZE 1024u
+
 static void validate_file_declaration(const ASTNode* ast, Token modifier)
 {
     if (!ast) {
@@ -102,8 +105,12 @@ static bool parse_directive(Parser* parser)
     Token size = parser->current_token;
     uint64_t bytes = decode_stack_size(size);
 
-    if (!bytes || bytes > PTRDIFF_MAX) {
-        semantic_error("Stack size must be a positive byte count within the platform limit", size);
+    if (bytes > MAX_STACK_SIZE) {
+        semantic_error("Stack size cannot exceed 1 GiB (1073741824 bytes)", size);
+    }
+
+    if (bytes < MIN_STACK_SIZE) {
+        semantic_error("Stack size must be at least 1 KiB (1024 bytes)", size);
     }
 
     advance(parser);

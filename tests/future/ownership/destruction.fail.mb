@@ -18,7 +18,7 @@ func process(result) {
 }
 
 let success = Success(5)
-let failure = Error("Failure")
+let failure = Failure("Operation failed")
 let resource = Resource("move")
 
 process(success)

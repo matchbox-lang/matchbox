@@ -11,7 +11,7 @@ func write_count() {
 func write_then_fail() -> Result[i32, string] {
     write_count()
 
-    return Error("Task failed")
+    return Failure("Task failed")
 }
 
 func await_once() {
@@ -26,7 +26,7 @@ func failed_task() {
     match await task {
         case Success(value):
             print(value)
-        case Error(error):
+        case Failure(error):
             print(error)
             write_count()
     }

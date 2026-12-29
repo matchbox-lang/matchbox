@@ -2,23 +2,23 @@ use result
 
 func lookup(found: bool) -> Result[i32, i32] {
     if found {
-        return Result.Success(7)
+        return Success(7)
     }
 
-    return Result.Failure(7)
+    return Failure(7)
 }
 
 test "result tags" {
     let success = lookup(true)
     let failure = lookup(false)
 
-    let value = if case Result.Success(n) = success {
+    let value = if case Success(n) = success {
         n
     } else {
         0
     }
 
-    let code = if case Result.Failure(n) = failure {
+    let code = if case Failure(n) = failure {
         n
     } else {
         0

@@ -107,6 +107,7 @@ ModuleObject* create_module_object()
     push_vector_item(&module->functions, function);
     
     module->global_count = 0;
+    module->stack_size = 4096;
 
     return module;
 }

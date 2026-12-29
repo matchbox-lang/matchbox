@@ -1,5 +1,6 @@
 #include "vm/vm.h"
 #include "common/errors.h"
+#include "common/memory.h"
 #include "runtime/function_object.h"
 #include "runtime/string_object.h"
 #include "vm/opcode.h"
@@ -27,7 +28,9 @@ static _Noreturn void stack_overflow_error(void)
 
 static void check_frame_capacity(const VM* vm, const Value* frame, int max_stack_count)
 {
-    if (frame - vm->stack - 2 + max_stack_count > STACK_MAX) {
+    size_t start = (size_t)(frame - vm->stack - 2);
+
+    if (start + (size_t)max_stack_count > vm->stack_capacity) {
         stack_overflow_error();
     }
 }
@@ -38,7 +41,7 @@ static void run(VM* vm)
     FunctionObject* function = vm->module->functions.data[function_position];
     vm->ip = (Instruction*)function->code.data;
     
-    if (function->max_stack_count > STACK_MAX) {
+    if ((size_t)function->max_stack_count > vm->stack_capacity) {
         stack_overflow_error();
     }
 
@@ -820,6 +823,7 @@ void enter_bytecode_function(VM* vm, const FunctionObject* function, Value* fram
 
 void free_vm(VM* vm)
 {
+    free_memory(vm->stack);
     free_value_array(&vm->globals);
 }
 
@@ -828,7 +832,9 @@ void init_vm(VM* vm, ModuleObject* module)
     vm->module = module;
     vm->random = (Random){0};
     vm->ip = NULL;
-    vm->fp = vm->stack;
+    vm->stack = NULL;
+    vm->stack_capacity = 0;
+    vm->fp = NULL;
     vm->exit_requested = false;
     vm->exit_status = EXIT_SUCCESS;
 
@@ -840,12 +846,19 @@ int interpret(VM* vm)
 {
     vm->exit_requested = false;
     vm->exit_status = EXIT_SUCCESS;
-    vm->fp = vm->stack;
 
     if (!vm->module) {
         return vm->exit_status;
     }
 
+    size_t capacity = (vm->module->stack_size + sizeof(Value) - 1) / sizeof(Value);
+
+    if (capacity != vm->stack_capacity) {
+        vm->stack = reallocate_memory(vm->stack, capacity * sizeof(Value));
+        vm->stack_capacity = capacity;
+    }
+
+    vm->fp = vm->stack;
     run(vm);
 
     return vm->exit_status;

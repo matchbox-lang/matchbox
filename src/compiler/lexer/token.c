@@ -160,6 +160,7 @@ const char* get_token_type_name(TokenType type)
         case TokenRangeFromEnd:         return "..^";
         case TokenSpread:               return "...";
         case TokenAt:                   return "@";
+        case TokenHash:                 return "#";
         case TokenDot:                  return ".";
         case TokenLparen:               return "(";
         case TokenRparen:               return ")";

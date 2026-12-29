@@ -14,6 +14,7 @@ typedef struct ModuleObject
     Vector functions;
     Vector objects;
     size_t global_count;
+    size_t stack_size;
 } ModuleObject;
 
 size_t add_string_constant(ModuleObject* module, const char* chars, size_t length);

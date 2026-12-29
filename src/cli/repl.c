@@ -77,7 +77,6 @@ static SubmissionResult process_source(Compiler* compiler, VM* vm, const char* s
 
     resize_value_array(&vm->globals, vm->module->global_count);
 
-    vm->fp = vm->stack;
     vm->ip = NULL;
 
     interpret(vm);

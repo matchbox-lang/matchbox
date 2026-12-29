@@ -801,6 +801,8 @@ static Token scan_symbol(Lexer* lexer, char c)
                 match(lexer, '.') ?
                 match(lexer, '.') ? TokenSpread :
                 match(lexer, '^') ? TokenRangeFromEnd : TokenRange : TokenDot);
+        case '#':
+            return make_token(lexer, TokenHash);
         case '@':
             return make_token(lexer, TokenAt);
         default:

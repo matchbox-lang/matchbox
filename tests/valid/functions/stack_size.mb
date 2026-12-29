@@ -1,0 +1,17 @@
+#stack(16384)
+
+func depth(n: i32) -> i32 {
+    if n == 0 {
+        return 0
+    }
+
+    return 1 + depth(n - 1)
+}
+
+test "stack size" {
+    const EXPECTED = depth(300)
+    let result = depth(300)
+
+    assert(EXPECTED == 300)
+    assert(result == 300)
+}

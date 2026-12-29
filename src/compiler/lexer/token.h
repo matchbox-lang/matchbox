@@ -118,6 +118,7 @@ typedef enum TokenType
     TokenRangeFromEnd,
     TokenSpread,
     TokenAt,
+    TokenHash,
     TokenDot,
     TokenLparen,
     TokenRparen,

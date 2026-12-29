@@ -16,6 +16,7 @@ typedef struct Parser
     ASTNode* type_group;
     GenericBindings* generic_bindings;
     size_t destructuring_count;
+    size_t stack_size;
     Lexer lexer;
     Token current_token;
     Token previous_token;

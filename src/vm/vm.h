@@ -5,11 +5,10 @@
 #include "runtime/module_object.h"
 #include "vm/opcode.h"
 
-#define STACK_MAX 1024
-
 typedef struct VM
 {
-    Value stack[STACK_MAX];
+    Value* stack;
+    size_t stack_capacity;
     Instruction* ip;
     Value* fp;
     ValueArray globals;

@@ -1,4 +1,4 @@
-#stack(32)
+#stacksize(32)
 
 func countdown(n: i32) {
     if n > 0 {

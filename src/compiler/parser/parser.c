@@ -72,7 +72,7 @@ static uint64_t decode_stack_size(Token token)
 
 static void validate_directive(const Parser* parser, Token name)
 {
-    if (name.length != 5 || memcmp(name.chars, "stack", 5) != 0) {
+    if (name.length != 9 || memcmp(name.chars, "stacksize", 9) != 0) {
         semantic_error("Unknown compiler directive", name);
     }
 

@@ -1,0 +1,64 @@
+type Counter = (transparent value: i32)
+type Pair = (i32, transparent i32)
+type Point = (x: i32, y: i32)
+type Circle = (transparent center: Point, x: i32)
+
+test "transparent arithmetic" {
+    var counter = Counter(10)
+    counter += 5
+
+    assert(counter == 15)
+    assert(counter.value == 15)
+    assert(2 * counter == 30)
+    assert(string(counter) == "15")
+}
+
+test "positional field" {
+    var pair = Pair(2, 4)
+    pair *= 3
+
+    assert(pair[0] == 2)
+    assert(pair[1] == 12)
+
+    pair += Pair(1, 2)
+
+    assert(pair[0] == 3)
+    assert(pair[1] == 14)
+}
+
+test "direct fields win" {
+    let circle = Circle(Point(10, 20), 5)
+    circle.y += 1
+
+    assert(circle.center.y == 21)
+    assert(circle.y == 21)
+    assert(circle.center.x == 10)
+    assert(circle.x == 5)
+}
+
+type Label = (readonly name: string, transparent value: i32)
+
+test "mixed fields" {
+    var label = Label("count", 3)
+    label += 2
+
+    assert(-label == -5)
+    assert(label.name == "count")
+}
+
+test "tuple broadcast" {
+    let pair = (transparent i32, i32)(1, 2)
+    let sum = pair + 3
+
+    assert(sum[1] == 5)
+}
+
+test "structural tuple" {
+    let source = 10
+    var link: (transparent value: i32, view: &i32) = (1, &source)
+    
+    link += 1
+
+    assert(link.value == 2)
+    assert(link.view == 10)
+}

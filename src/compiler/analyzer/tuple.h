@@ -10,8 +10,9 @@ void analyze_tuple_arguments(Analyzer* analyzer, ASTNode* ast, bool arguments_mo
 Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
 void analyze_tuple_compound_operand(Analyzer* analyzer, ASTNode* ast);
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value);
-void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast);
+void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed);
+const char* get_tuple_prefix_error(Token operator, Type type);
 void resolve_tuple_type(Analyzer* analyzer, Type* type);
-void validate_tuple_prefix(Token operator, Type type);
+bool supports_tuple_binary(Token operator, Type left, Type right);
 
 #endif

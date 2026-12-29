@@ -173,6 +173,7 @@ ASTNode* parse_index(Parser* parser, ASTNode* array)
     }
 
     ASTNode* ast = create_index_node(token, array, index);
+    ast->index.bracket_access = true;
 
     if (!index || is_end_of_file(parser)) {
         free_ast_node(ast);

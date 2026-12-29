@@ -18,8 +18,9 @@ static bool tuple_elements_equal(TupleElement left, TupleElement right)
 {
     bool same_name = string_views_equal(left.name, right.name);
     bool same_qualifiers = left.reference == right.reference && left.readonly == right.readonly;
+    bool same_transparency = left.transparent == right.transparent;
 
-    return same_name && same_qualifiers && types_equal(left.type, right.type);
+    return same_name && same_qualifiers && same_transparency && types_equal(left.type, right.type);
 }
 
 size_t count_tuple_element_leaves(TupleElement element)
@@ -69,6 +70,7 @@ void resolve_tuple_fields(TupleType* tuple)
 
     for (size_t i = 0; i < tuple->count; i++) {
         TupleElement* element = &tuple->elements[i];
+        tuple->transparent = element->transparent ? element : tuple->transparent;
         element->leaf_offset = leaves;
         size_t count = count_tuple_element_leaves(*element);
         leaves += count;

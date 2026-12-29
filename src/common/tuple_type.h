@@ -10,6 +10,7 @@ typedef struct TupleElement
     Type type;
     ReferenceType reference;
     bool readonly;
+    bool transparent;
     size_t leaf_offset;
 } TupleElement;
 
@@ -18,6 +19,7 @@ typedef struct TupleType
     size_t count;
     size_t leaf_count;
     bool resolved;
+    const TupleElement* transparent;
     TupleElement elements[];
 } TupleType;
 

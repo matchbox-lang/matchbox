@@ -5,6 +5,7 @@
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/expression.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/tuple.h"
@@ -452,6 +453,10 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
         analyze_binding_initializer(analyzer, ast);
     }
 
+    if (ast->binding.type_id.kind != TypeUnknown) {
+        forward_operand(analyzer, expression, ast->binding.token, ast->binding.type_id);
+    }
+
     resolve_variable_type(ast, expression);
 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
@@ -528,6 +533,15 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     ast->assignment.scope = analyzer->current_scope;
     ast->assignment.symbol = symbol;
     bool aggregate = is_aggregate_type(base.kind);
+    bool transparent = base.kind == TypeTuple && base.tuple->transparent;
+
+    if (compound && transparent && forward_compound_assignment(analyzer, ast)) {
+        return;
+    }
+
+    if (!aggregate) {
+        forward_operand(analyzer, ast->assignment.expr, ast->assignment.token, destination_type);
+    }
 
     if (compound && aggregate) {
         analyze_aggregate_compound_assignment(analyzer, ast, symbol);

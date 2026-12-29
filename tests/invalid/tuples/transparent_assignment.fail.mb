@@ -1,0 +1,8 @@
+type Buffer[T] = (
+    transparent data: T[2],
+    name: string
+)
+
+var buf = Buffer([1, 2], "Numbers")
+
+buf = [3, 4] // Error

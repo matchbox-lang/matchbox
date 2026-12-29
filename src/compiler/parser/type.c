@@ -179,6 +179,7 @@ static bool is_initializer_type_token(TokenType type)
         case TokenLparen:
         case TokenLsquare:
         case TokenKeywordReadonly:
+        case TokenKeywordTransparent:
         case TokenRparen:
         case TokenRsquare:
             return true;
@@ -303,7 +304,7 @@ static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* 
 
     bool grouped = !first.name.length && parser->current_token.type == TokenRparen;
 
-    if (!grouped) {
+    if (!grouped || first.transparent) {
         return parse_tuple_type_tail(parser, type, &first);
     }
 

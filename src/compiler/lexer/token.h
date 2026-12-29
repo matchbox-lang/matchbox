@@ -43,6 +43,7 @@ typedef enum TokenType
     TokenKeywordPublic,
     TokenKeywordPrivate,
     TokenKeywordReadonly,
+    TokenKeywordTransparent,
     TokenKeywordSelf,
     TokenKeywordSpawn,
     TokenKeywordAwait,

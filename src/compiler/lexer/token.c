@@ -85,6 +85,7 @@ const char* get_token_type_name(TokenType type)
         case TokenKeywordPublic:        return "public";
         case TokenKeywordPrivate:       return "private";
         case TokenKeywordReadonly:      return "readonly";
+        case TokenKeywordTransparent:   return "transparent";
         case TokenKeywordSelf:          return "self";
         case TokenKeywordSpawn:         return "spawn";
         case TokenKeywordAwait:         return "await";

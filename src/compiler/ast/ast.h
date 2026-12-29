@@ -244,6 +244,7 @@ typedef struct ASTNode
             Type type_id;
             size_t position;
             bool constant;
+            bool bracket_access;
             bool moves_value;
             Vector reference_origins;
         } index;
@@ -421,5 +422,6 @@ bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
 bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument);
 void replace_ast_node(ASTNode* ast, ASTNode* replacement);
 void set_declaration_private(ASTNode* ast);
+void wrap_tuple_index(ASTNode* ast, Token token, size_t position);
 
 #endif

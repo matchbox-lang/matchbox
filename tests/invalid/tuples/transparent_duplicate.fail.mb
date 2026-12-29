@@ -1,0 +1,1 @@
+type Pair = (transparent x: i32, transparent y: i32)

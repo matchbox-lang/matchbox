@@ -1100,3 +1100,15 @@ void set_declaration_private(ASTNode* ast)
             break;
     }
 }
+
+void wrap_tuple_index(ASTNode* ast, Token token, size_t position)
+{
+    ASTNode* index = create_integer_node(token, position, (Type){.kind = TypeUsize});
+    ASTNode* target = create_index_node(token, NULL, index);
+    ASTNode value = *ast;
+    
+    *ast = *target;
+    *target = value;
+    ast->index.target = target;
+    ast->index.constant = true;
+}

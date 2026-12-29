@@ -2,7 +2,9 @@
 #include "common/tuple_type.h"
 #include "compiler/analyzer/aggregate.h"
 #include "compiler/analyzer/aggregate_reference.h"
+#include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
@@ -26,13 +28,13 @@ static Type analyze_tuple_binary_element(Analyzer* analyzer, Token operator, Tup
     return analyze_value_binary_types(analyzer, operator, left.type, right.type, operand_type);
 }
 
-static void validate_tuple_prefix_element(Token operator, TupleElement element)
+static const char* get_element_prefix_error(Token operator, TupleElement element)
 {
     if (element.reference != RefNone) {
-        semantic_error("Tuple prefix operators require value elements", operator);
+        return "Tuple prefix operators require value elements";
     }
 
-    validate_prefix_operand_type(operator, element.type);
+    return get_prefix_error(operator, element.type);
 }
 
 static TupleElement get_expected_tuple_element(Type type, size_t index)
@@ -67,8 +69,7 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
     tuple->elements[index].name = name;
 
     if (declared_base.kind == TypeTuple) {
-        tuple->elements[index].name = expected.name;
-        tuple->elements[index].readonly = expected.readonly;
+        tuple->elements[index] = expected;
     }
 
     ASTNode* expression = ast->tuple.elements.data[index];
@@ -233,10 +234,9 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
     for (size_t i = 0; i < tuple->count; i++) {
         TupleElement left_element = get_tuple_operand_element(left, i);
         TupleElement right_element = get_tuple_operand_element(right, i);
+        tuple->elements[i] = shape.tuple->elements[i];
         tuple->elements[i].type = analyze_tuple_binary_element(
             analyzer, operator, left_element, right_element, &operands->elements[i].type);
-        tuple->elements[i].name = shape.tuple->elements[i].name;
-        tuple->elements[i].readonly = shape.tuple->elements[i].readonly;
         operands->elements[i].name = shape.tuple->elements[i].name;
         tuple->elements[i].reference = RefNone;
         operands->elements[i].reference = RefNone;
@@ -303,7 +303,7 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
     }
 }
 
-void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
+void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
     Type type = ast->index.type_id;
     ReferenceType reference = get_reference_type(ast);
@@ -317,9 +317,13 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
         reference = RefNone;
     }
 
-    analyze_node_as(analyzer, ast->index.value, type, reference);
+    if (analyzed) {
+        apply_literal_type(ast->index.value, type);
+    } else {
+        analyze_node_as(analyzer, ast->index.value, type, reference);
+    }
 
-    Type actual = get_node_data_type(ast->index.value);
+    Type actual = forward_operand(analyzer, ast->index.value, ast->index.token, type);
     bool same_reference = get_reference_type(ast->index.value) == reference;
     bool compatible = can_assign_type(actual, type, reference, reference);
 
@@ -329,6 +333,17 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast)
 
     consume_owned_value(analyzer, ast->index.value);
     update_tuple_index_references(analyzer, ast);
+}
+
+const char* get_tuple_prefix_error(Token operator, Type type)
+{
+    const char* error = NULL;
+
+    for (size_t i = 0; !error && i < type.tuple->count; i++) {
+        error = get_element_prefix_error(operator, type.tuple->elements[i]);
+    }
+
+    return error;
 }
 
 void resolve_tuple_type(Analyzer* analyzer, Type* type)
@@ -350,11 +365,37 @@ void resolve_tuple_type(Analyzer* analyzer, Type* type)
     push_vector_item(&analyzer->aggregate_types, tuple);
 }
 
-void validate_tuple_prefix(Token operator, Type type)
+static bool supports_element_binary(Token operator, Type left, Type right, size_t index)
 {
-    type = get_type_representation(type);
+    TupleElement a = get_tuple_operand_element(left, index);
+    TupleElement b = get_tuple_operand_element(right, index);
 
-    for (size_t i = 0; i < type.tuple->count; i++) {
-        validate_tuple_prefix_element(operator, type.tuple->elements[i]);
+    if (a.reference != RefNone || b.reference != RefNone) {
+        return false;
     }
+
+    return supports_binary(operator, a.type, b.type);
+}
+
+bool supports_tuple_binary(Token operator, Type left, Type right)
+{
+    bool equality = is_equality_token(operator.type);
+    bool broadcast = left.kind != TypeTuple || right.kind != TypeTuple;
+
+    if (broadcast && equality) {
+        return false;
+    }
+
+    if (!broadcast && !tuple_shapes_equal(left, right)) {
+        return equality;
+    }
+
+    const TupleType* tuple = left.kind == TypeTuple ? left.tuple : right.tuple;
+    size_t index = 0;
+
+    while (index < tuple->count && supports_element_binary(operator, left, right, index)) {
+        index++;
+    }
+
+    return index == tuple->count;
 }

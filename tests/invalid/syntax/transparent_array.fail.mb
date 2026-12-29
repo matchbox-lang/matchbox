@@ -1,0 +1,1 @@
+type Numbers = transparent i32[2]

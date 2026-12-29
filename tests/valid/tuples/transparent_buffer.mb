@@ -1,0 +1,26 @@
+type Buffer[T] = (
+    transparent data: T[2],
+    name: string
+)
+
+test "transparent buffer" {
+    var buf = Buffer([1, 2], "Numbers")
+
+    print(buf.name)
+    print(buf[0])
+
+    assert(buf.name == "Numbers")
+    assert(buf[0] == 1)
+
+    buf[0] = 4
+
+    assert(buf.data[0] == 4)
+    assert(buf[1] == 2)
+
+    buf = Buffer([3, 4], "Other")
+    buf.data = [3, 4]
+
+    assert(buf.name == "Other")
+    assert(buf[0] == 3)
+    assert(buf[1] == 4)
+}

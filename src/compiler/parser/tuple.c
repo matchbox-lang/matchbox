@@ -7,12 +7,33 @@
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
 
+static bool parse_field_modifier(Parser* parser, TupleElement* element)
+{
+    Token token = parser->current_token;
+
+    if (token.type == TokenKeywordReadonly && !element->readonly) {
+        element->readonly = true;
+
+        return true;
+    }
+
+    if (token.type != TokenKeywordTransparent) {
+        return false;
+    }
+
+    if (element->transparent) {
+        semantic_error("Duplicate transparent modifier", token);
+    }
+
+    element->transparent = true;
+
+    return true;
+}
+
 bool parse_tuple_element_type(Parser* parser, TupleElement* element)
 {
-    element->readonly = parser->current_token.type == TokenKeywordReadonly;
-
-    if (element->readonly) {
-        consume(parser, TokenKeywordReadonly);
+    while (parse_field_modifier(parser, element)) {
+        advance(parser);
     }
 
     element->name = parse_tuple_field_name(parser);
@@ -122,8 +143,11 @@ bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first
         tuple->elements[0] = *first;
     }
 
+    size_t transparent_count = first && first->transparent;
+
     for (size_t i = 0; i < elements.count; i++) {
         tuple->elements[first_count + i] = *(TupleElement*)elements.data[i];
+        transparent_count += tuple->elements[first_count + i].transparent;
 
         free_memory(elements.data[i]);
     }
@@ -134,6 +158,10 @@ bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first
 
     if (!complete || is_end_of_file(parser)) {
         return false;
+    }
+
+    if (transparent_count > 1) {
+        semantic_error("A tuple can have only one transparent field", parser->current_token);
     }
 
     if (!tuple_field_names_valid(tuple)) {

@@ -1,0 +1,5 @@
+type Counter = (transparent readonly value: i32)
+
+var counter = Counter(1)
+
+counter += 1

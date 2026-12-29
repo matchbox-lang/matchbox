@@ -8,6 +8,7 @@ Type analyze_binary_operand_types(Token operator, Type left_type, Type right_typ
 void analyze_compound_operand(Analyzer* analyzer, ASTNode* ast, Type expected, ReferenceType reference);
 void analyze_prefix(Analyzer* analyzer, ASTNode* ast, Type expected);
 Type analyze_value_binary_types(Analyzer* analyzer, Token operator, Type left, Type right, Type* operand_type);
-void validate_prefix_operand_type(Token operator, Type type);
+const char* get_prefix_error(Token operator, Type type);
+bool supports_binary(Token operator, Type left, Type right);
 
 #endif

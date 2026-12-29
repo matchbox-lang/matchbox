@@ -1,6 +1,7 @@
 #include "compiler/analyzer/index.h"
 #include "common/array_type.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/expression.h"
@@ -60,19 +61,57 @@ static bool is_compatible_index(ASTNode* ast, Type type, ASTNode* constant_expre
     return is_integer_type(type.kind) && constant_expression;
 }
 
-static void resolve_tuple_field(ASTNode* ast)
+static void track_index_read(ASTNode* ast)
 {
-    if (!ast->index.field_name.length) {
+    Type type = get_node_representation(ast);
+    Type source = get_node_representation(ast->index.target);
+    bool scalar = is_integer_type(type.kind) || is_float_type(type.kind);
+    bool leaf = scalar || type.kind == TypeBool || type.kind == TypeChar || type.kind == TypeString;
+    bool reads_leaf = leaf && is_aggregate_type(source.kind);
+
+    if (reads_leaf && get_reference_type(ast) == RefNone) {
+        ASTNode* binding = get_root_binding(ast);
+
+        track_non_escaping_member_read(binding);
+    }
+}
+
+static bool has_transparent_contiguous_field(Type type)
+{
+    if (type.kind != TypeTuple || !type.tuple->transparent) {
+        return false;
+    }
+
+    Type field = get_type_representation(type.tuple->transparent->type);
+
+    return is_contiguous_type(field.kind);
+}
+
+static void resolve_tuple_field(Analyzer* analyzer, ASTNode* ast)
+{
+    Type type = get_node_representation(ast->index.target);
+
+    if (ast->index.bracket_access && has_transparent_contiguous_field(type)) {
+        forward_field(analyzer, ast->index.target, ast->index.token);
+
         return;
     }
 
-    Type type = get_node_representation(ast->index.target);
+    if (!ast->index.field_name.length) {
+        return;
+    }
 
     if (type.kind != TypeTuple) {
         semantic_error("Field access requires a named tuple", ast->index.token);
     }
 
     size_t index = find_tuple_field(type.tuple, ast->index.field_name);
+
+    if (index == type.tuple->count && forward_field(analyzer, ast->index.target, ast->index.token)) {
+        resolve_tuple_field(analyzer, ast);
+
+        return;
+    }
 
     if (index == type.tuple->count) {
         semantic_token_error("Unknown tuple field ", ast->index.token);
@@ -88,7 +127,7 @@ static void analyze_index_access(Analyzer* analyzer, ASTNode* ast)
     analyzer->aggregate_projection = false;
 
     analyze_index_source(analyzer, ast->index.target);
-    resolve_tuple_field(ast);
+    resolve_tuple_field(analyzer, ast);
     apply_literal_type(ast->index.index, literal_type);
     analyze_node(analyzer, ast->index.index);
 
@@ -238,28 +277,16 @@ static void validate_index_replacement(const ASTNode* ast, Type source)
 void analyze_index(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_index_access(analyzer, ast);
-
-    Type type = get_node_representation(ast);
-    Type source = get_node_representation(ast->index.target);
-    bool scalar = is_integer_type(type.kind) || is_float_type(type.kind);
-    bool leaf = scalar || type.kind == TypeBool || type.kind == TypeChar || type.kind == TypeString;
-    bool reads_leaf = leaf && is_aggregate_type(source.kind);
-
-    if (reads_leaf && get_reference_type(ast) == RefNone) {
-        ASTNode* binding = get_root_binding(ast);
-
-        track_non_escaping_member_read(binding);
-    }
+    track_index_read(ast);
 }
 
-void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
+static void finish_index_assignment(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
-    analyze_index_access(analyzer, ast);
     validate_index_mutation(ast);
     Type source = get_node_representation(ast->index.target);
 
     if (source.kind == TypeTuple) {
-        analyze_tuple_index_value(analyzer, ast);
+        analyze_tuple_index_value(analyzer, ast, analyzed);
     } else {
         bool simple_assignment = ast->index.operator.type == TokenEqual;
 
@@ -272,6 +299,93 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 
     validate_index_assignment_operator(ast);
     validate_index_replacement(ast, source);
+}
+
+void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
+{
+    analyze_index_access(analyzer, ast);
+    finish_index_assignment(analyzer, ast, false);
+}
+
+bool forward_arguments(Analyzer* analyzer, ASTNode* ast)
+{
+    Vector* args = &ast->function_call.args;
+    bool forwarded = false;
+
+    for (size_t i = 0; i < args->count; i++) {
+        forwarded |= forward_field(analyzer, args->data[i], ast->function_call.token);
+    }
+
+    return forwarded;
+}
+
+bool forward_compound_assignment(Analyzer* analyzer, ASTNode* ast)
+{
+    Type left = get_node_data_type(ast->assignment.symbol);
+    Type right = get_node_data_type(ast->assignment.expr);
+    Token operator = ast->assignment.operator;
+    Token binary = operator;
+    binary.type = get_assignment_binary_token(operator.type);
+
+    if (types_equal(left, right) && supports_binary(binary, left, right)) {
+        return false;
+    }
+
+    ASTNode* symbol = ast->assignment.symbol;
+    Token token = ast->assignment.token;
+    ASTNode* value = ast->assignment.expr;
+    ASTNode* target = create_identifier_node(token);
+    target->identifier.symbol = symbol;
+    target->identifier.scope = analyzer->current_scope;
+    target->identifier.static_field = ast->assignment.static_field;
+
+    replace_ast_node(ast, target);
+    forward_field(analyzer, ast, token);
+    forward_operand(analyzer, ast, token, right);
+
+    ast->type = ASTIndexAssignment;
+    ast->index.value = value;
+    ast->index.operator = operator;
+    
+    finish_index_assignment(analyzer, ast, true);
+
+    return true;
+}
+
+bool forward_field(Analyzer* analyzer, ASTNode* ast, Token token)
+{
+    Type type = get_node_data_type(ast);
+    Type base = get_type_representation(type);
+
+    if (base.kind != TypeTuple || !base.tuple->transparent) {
+        return false;
+    }
+
+    const TupleType* tuple = base.tuple;
+    size_t position = tuple->transparent - tuple->elements;
+
+    wrap_tuple_index(ast, token, position);
+    copy_aggregate_references(analyzer, ast->index.target, ast, 0, 0, tuple->leaf_count);
+    clear_aggregate_references(analyzer, ast);
+    analyze_tuple_index(analyzer, ast, type, position);
+    track_index_read(ast);
+
+    return true;
+}
+
+Type forward_operand(Analyzer* analyzer, ASTNode* ast, Token token, Type expected)
+{
+    Type type = get_node_data_type(ast);
+
+    if (type.kind != TypeTuple && type.kind != TypeNominal) {
+        return type;
+    }
+
+    while (!types_equal(type, expected) && forward_field(analyzer, ast, token)) {
+        type = get_node_data_type(ast);
+    }
+
+    return type;
 }
 
 static void validate_projection_step(const ASTNode* ast)

@@ -1,0 +1,9 @@
+type Link = (transparent value: i32, view: &i32)
+
+var source = 10
+var link = Link(1, &source)
+
+link += 1
+source = 3
+
+print(link.view)

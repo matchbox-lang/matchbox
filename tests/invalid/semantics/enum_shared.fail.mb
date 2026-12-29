@@ -1,7 +1,7 @@
 alias Size = (width: i32, height: i32)
 
 enum Event {
-    Resize: Size
+    Resize(Size)
 }
 
 let event = Resize(1, 2)

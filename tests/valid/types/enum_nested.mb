@@ -1,9 +1,7 @@
-enum Label {
-    Number: i32
-}
+enum Label { Number(i32) }
 
 enum Packet {
-    Data: (Label, i32),
+    Data(Label, i32),
     None
 }
 

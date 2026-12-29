@@ -2,7 +2,7 @@ use optional
 
 enum SearchResult {
     Missing,
-    Found: i32
+    Found(i32)
 }
 
 var result = Found(5)

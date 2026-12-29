@@ -1,0 +1,30 @@
+enum Event {
+    KeyPress(char),
+    KeyRelease(char,),
+    Scroll(delta: i32),
+    Resize(width: i32, height: i32)
+}
+
+test "enum tuple payloads" {
+    let press = KeyPress('a')
+    let release = KeyRelease('b')
+    let scroll = Scroll(3)
+    let resize = Resize(800, 600)
+
+    if case KeyPress(key) = press {
+        assert(key == 'a')
+    }
+
+    if case KeyRelease(keys) = release {
+        assert(keys == ('b',))
+    }
+
+    if case Scroll(offset) = scroll {
+        assert(offset.delta == 3)
+    }
+
+    if case Resize(size) = resize {
+        assert(size.width == 800)
+        assert(size.height == 600)
+    }
+}

@@ -1,6 +1,6 @@
 enum Result[T, E] {
-    Success: T,
-    Failure: E
+    Success(T),
+    Failure(E)
 }
 
 alias Checked[T] = Result[T, bool]

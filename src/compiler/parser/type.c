@@ -21,6 +21,8 @@ typedef struct InitializerCandidate
     bool has_type;
 } InitializerCandidate;
 
+static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* reference);
+
 static _Noreturn void expected_type_error(Token token)
 {
     fatal_token_error(token, "", "Expected type but found ");
@@ -83,13 +85,11 @@ static bool parse_variant(Parser* parser, ASTNode* owner)
     push_vector_item(&owner->type_declaration.variants, variant);
     consume(parser, TokenIdentifier);
 
-    if (parser->current_token.type != TokenColon) {
+    if (parser->current_token.type != TokenLparen) {
         return true;
     }
 
-    consume(parser, TokenColon);
-
-    return parse_declared_type(parser, &variant->enum_variant.payload, &variant->enum_variant.reference);
+    return parse_parenthesized_type(parser, &variant->enum_variant.payload, &variant->enum_variant.reference);
 }
 
 static bool parse_next_variant(Parser* parser, ASTNode* ast)

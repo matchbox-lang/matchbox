@@ -1,4 +1,4 @@
 enum Event {
     Load,
-    Load: i32
+    Load(i32)
 }

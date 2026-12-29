@@ -1,4 +1,4 @@
-enum Data { Shared: &i32 }
+enum Data { Shared(&i32) }
 
 func escape() -> Data {
     let local = 42

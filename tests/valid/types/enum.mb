@@ -1,13 +1,13 @@
 enum Event {
     PageLoad,
-    KeyPress: char,
-    Paste: string,
-    Resize: (i32, i32),
-    Status: i32
+    KeyPress(char),
+    Paste(string),
+    Resize(i32, i32),
+    Status(i32)
 }
 
 enum Response {
-    Status: i32
+    Status(i32)
 }
 
 func status(code: i32) -> Event {

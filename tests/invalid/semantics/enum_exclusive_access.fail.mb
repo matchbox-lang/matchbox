@@ -2,7 +2,7 @@ alias Size = (width: i32, height: i32)
 
 enum Event {
     Load,
-    Resize: Size
+    Resize(Size)
 }
 
 var event = Resize(1, 2)

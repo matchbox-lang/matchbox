@@ -1,4 +1,4 @@
-enum Event { Status: i32 }
+enum Event { Status(i32) }
 
 let event = Status(1)
 

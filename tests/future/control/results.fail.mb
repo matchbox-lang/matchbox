@@ -1,6 +1,6 @@
 enum Result[T, E] {
-    Success: T,
-    Error: E
+    Success(T),
+    Failure(E)
 }
 
 func calculate() {
@@ -16,6 +16,6 @@ func process() {
 match process() {
     case Success(value):
         print(value)
-    case Error(error):
+    case Failure(error):
         print(error)
 }

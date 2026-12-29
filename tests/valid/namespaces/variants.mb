@@ -1,7 +1,2 @@
-enum First {
-    Item: i32
-}
-
-enum Second {
-    Item: bool
-}
+enum First { Item(i32) }
+enum Second { Item(bool) }

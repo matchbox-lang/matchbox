@@ -1,6 +1,6 @@
 enum Result {
-    Success: i32,
-    Failure: i32
+    Success(i32),
+    Failure(i32)
 }
 
 func result(ok: bool, code: i32) -> Result {

@@ -1,4 +1,4 @@
-use frozen
+type ReadOnly[T] = (readonly value: T)
 
-let arr = Frozen([1, 2, 3])
-let view: ^i32[] = arr.value
+let arr = ReadOnly([1, 2, 3])
+let view: ^i32[] = ReadOnly.value

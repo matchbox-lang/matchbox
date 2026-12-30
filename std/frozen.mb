@@ -1,3 +1,7 @@
 type Frozen[T] {
-    readonly value: T
+    transparent readonly value: T
+}
+
+func freeze[T](value: T) -> Frozen[T] {
+    return Frozen[T](value)
 }

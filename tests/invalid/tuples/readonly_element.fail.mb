@@ -1,5 +1,5 @@
-use frozen
+type ReadOnly[T] = (readonly value: T)
 
-let arr = Frozen([1, 2, 3])
+let arr = ReadOnly([1, 2, 3])
 
 arr.value[0] = 4

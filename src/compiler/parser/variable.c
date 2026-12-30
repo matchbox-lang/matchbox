@@ -3,6 +3,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/literal.h"
+#include "compiler/ast/predicate.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
@@ -208,14 +209,48 @@ static ASTNode* parse_group_initializer(Parser* parser)
     return parse_tuple_tail(parser, first, token, (StringView){0});
 }
 
-static ASTNode* parse_destructuring_source(Parser* parser, Token token, Token keyword, bool is_static)
+static bool can_initialize_directly(ASTNode* binding, ASTNode* value)
 {
-    ASTNode* initializer = parse_group_initializer(parser);
-
-    if (!initializer) {
-        return NULL;
+    if (!is_binding_node(binding) || is_wildcard_token(binding->binding.token)) {
+        return false;
     }
 
+    return is_literal_array_tree(value) || is_numeric_literal(value);
+}
+
+static bool initialize_literal_group(ASTNode* group, ASTNode* initializer, Token keyword)
+{
+    if (initializer->type != ASTTuple || initializer->tuple.token.type != TokenEqual) {
+        return false;
+    }
+
+    Vector bindings = group->compound.statements;
+    Vector values = initializer->tuple.elements;
+    bool direct = bindings.count == values.count;
+
+    for (size_t i = 0; direct && i < bindings.count; i++) {
+        direct = can_initialize_directly(bindings.data[i], values.data[i]);
+    }
+
+    if (!direct) {
+        return false;
+    }
+
+    for (size_t i = 0; i < bindings.count; i++) {
+        ASTNode* binding = bindings.data[i];
+        binding->binding.expr = values.data[i];
+        finish_variable_value(binding, keyword);
+    }
+
+    initializer->tuple.elements.count = 0;
+    free_ast_node(initializer);
+    group->compound.flatten = true;
+
+    return true;
+}
+
+static ASTNode* create_group_source(Parser* parser, Token token, Token keyword, bool is_static, ASTNode* initializer)
+{
     char name[80];
     size_t index = parser->destructuring_count++;
 
@@ -236,13 +271,19 @@ static ASTNode* parse_destructuring_source(Parser* parser, Token token, Token ke
 static ASTNode* finish_destructuring(Parser* parser, ASTNode* group, Token first, Token keyword, bool is_static)
 {
     Token operator = parser->current_token;
-    ASTNode* source = parse_destructuring_source(parser, first, keyword, is_static);
+    ASTNode* initializer = parse_group_initializer(parser);
 
-    if (!source) {
+    if (!initializer) {
         free_ast_node(group);
 
         return NULL;
     }
+
+    if (initialize_literal_group(group, initializer, keyword)) {
+        return group;
+    }
+
+    ASTNode* source = create_group_source(parser, first, keyword, is_static, initializer);
 
     initialize_destructuring(group, source, operator);
 

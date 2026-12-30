@@ -1,0 +1,5 @@
+use frozen
+
+var values = freeze([1, 2])
+
+values[0] = 3

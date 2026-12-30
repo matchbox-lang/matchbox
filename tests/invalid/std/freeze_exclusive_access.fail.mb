@@ -1,0 +1,4 @@
+use frozen
+
+var number = freeze(1)
+let access = ^number.value

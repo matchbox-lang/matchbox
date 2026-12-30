@@ -253,6 +253,11 @@ void analyze_slice(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_slice_argument(Analyzer* analyzer, ASTNode* ast)
 {
+    Type type = get_node_data_type(ast->slice.expr);
+    Type source = get_slice_source(type);
+
+    forward_operand(analyzer, ast->slice.expr, ast->slice.token, source);
+
     if (ast->slice.reference_type == RefExclusive) {
         validate_writable_projection(ast->slice.expr);
     }

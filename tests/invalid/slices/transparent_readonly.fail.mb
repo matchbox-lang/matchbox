@@ -1,0 +1,4 @@
+use frozen
+
+var arr = freeze([1, 2, 3])
+let view: ^i32[] = arr

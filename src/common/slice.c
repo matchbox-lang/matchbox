@@ -1,12 +1,15 @@
 #include "common/slice.h"
 #include "common/array_type.h"
 #include "common/memory.h"
+#include "common/tuple_type.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 bool can_slice_type(Type source, Type destination)
 {
+    source = get_slice_source(source);
+
     bool nominal = source.kind == TypeNominal || destination.kind == TypeNominal;
     bool equal = types_equal(source, destination);
     Type source_base = get_type_representation(source);
@@ -27,6 +30,21 @@ bool can_slice_type(Type source, Type destination)
     }
 
     return types_equal(source.array->element_type, destination.array->element_type);
+}
+
+Type get_slice_source(Type type)
+{
+    Type source = type;
+    Type base = get_type_representation(source);
+
+    while (base.kind == TypeTuple && base.tuple->transparent) {
+        source = base.tuple->transparent->type;
+        base = get_type_representation(source);
+    }
+
+    bool sliceable = is_contiguous_type(base.kind) || base.kind == TypeString;
+
+    return sliceable ? source : type;
 }
 
 Type get_slice_type(Vector* array_types, Type element_type)

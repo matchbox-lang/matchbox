@@ -1,0 +1,33 @@
+use frozen
+
+type Buffer = (
+    name: string,
+    transparent data: i32[2]
+)
+
+func first(values: &i32[]) -> i32 {
+    return values[0]
+}
+
+func first(values: &string) -> u8 {
+    return values[0]
+}
+
+test "transparent shared slice" {
+    let text = freeze("abc")
+    let arr = freeze([1, 2, 3])
+    let view: &i32[] = arr
+
+    assert(view[1] == 2)
+    assert(first(arr) == 1)
+    assert(first(text) == 97)
+}
+
+test "transparent exclusive slice" {
+    var buffer = Buffer("data", [1, 2])
+    let view: ^i32[] = buffer
+
+    view[0] = 4
+
+    assert(buffer.data[0] == 4)
+}

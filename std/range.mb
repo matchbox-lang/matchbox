@@ -1,0 +1,5 @@
+type Range[T] {
+    start: T
+    stop: T
+    step: T
+}

@@ -1,0 +1,9 @@
+use range
+
+test "fractional range" {
+    let bounds = Range(0.5, 2.0, 0.25)
+
+    assert(bounds.start == 0.5)
+    assert(bounds.stop == 2.0)
+    assert(bounds.step == 0.25)
+}

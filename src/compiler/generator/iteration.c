@@ -10,6 +10,7 @@
 #include "compiler/generator/conversion.h"
 #include "compiler/generator/emitter.h"
 #include "compiler/generator/expression.h"
+#include "compiler/generator/function.h"
 #include "compiler/generator/generator.h"
 #include "compiler/generator/index.h"
 #include "compiler/generator/memory.h"
@@ -19,6 +20,7 @@
 #include "compiler/generator/storage_layout.h"
 #include "compiler/generator/type_layout.h"
 #include "compiler/generator/value_ownership.h"
+#include "runtime/module_object.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -31,6 +33,9 @@ typedef struct ForOperands
     size_t stride;
     size_t step;
     bool range;
+    Type numeric_type;
+    Operand increment;
+    Operand direction;
 } ForOperands;
 
 static size_t get_for_limit(ForOperands* loop, Type type)
@@ -198,9 +203,48 @@ static void compile_for_index_value(Compiler* compiler, ASTNode* index, const Fo
     emit_operand_to_register(compiler, reg, loop->index);
 }
 
+static Operand emit_range_order(Compiler* compiler, Type type, Operand left, Operand right)
+{
+    if (!is_float_type(type.kind)) {
+        return emit_binary_operator(compiler, TokenSpaceship, type, left, right);
+    }
+
+    Operand greater = emit_numeric_comparison(compiler, TokenGreater, type, left, right);
+    Operand less = emit_numeric_comparison(compiler, TokenLess, type, left, right);
+
+    return emit_binary_operands(compiler, IntSub, (Type){.kind = TypeI32}, greater, less);
+}
+
+static Operand compare_range_direction(Compiler* compiler, const ForOperands* loop, Operand target)
+{
+    Type type = loop->numeric_type;
+    Operand order = emit_range_order(compiler, type, target, loop->offset);
+    Type integer = {.kind = TypeI32};
+
+    return emit_numeric_comparison(compiler, TokenEqualEqual, integer, order, loop->direction);
+}
+
+static void advance_numeric_range(Compiler* compiler, const ForOperands* loop)
+{
+    Type type = loop->numeric_type;
+    Operand next = emit_binary_operator(compiler, TokenPlus, type, loop->offset, loop->increment);
+    next.temporary = false;
+
+    Operand progress = compare_range_direction(compiler, loop, next);
+    size_t exit = emit_condition_jump(compiler, progress);
+
+    push_vector_item(&compiler->loop_jumps->breaks, (void*)(uintptr_t)exit);
+    emit_operand_mov(compiler, loop->offset.reg, next);
+    compiler->register_count = next.reg;
+}
+
 static void advance_for(Compiler* compiler, const ForOperands* loop)
 {
-    advance_offset(compiler, loop->offset, loop->step);
+    if (loop->numeric_type.kind != TypeUnknown) {
+        advance_numeric_range(compiler, loop);
+    } else {
+        advance_offset(compiler, loop->offset, loop->step);
+    }
 
     if (loop->index.reg != loop->offset.reg) {
         advance_offset(compiler, loop->index, 1);
@@ -212,7 +256,10 @@ static void compile_for_backedge(Compiler* compiler, const ForOperands* loop, si
     Operand condition;
     size_t jump;
 
-    if (sizeof(void*) == sizeof(uint64_t)) {
+    if (loop->numeric_type.kind != TypeUnknown) {
+        condition = compare_range_direction(compiler, loop, loop->end);
+        jump = emit_jump(compiler, OpBnz, condition.reg);
+    } else if (sizeof(void*) == sizeof(uint64_t)) {
         condition = emit_comparison(compiler, OpCmpU64, loop->offset, loop->end);
         jump = emit_jump(compiler, OpBnz, condition.reg);
     } else {
@@ -273,12 +320,68 @@ static ForOperands compile_range_operands(Compiler* compiler, ASTNode* ast)
     return loop;
 }
 
+static void validate_range_direction(Compiler* compiler, Operand direction)
+{
+    size_t valid = emit_jump(compiler, OpBnz, direction.reg);
+    const char message[] = "Range step must be positive or negative";
+    size_t position = add_string_constant(compiler->module, message, sizeof(message) - 1);
+    int reg = emit_ldc(compiler, position);
+    Operand arguments[] = {direction, make_operand(reg, true)};
+    Type types[] = {{.kind = TypeBool}, {.kind = TypeString}};
+    const Builtin* check = resolve_builtin("assert", types, 2);
+
+    emit_builtin_operands(compiler, check, types, arguments, 2, true);
+    patch_jump(compiler, valid);
+}
+
+static Operand compile_range_direction(Compiler* compiler, Type type, Operand step)
+{
+    Operand zero;
+
+    if (is_float_type(type.kind)) {
+        zero = compile_float_value(compiler, 0, type);
+        zero.temporary = false;
+    } else {
+        zero = compile_integer_value(compiler, 0, type);
+    }
+
+    Operand direction = emit_range_order(compiler, type, step, zero);
+    direction.temporary = false;
+
+    validate_range_direction(compiler, direction);
+
+    return direction;
+}
+
+static ForOperands compile_numeric_range(Compiler* compiler, ASTNode* ast, Type type)
+{
+    ForOperands loop = {.range = true, .numeric_type = type};
+    Operand source = compile_expression(compiler, ast->for_statement.array, false);
+    source = materialize_operand(compiler, source);
+
+    loop.offset = make_typed_operand(source.reg, false, type);
+    loop.end = make_typed_operand(source.reg + loop.offset.slots, false, type);
+    loop.increment = make_typed_operand(loop.end.reg + loop.end.slots, false, type);
+    loop.direction = compile_range_direction(compiler, type, loop.increment);
+
+    compile_for_index(compiler, ast->for_statement.index, &loop);
+
+    return loop;
+}
+
 static ForOperands compile_for_header(Compiler* compiler, ASTNode* ast, Type type, Type* element_type)
 {
     if (ast->for_statement.end) {
         *element_type = (Type){.kind = TypeUsize};
 
         return compile_range_operands(compiler, ast);
+    }
+
+    Type source = get_node_data_type(ast->for_statement.array);
+    *element_type = get_range_element_type(source);
+
+    if (element_type->kind != TypeUnknown) {
+        return compile_numeric_range(compiler, ast, *element_type);
     }
 
     *element_type = type.array->element_type;
@@ -289,7 +392,14 @@ static ForOperands compile_for_header(Compiler* compiler, ASTNode* ast, Type typ
 static size_t compile_for_entry(Compiler* compiler, const ForOperands* operands)
 {
     Type type = {.kind = TypeUsize};
-    Operand condition = emit_numeric_comparison(compiler, TokenLess, type, operands->offset, operands->end);
+    Operand condition;
+
+    if (operands->numeric_type.kind != TypeUnknown) {
+        condition = compare_range_direction(compiler, operands, operands->end);
+    } else {
+        condition = emit_numeric_comparison(compiler, TokenLess, type, operands->offset, operands->end);
+    }
+
     size_t skip = emit_condition_jump(compiler, condition);
 
     release_operand(compiler, condition);

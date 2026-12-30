@@ -1,5 +1,19 @@
-type Range[T] {
+use numeric
+
+type Range[T: Number] {
     start: T
     stop: T
     step: T
+}
+
+func range[T](stop: T) -> Range[T] {
+    return Range[T](0, stop, 1)
+}
+
+func range[T](start: T, stop: T) -> Range[T] {
+    return Range[T](start, stop, 1)
+}
+
+func range[T](start: T, stop: T, step: T) -> Range[T] {
+    return Range[T](start, stop, step)
 }

@@ -1,0 +1,73 @@
+use range
+
+test "store zero step" {
+    let bounds = range(2, 5, 0)
+    let direct = Range(2, 5, 0)
+
+    assert(bounds.step == 0)
+    assert(direct.step == 0)
+}
+
+test "default step" {
+    var digits = 0
+
+    for value in range(5) {
+        digits = digits * 10 + value + 1
+    }
+
+    assert(digits == 12345)
+
+    digits = 0
+
+    for value in range(2, 5) {
+        digits = digits * 10 + value
+    }
+
+    assert(digits == 234)
+
+    for value in range(5, 0) {
+        assert(false)
+    }
+}
+
+test "stepped ranges" {
+    var sum = 0
+
+    for index, value in range(0, 10, 2) {
+        assert(value == i32(index) * 2)
+        sum += value
+    }
+
+    assert(sum == 20)
+
+    let bounds = range(5, 0, -1)
+
+    var digits = 0
+
+    for value in bounds {
+        digits = digits * 10 + value
+    }
+
+    assert(digits == 54321)
+    assert(bounds.start == 5)
+}
+
+test "stop between steps" {
+    var count = 0
+
+    for value in range(2.5, 0.0, -1.0) {
+        assert(value > 0.0)
+        count += 1
+    }
+
+    assert(count == 3)
+
+    count = 0
+
+    for value in range[u8](250, 255, 10) {
+        assert(value == 250)
+        count += 1
+    }
+
+    assert(count == 1)
+}

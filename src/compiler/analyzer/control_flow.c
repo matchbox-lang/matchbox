@@ -177,22 +177,6 @@ static void adjust_for_shared_access_counts(Vector* origins, int change)
     }
 }
 
-static Type analyze_for_array(Analyzer* analyzer, ASTNode* ast)
-{
-    ASTNode* array = ast->for_statement.array;
-
-    analyze_node(analyzer, array);
-
-    Type type = get_node_data_type(array);
-    Type type_base = get_type_representation(type);
-
-    if (!is_contiguous_type(type_base.kind)) {
-        semantic_error("For iteration requires an array", ast->for_statement.token);
-    }
-
-    return type;
-}
-
 static void analyze_for_index(Analyzer* analyzer, ASTNode* index)
 {
     if (!index) {
@@ -328,29 +312,56 @@ static void track_tuple_iteration_read(ASTNode* source, Type element_type)
     }
 }
 
-void analyze_for(Analyzer* analyzer, ASTNode* ast)
+static void analyze_for_range_bounds(Analyzer* analyzer, ASTNode* ast)
 {
-    if (ast->for_statement.end) {
-        analyze_range_bound(analyzer, ast->for_statement.array, ast->for_statement.token);
-        analyze_range_bound(analyzer, ast->for_statement.end, ast->for_statement.token);
-        analyze_for_ownership(analyzer, ast, (Type){.kind = TypeUsize});
+    Token token = ast->for_statement.token;
 
-        return;
+    analyze_range_bound(analyzer, ast->for_statement.array, token);
+    analyze_range_bound(analyzer, ast->for_statement.end, token);
+    analyze_for_ownership(analyzer, ast, (Type){.kind = TypeUsize});
+}
+
+static void analyze_for_collection(Analyzer* analyzer, ASTNode* ast, Type source_type)
+{
+    ASTNode* source = ast->for_statement.array;
+    Type type = get_type_representation(source_type);
+
+    if (!is_contiguous_type(type.kind)) {
+        semantic_error("For iteration requires an array, slice or numeric Range", ast->for_statement.token);
     }
 
-    Type type = analyze_for_array(analyzer, ast);
-    type = get_type_representation(type);
-    ASTNode* source = ast->for_statement.array;
     Type element_type = type.array->element_type;
     Vector origins = {0};
 
     track_tuple_iteration_read(source, element_type);
-
     collect_for_origins(source, &origins);
     adjust_for_shared_access_counts(&origins, 1);
     analyze_for_ownership(analyzer, ast, element_type);
     adjust_for_shared_access_counts(&origins, -1);
     free_vector(&origins);
+}
+
+void analyze_for(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->for_statement.end) {
+        analyze_for_range_bounds(analyzer, ast);
+
+        return;
+    }
+
+    ASTNode* source = ast->for_statement.array;
+    analyze_node(analyzer, source);
+
+    Type source_type = get_node_data_type(source);
+    Type range_element = get_range_element_type(source_type);
+
+    if (range_element.kind != TypeUnknown) {
+        analyze_for_ownership(analyzer, ast, range_element);
+
+        return;
+    }
+
+    analyze_for_collection(analyzer, ast, source_type);
 }
 
 void analyze_loop_control(Analyzer* analyzer, ASTNode* ast)

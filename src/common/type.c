@@ -5,6 +5,7 @@
 #include "common/tuple_type.h"
 #include <float.h>
 #include <limits.h>
+#include <string.h>
 
 static bool accepts_numeric_type(TypeKind source, TypeKind destination)
 {
@@ -332,6 +333,44 @@ size_t get_numeric_type_size(TypeKind kind)
     }
 
     return get_integer_type_size(kind);
+}
+
+static bool matches_range_field(TupleElement field, const char* name, Type type)
+{
+    size_t length = strlen(name);
+    StringView expected = create_string_view(name, length);
+
+    if (field.reference != RefNone || !string_views_equal(field.name, expected)) {
+        return false;
+    }
+
+    return types_equal(field.type, type);
+}
+
+Type get_range_element_type(Type type)
+{
+    if (type.kind != TypeNominal || strcmp(type.nominal->name, "Range") != 0) {
+        return (Type){0};
+    }
+
+    Type base = get_type_representation(type);
+
+    if (type.nominal->argument_count != 1 || base.kind != TypeTuple || base.tuple->count != 3) {
+        return (Type){0};
+    }
+
+    Type element = type.nominal->arguments[0];
+
+    if (!is_integer_type(element.kind) && !is_float_type(element.kind)) {
+        return (Type){0};
+    }
+
+    const TupleElement* fields = base.tuple->elements;
+    bool start = matches_range_field(fields[0], "start", element);
+    bool stop = matches_range_field(fields[1], "stop", element);
+    bool step = matches_range_field(fields[2], "step", element);
+
+    return start && stop && step ? element : (Type){0};
 }
 
 Type get_reference_target_type(Type type)

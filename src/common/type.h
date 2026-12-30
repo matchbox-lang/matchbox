@@ -91,6 +91,7 @@ size_t get_integer_literal_conversion_cost(uint64_t value, bool negative, Type d
 size_t get_integer_type_size(TypeKind kind);
 const TypeKind* get_numeric_candidates(size_t* count);
 size_t get_numeric_type_size(TypeKind kind);
+Type get_range_element_type(Type type);
 Type get_reference_target_type(Type type);
 Type get_type_representation(Type type);
 ValueMember get_value_member(Type type, size_t index);

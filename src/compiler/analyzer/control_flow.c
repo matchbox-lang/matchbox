@@ -9,6 +9,7 @@
 #include "compiler/analyzer/type.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/control_flow.h"
+#include "compiler/ast/literal.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -224,19 +225,53 @@ static void analyze_for_ownership(Analyzer* analyzer, ASTNode* ast, Type element
     free_ownership_states(&body_states);
 }
 
-static void analyze_range_bound(Analyzer* analyzer, ASTNode* bound, Token token)
+static void infer_range_literals(ASTNode* start, ASTNode* end)
 {
-    Type type = {.kind = TypeUsize};
+    bool start_negative;
+    bool end_negative;
+    ASTNode* first = get_integer_literal(start, &start_negative);
+    ASTNode* last = get_integer_literal(end, &end_negative);
+    bool both_literals = first && last;
 
-    apply_literal_type(bound, type);
-    analyze_node(analyzer, bound);
+    if (both_literals && !start_negative && !end_negative) {
+        Type type = {.kind = TypeUsize};
 
-    Type actual = get_node_representation(bound);
-    bool compatible = can_implicitly_widen_integer(actual.kind, TypeUsize);
+        apply_integer_literal_type(start, type);
+        apply_integer_literal_type(end, type);
 
-    if (!compatible || get_reference_type(bound) != RefNone) {
-        semantic_error("Range bound requires usize", token);
+        return;
     }
+
+    if (both_literals || (!first && !last)) {
+        return;
+    }
+
+    ASTNode* literal = first ? first : last;
+    bool negative = first ? start_negative : end_negative;
+    Type type = get_node_representation(first ? end : start);
+
+    if (integer_literal_fits_type(literal->integer_literal.value, negative, type)) {
+        apply_integer_literal_type(first ? start : end, type);
+    }
+}
+
+static Type resolve_range_type(ASTNode* start, ASTNode* end, Token token)
+{
+    if (get_reference_type(start) != RefNone || get_reference_type(end) != RefNone) {
+        semantic_error("Range bounds require integer values", token);
+    }
+
+    infer_range_literals(start, end);
+
+    Type left = get_node_representation(start);
+    Type right = get_node_representation(end);
+    TypeKind kind = get_common_numeric_type(left.kind, right.kind);
+
+    if (!is_integer_type(kind)) {
+        semantic_error("Range bounds require a common integer type", token);
+    }
+
+    return (Type){.kind = kind};
 }
 
 Type analyze_branch_contents(Analyzer* analyzer, ASTNode* branch, Type type, bool moves_result)
@@ -314,11 +349,21 @@ static void track_tuple_iteration_read(ASTNode* source, Type element_type)
 
 static void analyze_for_range_bounds(Analyzer* analyzer, ASTNode* ast)
 {
-    Token token = ast->for_statement.token;
+    ASTNode* start = ast->for_statement.array;
+    ASTNode* end = ast->for_statement.end;
 
-    analyze_range_bound(analyzer, ast->for_statement.array, token);
-    analyze_range_bound(analyzer, ast->for_statement.end, token);
-    analyze_for_ownership(analyzer, ast, (Type){.kind = TypeUsize});
+    analyze_node(analyzer, start);
+    analyze_node(analyzer, end);
+
+    // Recovery can revisit typed bounds that were folded into integer literals
+    Type type = {.kind = ast->for_statement.range_kind};
+
+    if (type.kind == TypeUnknown) {
+        type = resolve_range_type(start, end, ast->for_statement.token);
+        ast->for_statement.range_kind = type.kind;
+    }
+
+    analyze_for_ownership(analyzer, ast, type);
 }
 
 static void analyze_for_collection(Analyzer* analyzer, ASTNode* ast, Type source_type)

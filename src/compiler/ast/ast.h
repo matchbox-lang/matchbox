@@ -187,6 +187,7 @@ typedef struct ASTNode
             Token token;
             ASTNode* array;
             ASTNode* end;
+            TypeKind range_kind;
             ASTNode* index;
             ASTNode* value;
             ASTNode* body;

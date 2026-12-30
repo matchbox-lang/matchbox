@@ -33,7 +33,8 @@ typedef struct ForOperands
     size_t stride;
     size_t step;
     bool range;
-    Type numeric_type;
+    bool stepped;
+    Type counter_type;
     Operand increment;
     Operand direction;
 } ForOperands;
@@ -77,7 +78,7 @@ static void compile_for_index(Compiler* compiler, ASTNode* index, ForOperands* l
 
 static ForOperands compile_for_operands(Compiler* compiler, ASTNode* ast, Type type)
 {
-    ForOperands loop = {0};
+    ForOperands loop = {.counter_type = {.kind = TypeUsize}};
     loop.source = compile_expression(compiler, ast->for_statement.array, false);
     loop.source = materialize_operand(compiler, loop.source);
     size_t limit = get_for_limit(&loop, type);
@@ -217,7 +218,7 @@ static Operand emit_range_order(Compiler* compiler, Type type, Operand left, Ope
 
 static Operand compare_range_direction(Compiler* compiler, const ForOperands* loop, Operand target)
 {
-    Type type = loop->numeric_type;
+    Type type = loop->counter_type;
     Operand order = emit_range_order(compiler, type, target, loop->offset);
     Type integer = {.kind = TypeI32};
 
@@ -226,7 +227,7 @@ static Operand compare_range_direction(Compiler* compiler, const ForOperands* lo
 
 static void advance_numeric_range(Compiler* compiler, const ForOperands* loop)
 {
-    Type type = loop->numeric_type;
+    Type type = loop->counter_type;
     Operand next = emit_binary_operator(compiler, TokenPlus, type, loop->offset, loop->increment);
     next.temporary = false;
 
@@ -240,8 +241,13 @@ static void advance_numeric_range(Compiler* compiler, const ForOperands* loop)
 
 static void advance_for(Compiler* compiler, const ForOperands* loop)
 {
-    if (loop->numeric_type.kind != TypeUnknown) {
+    if (loop->stepped) {
         advance_numeric_range(compiler, loop);
+    } else if (loop->range) {
+        TypeKind kind = loop->counter_type.kind;
+        Opcode add = get_width_opcode(kind, OpAddiI64, OpAddiI32, OpAddiI16, OpAddiI8);
+
+        emit_instruction(compiler, add, loop->offset.reg, loop->offset.reg, 1);
     } else {
         advance_offset(compiler, loop->offset, loop->step);
     }
@@ -256,15 +262,15 @@ static void compile_for_backedge(Compiler* compiler, const ForOperands* loop, si
     Operand condition;
     size_t jump;
 
-    if (loop->numeric_type.kind != TypeUnknown) {
+    if (loop->stepped) {
         condition = compare_range_direction(compiler, loop, loop->end);
         jump = emit_jump(compiler, OpBnz, condition.reg);
-    } else if (sizeof(void*) == sizeof(uint64_t)) {
+    } else if (is_64_bit_integer_type(loop->counter_type.kind)) {
         condition = emit_comparison(compiler, OpCmpU64, loop->offset, loop->end);
         jump = emit_jump(compiler, OpBnz, condition.reg);
     } else {
-        condition = emit_numeric_comparison(
-            compiler, TokenEqualEqual, (Type){.kind = TypeUsize}, loop->offset, loop->end);
+        Type type = loop->counter_type;
+        condition = emit_binary_operator(compiler, TokenEqualEqual, type, loop->offset, loop->end);
         jump = emit_condition_jump(compiler, condition);
     }
 
@@ -305,8 +311,8 @@ static void compile_for_body(Compiler* compiler, ASTNode* ast, const ForOperands
 
 static ForOperands compile_range_operands(Compiler* compiler, ASTNode* ast)
 {
-    Type type = {.kind = TypeUsize};
-    ForOperands loop = {.step = 1, .range = true};
+    Type type = {.kind = ast->for_statement.range_kind};
+    ForOperands loop = {.range = true, .counter_type = type};
 
     loop.offset = compile_converted_expression(compiler, ast->for_statement.array, type, false);
     loop.offset = materialize_operand(compiler, loop.offset);
@@ -355,7 +361,7 @@ static Operand compile_range_direction(Compiler* compiler, Type type, Operand st
 
 static ForOperands compile_numeric_range(Compiler* compiler, ASTNode* ast, Type type)
 {
-    ForOperands loop = {.range = true, .numeric_type = type};
+    ForOperands loop = {.range = true, .stepped = true, .counter_type = type};
     Operand source = compile_expression(compiler, ast->for_statement.array, false);
     source = materialize_operand(compiler, source);
 
@@ -372,7 +378,7 @@ static ForOperands compile_numeric_range(Compiler* compiler, ASTNode* ast, Type 
 static ForOperands compile_for_header(Compiler* compiler, ASTNode* ast, Type type, Type* element_type)
 {
     if (ast->for_statement.end) {
-        *element_type = (Type){.kind = TypeUsize};
+        *element_type = (Type){.kind = ast->for_statement.range_kind};
 
         return compile_range_operands(compiler, ast);
     }
@@ -391,13 +397,13 @@ static ForOperands compile_for_header(Compiler* compiler, ASTNode* ast, Type typ
 
 static size_t compile_for_entry(Compiler* compiler, const ForOperands* operands)
 {
-    Type type = {.kind = TypeUsize};
+    Type type = operands->counter_type;
     Operand condition;
 
-    if (operands->numeric_type.kind != TypeUnknown) {
+    if (operands->stepped) {
         condition = compare_range_direction(compiler, operands, operands->end);
     } else {
-        condition = emit_numeric_comparison(compiler, TokenLess, type, operands->offset, operands->end);
+        condition = emit_binary_operator(compiler, TokenLess, type, operands->offset, operands->end);
     }
 
     size_t skip = emit_condition_jump(compiler, condition);

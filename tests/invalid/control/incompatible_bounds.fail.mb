@@ -1,0 +1,3 @@
+for value in i64(-1)..u64(2) {
+    print(value)
+}

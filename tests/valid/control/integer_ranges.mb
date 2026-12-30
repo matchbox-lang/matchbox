@@ -1,0 +1,44 @@
+func check_bounds[T](start: T, stop: T) {
+    var count: usize = 0
+
+    for index, value in start..stop {
+        assert(index == count)
+        assert(value < stop)
+        count += 1
+    }
+
+    assert(count == 3)
+}
+
+test "integer bounds" {
+    check_bounds[i8](-2, 1)
+    check_bounds[i16](-2, 1)
+    check_bounds[i32](-2, 1)
+    check_bounds[i64](-2, 1)
+    check_bounds[isize](-2, 1)
+    check_bounds[u8](252, 255)
+    check_bounds[u16](65532, 65535)
+    check_bounds[u32](4294967292, 4294967295)
+    check_bounds[u64](4294967295, 4294967298)
+    check_bounds[usize](0, 3)
+}
+
+test "inferred bounds" {
+    var sum = 0
+
+    for (value: i32 in -2..2) {
+        sum += value
+    }
+
+    assert(sum == -2)
+
+    for (value: i16 in i8(-1)..u8(3)) {
+        sum += value
+    }
+
+    assert(sum == 0)
+
+    for (value: isize in -2..isize(0)) {
+        assert(value < 0)
+    }
+}

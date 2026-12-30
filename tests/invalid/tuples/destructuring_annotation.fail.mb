@@ -1,0 +1,1 @@
+let first, second: (i32, i32) = (1, 2)

@@ -1,0 +1,18 @@
+let minimum: i32, maximum: i32
+
+minimum = 0
+maximum = 100
+
+assert(minimum == 0)
+assert(maximum == 100)
+
+test "deferred local bindings" {
+    var count: i32, ready: bool
+
+    ready = true
+    count = 1
+    count += 1
+
+    assert(ready)
+    assert(count == 2)
+}

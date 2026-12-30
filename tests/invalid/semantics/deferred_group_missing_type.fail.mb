@@ -1,0 +1,3 @@
+let first, second: i32
+
+first = 1

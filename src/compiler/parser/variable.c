@@ -62,11 +62,9 @@ static BindingType get_binding_type(TokenType type)
     return BindingMutable;
 }
 
-static ASTNode* parse_variable_binding(Parser* parser, Token keyword)
+static ASTNode* parse_variable_binding(Parser* parser, Token keyword, bool is_static)
 {
     BindingType binding_type = get_binding_type(keyword.type);
-
-    consume(parser, parser->current_token.type);
 
     if (is_end_of_file(parser)) {
         return NULL;
@@ -82,6 +80,13 @@ static ASTNode* parse_variable_binding(Parser* parser, Token keyword)
 
     StringObject* id = copy_string_object(token.chars, token.length);
     ASTNode* ast = create_binding_node(token, id, binding_type);
+    ast->binding.is_static = is_static;
+
+    if (parser->current_token.type != TokenComma && !parse_variable_type(parser, ast)) {
+        free_ast_node(ast);
+
+        return NULL;
+    }
 
     return ast;
 }
@@ -97,12 +102,6 @@ static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requ
 
 static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword)
 {
-    if (!parse_variable_type(parser, ast)) {
-        free_ast_node(ast);
-
-        return NULL;
-    }
-
     bool requires_initializer = requires_variable_initializer(ast);
 
     if (requires_initializer && parser->current_token.type != TokenEqual && !is_end_of_file(parser)) {
@@ -128,45 +127,69 @@ static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword
     return ast;
 }
 
-static ASTNode* parse_destructuring_name(Parser* parser, ASTNode* group, Token keyword)
+static void add_group_binding(ASTNode* group, ASTNode* binding)
+{
+    bool wildcard = is_wildcard_token(binding->binding.token);
+
+    if (wildcard && binding->binding.type_id.kind != TypeUnknown) {
+        semantic_error("Cannot annotate a wildcard", binding->binding.token);
+    }
+
+    push_vector_item(&group->compound.statements, binding);
+}
+
+static bool parse_group_binding(Parser* parser, ASTNode* group, Token keyword, bool is_static)
 {
     consume(parser, TokenComma);
 
-    Token token = parser->current_token;
-
-    if (is_end_of_file(parser)) {
-        return NULL;
-    }
-
-    consume(parser, TokenIdentifier);
-
-    StringObject* id = copy_string_object(token.chars, token.length);
-    BindingType binding_type = get_binding_type(keyword.type);
-    ASTNode* binding = create_binding_node(token, id, binding_type);
-
-    push_vector_item(&group->compound.statements, binding);
-
-    return binding;
-}
-
-static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keyword)
-{
-    ASTNode* group = create_compound_node(NULL);
-
-    push_vector_item(&group->compound.statements, first);
-
-    ASTNode* binding = first;
-
-    while (binding && parser->current_token.type == TokenComma) {
-        binding = parse_destructuring_name(parser, group, keyword);
-    }
+    ASTNode* binding = parse_variable_binding(parser, keyword, is_static);
 
     if (!binding) {
+        return false;
+    }
+
+    add_group_binding(group, binding);
+
+    return true;
+}
+
+static bool defer_group_binding(Parser* parser, ASTNode* binding)
+{
+    bool required = binding->binding.type_id.kind == TypeUnknown || requires_variable_initializer(binding);
+
+    if (is_incomplete_variable_value(parser, binding, required)) {
+        return false;
+    }
+
+    if (required) {
+        semantic_token_error("Initializer required for binding ", binding->binding.token);
+    }
+
+    return parse_variable_initializer(parser, binding);
+}
+
+static ASTNode* defer_group(Parser* parser, ASTNode* group)
+{
+    Vector bindings = group->compound.statements;
+    size_t index = 0;
+
+    while (index < bindings.count && defer_group_binding(parser, bindings.data[index])) {
+        index++;
+    }
+
+    if (index != bindings.count) {
         free_ast_node(group);
 
         return NULL;
     }
 
+    group->compound.flatten = true;
+
+    return group;
+}
+
+static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token keyword)
+{
     char name[80];
     Token token = first->binding.token;
     size_t index = parser->destructuring_count++;
@@ -181,7 +204,32 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
     BindingType source_type = binding_type == BindingConstant ? BindingConstant : BindingFixed;
     ASTNode* source = create_binding_node(token, id, source_type);
     source->binding.is_static = first->binding.is_static;
-    source = parse_variable_value(parser, source, keyword);
+
+    return parse_variable_value(parser, source, keyword);
+}
+
+static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keyword)
+{
+    ASTNode* group = create_compound_node(NULL);
+
+    add_group_binding(group, first);
+    bool complete = true;
+
+    while (complete && parser->current_token.type == TokenComma) {
+        complete = parse_group_binding(parser, group, keyword, first->binding.is_static);
+    }
+
+    if (!complete) {
+        free_ast_node(group);
+
+        return NULL;
+    }
+
+    if (parser->current_token.type != TokenEqual) {
+        return defer_group(parser, group);
+    }
+
+    ASTNode* source = parse_destructuring_source(parser, first, keyword);
 
     if (!source) {
         free_ast_node(group);
@@ -203,20 +251,19 @@ ASTNode* parse_binding(Parser* parser)
     }
 
     Token keyword = parser->current_token;
-
     bool variable = keyword.type == TokenKeywordVar || keyword.type == TokenKeywordLet;
 
     if (is_static && !variable) {
         expected_tokens_error(TokenKeywordVar, TokenKeywordLet, keyword);
     }
 
-    ASTNode* ast = parse_variable_binding(parser, keyword);
+    consume(parser, keyword.type);
+
+    ASTNode* ast = parse_variable_binding(parser, keyword, is_static);
 
     if (!ast) {
         return NULL;
     }
-
-    ast->binding.is_static = is_static;
 
     if (parser->current_token.type == TokenComma) {
         return parse_destructuring(parser, ast, keyword);
@@ -288,6 +335,13 @@ bool parse_static_field(Parser* parser, Type* type)
     BindingType kind = readonly ? BindingReadonly : BindingMutable;
     ASTNode* field = create_binding_node(token, id, kind);
     field->binding.is_static = true;
+
+    if (!parse_variable_type(parser, field)) {
+        free_ast_node(field);
+
+        return false;
+    }
+
     field = parse_variable_value(parser, field, token);
 
     if (!field) {

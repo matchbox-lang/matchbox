@@ -1,0 +1,16 @@
+test "mixed tuple annotations" {
+    let number: i64, flag, items: i32[2] = (1, true, [2, 3])
+
+    assert(number + 4294967296 == 4294967297)
+    assert(flag)
+    assert(items[1] == 3)
+}
+
+test "typed array bindings" {
+    const FIRST, SECOND: i32 = [1, 2]
+    var left: i32, right = [FIRST, SECOND]
+
+    right += left
+
+    assert(right == 3)
+}

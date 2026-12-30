@@ -1,0 +1,30 @@
+test "array swap" {
+    var left, right = [1, 2], [3, 4]
+
+    left, right = right, left
+    left[0] += 1
+
+    assert(left[0] == 4)
+    assert(right[0] == 1)
+}
+
+test "nested array swap" {
+    var left, right = ([1, 2], true), ([3, 4], false)
+
+    left, right = right, left
+
+    assert(left[0][0] == 3)
+    assert(right[0][0] == 1)
+    assert(right[1])
+}
+
+test "string swap" {
+    var left, right = "first", "second"
+    left += " value"
+    right += " value"
+
+    left, right = right, left
+
+    assert(left == "second value")
+    assert(right == "first value")
+}

@@ -1,0 +1,11 @@
+test "exclusive access swap" {
+    var first, second = 1, 2
+    var left, right = ^first, ^second
+
+    left, right = right, left
+    left += 10
+    right += 20
+
+    assert(first == 21)
+    assert(second == 12)
+}

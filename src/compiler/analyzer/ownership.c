@@ -418,11 +418,6 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
 
     Type type = get_node_representation(expression);
     size_t count = binding->binding.destructure_count;
-    size_t actual_count = type.kind == TypeTuple ? type.tuple->count : type.array->count;
-
-    if (count != actual_count) {
-        semantic_error("Destructuring element count does not match", binding->binding.token);
-    }
 
     set_reference_origins_from_expression(analyzer, binding, expression);
 

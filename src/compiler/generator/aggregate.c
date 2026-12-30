@@ -99,10 +99,11 @@ bool compile_member(Compiler* compiler, Type type, Operand result, size_t index,
     MemberStorage element = get_member_storage(type, index);
     bool reference = element.reference != RefNone;
     Type representation = get_type_representation(element.type);
+    bool owned = !reference && is_owned_type(representation);
     Operand value;
 
-    if (!reference && is_array_type(representation.kind)) {
-        value = compile_owned_expression(compiler, expression, element.type);
+    if (owned) {
+        value = compile_owned_expression(compiler, expression, representation);
     } else {
         value = compile_converted_expression(compiler, expression, element.type, reference);
     }
@@ -110,7 +111,7 @@ bool compile_member(Compiler* compiler, Type type, Operand result, size_t index,
     emit_operand_mov(compiler, result.reg + element.offset, value);
     release_operand(compiler, value);
 
-    bool needs_owner = !reference && is_inline_aggregate(representation.kind) && is_owned_type(representation);
+    bool needs_owner = owned && is_inline_aggregate(representation.kind);
 
     return !needs_owner || value.owned_members != OwnedMembersNone;
 }

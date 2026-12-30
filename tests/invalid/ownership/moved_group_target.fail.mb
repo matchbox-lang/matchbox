@@ -1,0 +1,4 @@
+var left, right = [1], [2]
+let previous = left
+
+left, right = right, previous

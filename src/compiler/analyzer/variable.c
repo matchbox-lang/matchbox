@@ -232,6 +232,19 @@ static void analyze_assignment_operand(Analyzer* analyzer, ASTNode* ast, Type ty
     analyze_node_as(analyzer, expression, type, reference);
 }
 
+static ValueMember get_assignment_destination(ASTNode* symbol)
+{
+    Type type = get_node_data_type(symbol);
+    ReferenceType reference = get_reference_type(symbol);
+
+    if (is_variable_reference(symbol)) {
+        type = get_reference_target_type(type);
+        reference = RefNone;
+    }
+
+    return (ValueMember){type, reference, 0};
+}
+
 static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol)
 {
     bool reassigns_binding = ast->assignment.operator.type == TokenEqual && is_binding_node(symbol);
@@ -241,17 +254,10 @@ static Type analyze_assignment_expression(Analyzer* analyzer, ASTNode* ast, ASTN
         release_reference_access(analyzer, symbol);
     }
 
-    Type destination_type = get_node_data_type(symbol);
-    ReferenceType reference = get_reference_type(symbol);
+    ValueMember destination = get_assignment_destination(symbol);
+    analyze_assignment_operand(analyzer, ast, destination.type, destination.reference);
 
-    if (variable_reference) {
-        destination_type = get_reference_target_type(destination_type);
-        reference = RefNone;
-    }
-
-    analyze_assignment_operand(analyzer, ast, destination_type, reference);
-
-    return destination_type;
+    return destination.type;
 }
 
 static void validate_assignment_operator(ASTNode* ast, ASTNode* symbol)
@@ -434,21 +440,52 @@ static ASTNode* get_destructuring_target(Analyzer* analyzer, size_t index)
     return analyzer->current_nodes->data[analyzer->next_node + index];
 }
 
-static bool has_target_annotation(ASTNode* target)
-{
-    return !is_none(target) && target->binding.type_id.kind != TypeUnknown;
-}
-
-static bool has_destructuring_annotation(Analyzer* analyzer, size_t count)
+static bool has_assignment_target(Analyzer* analyzer, size_t index, ASTNode* symbol)
 {
     bool found = false;
 
-    for (size_t i = 0; i < count && !found; i++) {
-        ASTNode* target = get_destructuring_target(analyzer, i);
-        found = has_target_annotation(target);
+    for (size_t i = 0; i < index && !found; i++) {
+        ASTNode* previous = get_destructuring_target(analyzer, i);
+        found = previous->type == ASTAssignment && previous->assignment.symbol == symbol;
     }
 
     return found;
+}
+
+static bool prepare_destructuring_target(Analyzer* analyzer, size_t index)
+{
+    ASTNode* target = get_destructuring_target(analyzer, index);
+
+    if (is_none(target)) {
+        return false;
+    }
+
+    if (is_binding_node(target)) {
+        return target->binding.type_id.kind != TypeUnknown;
+    }
+
+    ASTNode* symbol = find_assignment_symbol(analyzer, target);
+
+    if (has_assignment_target(analyzer, index, symbol)) {
+        semantic_token_error("Duplicate assignment target ", target->assignment.token);
+    }
+
+    validate_assignment_target(target, symbol);
+    target->assignment.symbol = symbol;
+
+    return true;
+}
+
+static bool prepare_destructuring_targets(Analyzer* analyzer, size_t count)
+{
+    bool annotated = false;
+
+    for (size_t i = 0; i < count; i++) {
+        bool typed = prepare_destructuring_target(analyzer, i);
+        annotated = annotated || typed;
+    }
+
+    return annotated;
 }
 
 static void apply_destructuring_annotations(Analyzer* analyzer, ASTNode* expression, size_t count)
@@ -506,13 +543,36 @@ static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
     bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
     size_t count = ast->binding.destructure_count;
 
-    if (has_destructuring_annotation(analyzer, count)) {
+    if (prepare_destructuring_targets(analyzer, count)) {
         apply_destructuring_annotations(analyzer, expression, count);
     }
 
     analyzer->aggregate_projection = count && projection;
     analyze_node_as(analyzer, expression, ast->binding.type_id, ast->binding.reference_type);
     analyzer->aggregate_projection = previous;
+}
+
+static void validate_destructuring_source(ASTNode* binding)
+{
+    size_t expected = binding->binding.destructure_count;
+
+    if (!expected) {
+        return;
+    }
+
+    Token token = binding->binding.token;
+    Type type = get_node_representation(binding);
+
+    if (type.kind != TypeTuple && !is_array_type(type.kind)) {
+        const char* name = get_data_type_name(type);
+        fatal_source_error(token.line, token.column, "Destructuring requires a tuple or array, found %s", name);
+    }
+
+    size_t actual = type.kind == TypeTuple ? type.tuple->count : type.array->count;
+
+    if (actual != expected) {
+        fatal_source_error(token.line, token.column, "Expected %zu values for destructuring, found %zu", expected, actual);
+    }
 }
 
 static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool analyzed)
@@ -531,6 +591,7 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     }
 
     resolve_variable_type(ast, expression);
+    validate_destructuring_source(ast);
 
     bool destructured = consume_destructuring_source(analyzer, ast, expression);
 
@@ -540,20 +601,6 @@ static void analyze_variable_initializer(Analyzer* analyzer, ASTNode* ast, bool 
     }
 
     initialize_variable(ast);
-
-    size_t count = ast->binding.destructure_count;
-    Type type = get_node_representation(ast);
-
-    if (!count) {
-        return;
-    }
-
-    bool matches = type.kind == TypeTuple && type.tuple->count == count;
-    matches = matches || (is_array_type(type.kind) && type.array->count == count);
-
-    if (!matches) {
-        semantic_error("Destructuring element count does not match", ast->binding.token);
-    }
 }
 
 static void validate_variable_type(ASTNode* ast)
@@ -583,7 +630,14 @@ static void track_variable_reference(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
 {
-    ASTNode* symbol = find_assignment_symbol(analyzer, ast);
+    bool grouped = ast->assignment.grouped;
+    ASTNode* symbol = grouped ? ast->assignment.symbol : find_assignment_symbol(analyzer, ast);
+
+    // Group targets were checked before their previous values could move into the source
+    if (grouped && is_moved(symbol)) {
+        set_moved_state(symbol, false);
+    }
+
     bool initializes_binding = !is_initialized(symbol);
     bool compound = ast->assignment.operator.type != TokenEqual;
     bool reassigns_reference = !compound && get_reference_type(symbol) != RefNone;
@@ -734,24 +788,28 @@ static ASTNode* resolve_static_field(ASTNode* owner, Token token)
     return field;
 }
 
-ASTNode* resolve_destructuring_target(Analyzer* analyzer, size_t index, ASTNode* value)
+ValueMember resolve_destructuring_target(Analyzer* analyzer, size_t index, ASTNode* value)
 {
     ASTNode* target = get_destructuring_target(analyzer, index);
 
-    if (!has_target_annotation(target)) {
-        return NULL;
+    if (is_none(target)) {
+        return (ValueMember){0};
+    }
+
+    if (target->type == ASTAssignment) {
+        return get_assignment_destination(target->assignment.symbol);
     }
 
     Type* type = &target->binding.type_id;
     resolve_named_type(analyzer, type, &target->binding.reference_type);
 
     if (has_inferred_dimensions(*type) && !infer_literal_dimensions(target, value)) {
-        return NULL;
+        return (ValueMember){0};
     }
 
     resolve_type(analyzer, type);
 
-    return target;
+    return (ValueMember){*type, target->binding.reference_type, 0};
 }
 
 void resolve_type_member(Analyzer* analyzer, ASTNode* ast, Type expected)

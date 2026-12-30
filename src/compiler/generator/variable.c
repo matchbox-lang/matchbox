@@ -1,4 +1,5 @@
 #include "compiler/generator/variable.h"
+#include "common/vector.h"
 #include "compiler/ast/ast.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
@@ -231,6 +232,13 @@ static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Typ
     }
 
     if (!is_allocation_value(type)) {
+        return;
+    }
+
+    // A later REPL statement can capture a previously allocated string in a tuple
+    bool existing_string = compiler->repl_mode && type.kind == TypeString && !replaces_referent;
+
+    if (existing_string && contains_vector_item(&compiler->analyzer.escaping_allocations, symbol)) {
         return;
     }
 

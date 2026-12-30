@@ -436,17 +436,17 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
 
 static bool merge_array_annotation(Analyzer* analyzer, size_t index, ASTNode* value, Type* element)
 {
-    ASTNode* target = resolve_destructuring_target(analyzer, index, value);
+    ValueMember target = resolve_destructuring_target(analyzer, index, value);
 
-    if (!target) {
+    if (target.type.kind == TypeUnknown) {
         return true;
     }
 
-    if (element->kind != TypeUnknown && !types_equal(*element, target->binding.type_id)) {
+    if (element->kind != TypeUnknown && !types_equal(*element, target.type)) {
         return false;
     }
 
-    *element = target->binding.type_id;
+    *element = target.type;
 
     return true;
 }

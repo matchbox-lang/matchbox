@@ -12,6 +12,7 @@
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
+#include "compiler/lexer/token.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
@@ -942,38 +943,34 @@ StringView get_tuple_literal_field_name(const ASTNode* ast, size_t index)
     return *(StringView*)ast->tuple.field_names.data[index];
 }
 
-static bool initialize_destructured_wildcard(ASTNode* group, ASTNode* binding)
+static ASTNode* create_destructured_target(ASTNode* node, Token source, Token operator, size_t position)
 {
-    Token token = binding->binding.token;
-    bool wildcard = token.length == 1 && token.chars[0] == '_';
+    bool assignment = node->type == ASTIdentifier;
+    Token token = assignment ? node->identifier.token : node->binding.token;
 
-    if (!wildcard) {
-        return false;
+    if (is_wildcard_token(token)) {
+        free_ast_node(node);
+
+        return create_ast_node(ASTNone);
     }
 
-    free_ast_node(binding);
-
-    ASTNode* skipped = create_ast_node(ASTNone);
-
-    push_vector_item(&group->compound.statements, skipped);
-
-    return true;
-}
-
-static void initialize_destructured_binding(ASTNode* group, ASTNode* source, ASTNode* binding, size_t position)
-{
-    if (initialize_destructured_wildcard(group, binding)) {
-        return;
-    }
-
-    Token token = source->binding.token;
-    ASTNode* target = create_identifier_node(token);
+    ASTNode* target = create_identifier_node(source);
     ASTNode* index = create_integer_node(token, position, (Type){.kind = TypeUsize});
-    binding->binding.is_static = source->binding.is_static;
-    binding->binding.expr = create_index_node(binding->binding.token, target, index);
+    ASTNode* value = create_index_node(token, target, index);
 
-    wrap_destructured_constant(binding, token);
-    push_vector_item(&group->compound.statements, binding);
+    if (assignment) {
+        free_ast_node(node);
+
+        ASTNode* destination = create_assignment_node(operator, token, value);
+        destination->assignment.grouped = true;
+
+        return destination;
+    }
+
+    node->binding.expr = value;
+    wrap_destructured_constant(node, source);
+
+    return node;
 }
 
 bool has_variadic_parameter(const Vector* params)
@@ -987,7 +984,7 @@ bool has_variadic_parameter(const Vector* params)
     return last->parameter.variadic;
 }
 
-void initialize_destructuring(ASTNode* group, ASTNode* source)
+void initialize_destructuring(ASTNode* group, ASTNode* source, Token operator)
 {
     Vector bindings = group->compound.statements;
     size_t count = bindings.count;
@@ -999,7 +996,8 @@ void initialize_destructuring(ASTNode* group, ASTNode* source)
     push_vector_item(&group->compound.statements, source);
 
     for (size_t i = 0; i < count; i++) {
-        initialize_destructured_binding(group, source, bindings.data[i], i);
+        ASTNode* target = create_destructured_target(bindings.data[i], source->binding.token, operator, i);
+        push_vector_item(&group->compound.statements, target);
     }
 
     free_vector(&bindings);

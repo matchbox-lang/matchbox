@@ -357,12 +357,12 @@ void apply_tuple_annotations(Analyzer* analyzer, ASTNode* tuple, size_t count)
 
     for (size_t i = 0; i < count; i++) {
         ASTNode* value = tuple->tuple.elements.data[i];
-        ASTNode* target = resolve_destructuring_target(analyzer, i, value);
+        ValueMember target = resolve_destructuring_target(analyzer, i, value);
 
         TupleElement* field = &context->elements[i];
         field->name = get_tuple_literal_field_name(tuple, i);
-        field->type = target ? target->binding.type_id : (Type){.kind = TypeUnknown};
-        field->reference = target ? target->binding.reference_type : RefNone;
+        field->type = target.type;
+        field->reference = target.reference;
     }
 
     resolve_tuple_fields(context);

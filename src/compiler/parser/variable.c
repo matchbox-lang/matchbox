@@ -208,7 +208,7 @@ static ASTNode* parse_group_initializer(Parser* parser)
     return parse_tuple_tail(parser, first, token, (StringView){0});
 }
 
-static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token keyword)
+static ASTNode* parse_destructuring_source(Parser* parser, Token token, Token keyword, bool is_static)
 {
     ASTNode* initializer = parse_group_initializer(parser);
 
@@ -217,7 +217,6 @@ static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token
     }
 
     char name[80];
-    Token token = first->binding.token;
     size_t index = parser->destructuring_count++;
 
     snprintf(name, sizeof(name), "$destructure_%" PRIu64, (uint64_t)index);
@@ -226,13 +225,28 @@ static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token
     StringObject* id = copy_string_object(name, length);
     token.chars = id->chars;
     token.length = id->length;
-    BindingType binding_type = first->binding.binding_type;
-    BindingType source_type = binding_type == BindingConstant ? BindingConstant : BindingFixed;
+    BindingType source_type = keyword.type == TokenKeywordConst ? BindingConstant : BindingFixed;
     ASTNode* source = create_binding_node(token, id, source_type);
-    source->binding.is_static = first->binding.is_static;
+    source->binding.is_static = is_static;
     source->binding.expr = initializer;
 
     return finish_variable_value(source, keyword);
+}
+
+static ASTNode* finish_destructuring(Parser* parser, ASTNode* group, Token first, Token keyword, bool is_static)
+{
+    Token operator = parser->current_token;
+    ASTNode* source = parse_destructuring_source(parser, first, keyword, is_static);
+
+    if (!source) {
+        free_ast_node(group);
+
+        return NULL;
+    }
+
+    initialize_destructuring(group, source, operator);
+
+    return group;
 }
 
 static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keyword)
@@ -256,17 +270,7 @@ static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keywor
         return defer_group(parser, group);
     }
 
-    ASTNode* source = parse_destructuring_source(parser, first, keyword);
-
-    if (!source) {
-        free_ast_node(group);
-
-        return NULL;
-    }
-
-    initialize_destructuring(group, source);
-
-    return group;
+    return finish_destructuring(parser, group, first->binding.token, keyword, first->binding.is_static);
 }
 
 ASTNode* parse_binding(Parser* parser)
@@ -330,6 +334,48 @@ ASTNode* parse_identifier(Parser* parser)
     }
 
     return create_identifier_node(parser->previous_token);
+}
+
+static bool parse_assignment_target(Parser* parser, ASTNode* group)
+{
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    Token token = parser->current_token;
+    consume(parser, TokenIdentifier);
+
+    ASTNode* target = create_identifier_node(token);
+    push_vector_item(&group->compound.statements, target);
+
+    return true;
+}
+
+ASTNode* parse_identifier_statement(Parser* parser)
+{
+    Lexer lexer = parser->lexer;
+    Token next = scan_token(&lexer);
+
+    if (next.type != TokenComma) {
+        return parse_expression(parser);
+    }
+
+    Token first = parser->current_token;
+    ASTNode* group = create_compound_node(NULL);
+    bool complete = parse_assignment_target(parser, group);
+
+    while (complete && parser->current_token.type == TokenComma) {
+        consume(parser, TokenComma);
+        complete = parse_assignment_target(parser, group);
+    }
+
+    if (!complete || is_end_of_file(parser)) {
+        free_ast_node(group);
+
+        return NULL;
+    }
+
+    return finish_destructuring(parser, group, first, parser->current_token, false);
 }
 
 bool parse_static_field(Parser* parser, Type* type)

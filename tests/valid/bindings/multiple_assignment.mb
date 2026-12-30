@@ -1,0 +1,38 @@
+let minimum: i32, maximum: i32
+
+minimum, maximum = 0, 100
+
+assert(minimum == 0)
+assert(maximum == 100)
+
+test "simultaneous assignment" {
+    var a, b = 1, 2
+
+    a, b = b, a
+
+    assert(a == 2)
+    assert(b == 1)
+
+    a, b = b, a + b
+
+    assert(a == 1)
+    assert(b == 3)
+}
+
+test "aggregate assignment" {
+    var red: u8, green: u8
+
+    red, green = (255, 128)
+
+    assert(red == 255)
+    assert(green == 128)
+
+    red, green = [64, 32]
+
+    assert(red == 64)
+    assert(green == 32)
+
+    _, green, _ = 1, 200, 3
+
+    assert(green == 200)
+}

@@ -1,6 +1,6 @@
-type Integer = i32 | i64
+type Int = i32 | i64
 
-func make[T: Integer]() -> T {
+func make[T: Int]() -> T {
     return 1
 }
 

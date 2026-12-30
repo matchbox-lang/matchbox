@@ -1,4 +1,4 @@
-alias Integer = i32
+alias Int = i32
 
-func process(value: Integer) {}
+func process(value: Int) {}
 func process(value: i32) {}

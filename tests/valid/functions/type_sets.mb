@@ -1,8 +1,8 @@
-type Number = Integer | Float
-type Integer = i32 | i64
+type Number = Int | Float
+type Int = i32 | i64
 type Float = f32 | f64
 
-func category[T: Integer](value: T) -> i32 {
+func category[T: Int](value: T) -> i32 {
     return 1
 }
 

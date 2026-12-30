@@ -1,5 +1,5 @@
 alias Identity[T] = T
-alias Integer = i32
+alias Int = i32
 alias Later = u64
 alias Wide = Later
 
@@ -10,9 +10,9 @@ func convert[T](value: T) -> i64 {
 }
 
 test "type alias constructors" {
-    const NARROWED = Integer(4294967297)
+    const NARROWED = Int(4294967297)
     
-    let value = Integer(100)
+    let value = Int(100)
     let maximum = Wide(18446744073709551615)
     let floating = Identity[f64](value)
     let converted = convert(value)
@@ -25,9 +25,9 @@ test "type alias constructors" {
 }
 
 test "local alias constructor" {
-    alias Integer = f64
+    alias Int = f64
 
-    let value = Integer(2.5)
+    let value = Int(2.5)
 
     assert(value == 2.5)
 }

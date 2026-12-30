@@ -1,20 +1,20 @@
 alias Forward = Later
-alias Integer = i32
-alias Later = Integer
+alias Int = i32
+alias Later = Int
 alias Matrix = Vector[3]
 alias Vector = f64[3]
 
-func process(value: Integer) -> Forward {
+func process(value: Int) -> Forward {
     return value
 }
 
 test "type aliases share underlying types" {
-    let a: Integer = 10
+    let a: Int = 10
     let b: i32 = a
     let vector: Vector = [1, 2, 3]
     let matrix: Matrix = [[1, 2, 3], [4, 5, 6], [7, 8, 9]]
     let b_values = [1, 2, 3]
-    let view: &Integer[] = &b_values
+    let view: &Int[] = &b_values
 
     let processed = process(b)
 

@@ -1,1 +1,1 @@
-alias Integer: i32
+alias Int: i32

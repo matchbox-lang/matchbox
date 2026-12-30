@@ -1,4 +1,4 @@
-type Integer = i32
+type Int = i32
 
-let value: Integer = 1
+let value: Int = 1
 let result = abs(value)

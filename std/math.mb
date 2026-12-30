@@ -152,11 +152,11 @@ func lerp(a: f64, b: f64, t: f64) -> f64 {
     return a + (b - a) * t
 }
 
-func max[T: Integer](a: T, b: T) -> T {
+func max[T: Int](a: T, b: T) -> T {
     return if (a > b) a else b
 }
 
-func max[T: Integer](first: T, ...rest: T) -> T {
+func max[T: Int](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {
@@ -210,11 +210,11 @@ func max[T: Float](first: T, ...rest: T) -> T {
     return result
 }
 
-func min[T: Integer](a: T, b: T) -> T {
+func min[T: Int](a: T, b: T) -> T {
     return if (a < b) a else b
 }
 
-func min[T: Integer](first: T, ...rest: T) -> T {
+func min[T: Int](first: T, ...rest: T) -> T {
     var result = first
 
     for value in rest {

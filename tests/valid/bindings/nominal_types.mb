@@ -1,5 +1,5 @@
 type Float = f32
-type Integer = i32
+type Int = i32
 type UserId = u64
 
 alias Id = UserId
@@ -19,13 +19,13 @@ func kind(value: u64) -> i32 {
 test "nominal scalars" {
     const ID: UserId = 42
     
-    let integer: Integer = 3
+    let integer: Int = 3
     let floating: Float = 2.5
     let id: Id = identity(ID)
     let next: UserId = id + 1
     let raw = u64(next)
     let converted = UserId(raw)
-    let narrow = Integer(converted)
+    let narrow = Int(converted)
 
     assert(kind(id) == 1)
     assert(kind(raw) == 2)

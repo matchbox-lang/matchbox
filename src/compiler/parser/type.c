@@ -145,14 +145,16 @@ static bool parse_type_declaration_definition(Parser* parser, ASTNode* ast)
 {
     consume(parser, TokenIdentifier);
 
-    if (!parse_generic_type_names(parser, &ast->type_declaration.bindings.names, NULL)) {
+    GenericBindings* bindings = &ast->type_declaration.bindings;
+    GenericBindings* parent = parser->generic_bindings;
+    bindings->parent = parent;
+    parser->generic_bindings = bindings;
+
+    if (!parse_generic_names(parser, ast->type_declaration.nominal)) {
+        parser->generic_bindings = parent;
+
         return false;
     }
-
-    GenericBindings* parent = parser->generic_bindings;
-
-    ast->type_declaration.bindings.parent = parent;
-    parser->generic_bindings = &ast->type_declaration.bindings;
 
     bool enumeration = ast->type == ASTEnumDeclaration;
     bool complete = enumeration ? parse_enum(parser, ast) : parse_type_declaration_target(parser, ast);

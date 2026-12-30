@@ -234,7 +234,7 @@ static bool parse_function_signature(Parser* parser, ASTNode* ast, Vector* types
 
     parser->generic_bindings = &ast->function_definition.generics->bindings;
 
-    if (!parse_generic_names(parser, ast) || !parse_parameter_list(parser, ast)) {
+    if (!parse_generic_names(parser, true) || !parse_parameter_list(parser, ast)) {
         return false;
     }
 

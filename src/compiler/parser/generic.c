@@ -89,7 +89,7 @@ static bool parse_type_argument(Parser* parser, Vector* types)
     return true;
 }
 
-static void record_constraint(Parser* parser, Vector* constraints, size_t index)
+static void record_constraint(Parser* parser, size_t index)
 {
     if (parser->generic_bindings->arguments.count) {
         return;
@@ -98,16 +98,19 @@ static void record_constraint(Parser* parser, Vector* constraints, size_t index)
     GenericConstraint* constraint = allocate_zeroed_memory(1, sizeof(GenericConstraint));
     constraint->name = parser->previous_token;
 
+    Vector* constraints = &parser->generic_bindings->constraints;
+
     resize_vector(constraints, index + 1);
     set_vector_at(constraints, index, constraint);
 }
 
-static bool parse_generic_name(Parser* parser, Vector* names, Vector* constraints)
+static void parse_generic_name(Parser* parser, bool allow_constraints)
 {
     Token token = parser->current_token;
 
     consume(parser, TokenIdentifier);
 
+    Vector* names = &parser->generic_bindings->names;
     size_t index = find_token_name(names, token);
 
     if (index < names->count) {
@@ -116,10 +119,10 @@ static bool parse_generic_name(Parser* parser, Vector* names, Vector* constraint
 
     append_token_name(names, token);
 
-    if (constraints && parser->current_token.type == TokenColon) {
+    if (allow_constraints && parser->current_token.type == TokenColon) {
         consume(parser, TokenColon);
         consume_identifier(parser);
-        record_constraint(parser, constraints, index);
+        record_constraint(parser, index);
     }
 
     if (parser->current_token.type == TokenComma) {
@@ -127,8 +130,6 @@ static bool parse_generic_name(Parser* parser, Vector* names, Vector* constraint
     } else if (parser->current_token.type != TokenRsquare) {
         expected_tokens_error(TokenComma, TokenRsquare, parser->current_token);
     }
-
-    return true;
 }
 
 bool is_type_argument_list(Parser* parser)
@@ -150,14 +151,7 @@ bool is_type_argument_list(Parser* parser)
     return !depth && token.type == TokenLparen;
 }
 
-bool parse_generic_names(Parser* parser, ASTNode* ast)
-{
-    GenericFunction* function = ast->function_definition.generics;
-
-    return parse_generic_type_names(parser, &function->bindings.names, &function->constraints);
-}
-
-bool parse_generic_type_names(Parser* parser, Vector* names, Vector* constraints)
+bool parse_generic_names(Parser* parser, bool allow_constraints)
 {
     if (parser->current_token.type != TokenLsquare) {
         return true;
@@ -170,7 +164,7 @@ bool parse_generic_type_names(Parser* parser, Vector* names, Vector* constraints
     }
 
     while (!is_end_of_file(parser) && parser->current_token.type != TokenRsquare) {
-        parse_generic_name(parser, names, constraints);
+        parse_generic_name(parser, allow_constraints);
     }
 
     if (is_end_of_file(parser)) {

@@ -18,7 +18,7 @@
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
 
-static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arguments);
+static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arguments, Token token);
 
 static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
 {
@@ -43,7 +43,7 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
     }
 }
 
-static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source, Vector* arguments)
+static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source, Vector* arguments, Token token)
 {
     EnumType* result = create_enum_type(source->count);
     push_vector_item(&analyzer->aggregate_types, result);
@@ -51,7 +51,7 @@ static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source
     for (size_t i = 0; i < source->count; i++) {
         result->variants[i] = source->variants[i];
         ValueMember* member = &result->variants[i].payload;
-        member->type = substitute_type_arguments(analyzer, member->type, arguments);
+        member->type = substitute_type_arguments(analyzer, member->type, arguments, token);
         resolve_named_type(analyzer, &member->type, &member->reference);
     }
 
@@ -60,13 +60,14 @@ static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source
     return (Type){.kind = TypeEnum, .enumeration = result};
 }
 
-static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
+static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments, Token token)
 {
     TupleType* tuple = create_tuple_type(type.tuple->count);
 
     for (size_t i = 0; i < tuple->count; i++) {
         tuple->elements[i] = type.tuple->elements[i];
-        tuple->elements[i].type = substitute_type_arguments(analyzer, tuple->elements[i].type, arguments);
+        Type element = tuple->elements[i].type;
+        tuple->elements[i].type = substitute_type_arguments(analyzer, element, arguments, token);
 
         resolve_named_type(analyzer, &tuple->elements[i].type, &tuple->elements[i].reference);
     }
@@ -91,7 +92,7 @@ static Type resolve_nominal_reference(Analyzer* analyzer, Type type)
     return type;
 }
 
-static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* nominal, Vector* arguments)
+static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* nominal, Vector* arguments, Token token)
 {
     if (!nominal->argument_count || !arguments->count) {
         return (Type){.kind = TypeNominal, .nominal = nominal};
@@ -103,12 +104,13 @@ static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* 
 
     for (size_t i = 0; i < nominal->argument_count; i++) {
         Type* argument = allocate_memory(sizeof(Type));
-        *argument = substitute_type_arguments(analyzer, nominal->arguments[i], arguments);
+        *argument = substitute_type_arguments(analyzer, nominal->arguments[i], arguments, token);
 
+        validate_type_constraint(nominal->declaration->constraints, i, *argument, token);
         push_vector_item(&substituted, argument);
     }
 
-    Type representation = substitute_type_arguments(analyzer, nominal->underlying, arguments);
+    Type representation = substitute_type_arguments(analyzer, nominal->underlying, arguments, token);
     Type type = get_nominal_type(&analyzer->nominal_types, nominal->declaration, representation, &substituted);
 
     free_type_argument_vector(&substituted);
@@ -116,10 +118,10 @@ static Type substitute_nominal_arguments(Analyzer* analyzer, const NominalType* 
     return resolve_nominal_reference(analyzer, type);
 }
 
-static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arguments)
+static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arguments, Token token)
 {
     if (type.kind == TypeNominal) {
-        return substitute_nominal_arguments(analyzer, type.nominal, arguments);
+        return substitute_nominal_arguments(analyzer, type.nominal, arguments, token);
     }
 
     if (type.kind == TypeGeneric && type.generic_index < arguments->count) {
@@ -127,18 +129,18 @@ static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arg
     }
 
     if (arguments->count && type.kind == TypeEnum) {
-        return substitute_enum_arguments(analyzer, type.enumeration, arguments);
+        return substitute_enum_arguments(analyzer, type.enumeration, arguments, token);
     }
 
     if (arguments->count && type.kind == TypeTuple) {
-        return substitute_tuple_type_arguments(analyzer, type, arguments);
+        return substitute_tuple_type_arguments(analyzer, type, arguments, token);
     }
 
     if (!arguments->count || !is_contiguous_type(type.kind) || type.kind == TypeStringSlice) {
         return type;
     }
 
-    Type element = substitute_type_arguments(analyzer, type.array->element_type, arguments);
+    Type element = substitute_type_arguments(analyzer, type.array->element_type, arguments, token);
 
     if (element.kind == TypeVoid) {
         fatal_error("Invalid array element type");
@@ -288,7 +290,7 @@ static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, Ty
     analyze_constructor_arguments(analyzer, ast, pattern);
     infer_constructor_type_arguments(ast, pattern, count, &inferred);
 
-    Type destination = substitute_type_arguments(analyzer, type, &inferred);
+    Type destination = substitute_type_arguments(analyzer, type, &inferred, ast->function_call.token);
 
     free_type_argument_vector(&inferred);
 
@@ -386,7 +388,8 @@ bool matches_variant_type(Analyzer* analyzer, ASTNode* owner, Type actual)
 
     Vector arguments;
     bool inferred = infer_nominal_arguments(type, actual, count, &arguments);
-    Type resolved = inferred ? substitute_type_arguments(analyzer, type, &arguments) : type;
+    Token token = owner->type_declaration.token;
+    Type resolved = inferred ? substitute_type_arguments(analyzer, type, &arguments, token) : type;
     free_type_argument_vector(&arguments);
 
     return inferred && types_equal(resolved, actual);
@@ -415,7 +418,7 @@ Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* argu
     Type type = declaration->type_declaration.type_id;
 
     if (arguments->count == count) {
-        return substitute_type_arguments(analyzer, type, arguments);
+        return substitute_type_arguments(analyzer, type, arguments, ast->function_call.token);
     }
 
     Type pattern = get_type_representation(type);
@@ -447,7 +450,7 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
 
     resolve_named_type_arguments(analyzer, &parser, named, declaration, &arguments);
     resolve_type_declaration(analyzer, declaration);
-    *type = substitute_type_arguments(analyzer, declaration->type_declaration.type_id, &arguments);
+    *type = substitute_type_arguments(analyzer, declaration->type_declaration.type_id, &arguments, named->token);
 
     resolve_named_type_reference(declaration, *type, reference, named->token);
 
@@ -470,6 +473,8 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
     ast->type_declaration.resolving = true;
     analyzer->current_scope = ast->type_declaration.scope;
 
+    resolve_generic_constraints(analyzer, &ast->type_declaration.bindings.constraints);
+
     Vector* members = &ast->type_declaration.terms;
 
     if (ast->type == ASTEnumDeclaration) {
@@ -491,7 +496,7 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
             ast->type_declaration.type_id,
             ast->type_declaration.reference_type,
             ast->type_declaration.id->chars, count,
-            ast->type_declaration.is_block
+            ast->type_declaration.is_block, &ast->type_declaration.bindings.constraints
         );
         
         ast->type_declaration.type_id = resolve_nominal_reference(analyzer, ast->type_declaration.type_id);
@@ -531,7 +536,7 @@ Type specialize_variant(Analyzer* analyzer, ASTNode* ast, ASTNode* owner, Type p
     }
 
     if (explicit == count) {
-        return substitute_type_arguments(analyzer, type, &ast->function_call.type_args);
+        return substitute_type_arguments(analyzer, type, &ast->function_call.type_args, token);
     }
 
     if (!explicit && matches_variant_type(analyzer, owner, expected)) {

@@ -394,6 +394,11 @@ static bool is_concrete_type_argument(Type* type)
     return value && representation.kind != TypeGeneric;
 }
 
+static bool satisfies_constraint(const GenericConstraint* constraint, Type type)
+{
+    return !constraint || type_set_contains(&constraint->declaration->type_declaration.terms, type);
+}
+
 static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, size_t index, Token** uninferred)
 {
     Type* type = types->data[index];
@@ -402,10 +407,10 @@ static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, s
         *uninferred = candidate->function_definition.generics->bindings.names.data[index];
     }
 
-    Vector* constraints = &candidate->function_definition.generics->constraints;
+    Vector* constraints = &candidate->function_definition.generics->bindings.constraints;
     GenericConstraint* constraint = get_vector_at(constraints, index);
 
-    if (constraint && !type_set_contains(&constraint->declaration->type_declaration.terms, *type)) {
+    if (!satisfies_constraint(constraint, *type)) {
         return false;
     }
 
@@ -621,24 +626,14 @@ ASTNode* prepare_generic_candidate(Analyzer* analyzer, ASTNode* caller, ASTNode*
     return specialization;
 }
 
-static void resolve_constraint(Analyzer* analyzer, GenericConstraint* constraint)
-{
-    if (constraint) {
-        constraint->declaration = resolve_type_set(analyzer, constraint->name);
-    }
-}
-
 void register_generic_function(Analyzer* analyzer, ASTNode* ast)
 {
     Scope* parameters = create_scope(NULL);
     Vector* params = &ast->function_definition.params;
     bool has_default = false;
     bool defer_defaults = has_named_generic_parameter(ast);
-    Vector* constraints = &ast->function_definition.generics->constraints;
 
-    for (size_t i = 0; i < constraints->count; i++) {
-        resolve_constraint(analyzer, constraints->data[i]);
-    }
+    resolve_generic_constraints(analyzer, &ast->function_definition.generics->bindings.constraints);
 
     for (size_t i = 0; i < params->count; i++) {
         ASTNode* parameter = params->data[i];
@@ -653,4 +648,38 @@ void register_generic_function(Analyzer* analyzer, ASTNode* ast)
     Scope* declaration_scope = copy_scope_chain(analyzer->current_scope);
 
     ast->function_definition.generics->declaration_scope = declaration_scope;
+}
+
+static void resolve_constraint(Analyzer* analyzer, GenericConstraint* constraint)
+{
+    if (constraint) {
+        constraint->declaration = resolve_type_set(analyzer, constraint->name);
+    }
+}
+
+void resolve_generic_constraints(Analyzer* analyzer, const Vector* constraints)
+{
+    for (size_t i = 0; i < constraints->count; i++) {
+        resolve_constraint(analyzer, constraints->data[i]);
+    }
+}
+
+void validate_type_constraint(const Vector* constraints, size_t index, Type argument, Token token)
+{
+    GenericConstraint* constraint = get_vector_at(constraints, index);
+
+    if (satisfies_constraint(constraint, argument)) {
+        return;
+    }
+
+    Vector unbound = {0};
+
+    if (has_unbound_type_argument(argument, &unbound)) {
+        return;
+    }
+
+    const char* name = get_data_type_name(argument);
+    const char* set = constraint->declaration->type_declaration.id->chars;
+
+    fatal_source_error(token.line, token.column, "Type %s does not satisfy constraint %s", name, set);
 }

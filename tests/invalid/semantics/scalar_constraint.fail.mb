@@ -1,0 +1,4 @@
+type Number = i32 | f64
+type Scalar[T: Number] = T
+
+let invalid = Scalar(true)

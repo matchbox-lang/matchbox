@@ -1,0 +1,3 @@
+use range
+
+let bounds = Range("a", "z", "b")

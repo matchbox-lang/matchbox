@@ -1,0 +1,7 @@
+type Number = i32 | f64
+type Box[T: Number] { value: T }
+type Wrapper[T] { box: Box[T] }
+
+func invalid(item: Wrapper[bool]) {
+    print(item)
+}

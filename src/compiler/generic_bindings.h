@@ -9,6 +9,7 @@ typedef struct GenericBindings
     struct GenericBindings* parent;
     Vector names;
     Vector arguments;
+    Vector constraints;
 } GenericBindings;
 
 Type get_generic_argument_type(const GenericBindings* bindings, size_t index);

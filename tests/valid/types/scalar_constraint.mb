@@ -1,0 +1,10 @@
+type Number = i32 | f64
+type Scalar[T: Number] = T
+
+test "scalar constraint" {
+    let decimal = Scalar[f64](2.5)
+    let integer = Scalar(5)
+
+    assert(decimal == Scalar(f64(2.5)))
+    assert(integer == Scalar[i32](5))
+}

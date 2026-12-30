@@ -12,7 +12,6 @@ typedef struct GenericConstraint
 struct GenericFunction
 {
     GenericBindings bindings;
-    Vector constraints;
     Token source;
     ASTNode* template;
     ASTNode* specializations;

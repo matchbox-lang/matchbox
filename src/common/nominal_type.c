@@ -29,10 +29,11 @@ static void resolve_nominal_reference_type(NominalType* nominal, ReferenceType r
 }
 
 Type add_nominal_type(Vector* types, Type representation, ReferenceType reference, const char* name,
-    size_t argument_count, bool is_block)
+    size_t argument_count, bool is_block, const Vector* constraints)
 {
     NominalType* nominal = allocate_nominal_type(types, representation, name, argument_count);
     nominal->declaration = nominal;
+    nominal->constraints = constraints;
     nominal->is_block = is_block;
 
     resolve_nominal_reference_type(nominal, reference);

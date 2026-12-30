@@ -77,7 +77,7 @@ static void free_function_generics(GenericFunction* generics)
     }
 
     free_vector_items(&generics->bindings.names);
-    free_vector_items(&generics->constraints);
+    free_vector_items(&generics->bindings.constraints);
     free_type_argument_vector(&generics->bindings.arguments);
     free_ast_node(generics->specializations);
     free_scope_chain(generics->declaration_scope);
@@ -777,6 +777,7 @@ void free_ast_node(ASTNode* ast)
             free_ast_node_vector(&ast->type_declaration.variants);
             free_type_dimensions(ast->type_declaration.type_id);
             free_type_argument_vector(&ast->type_declaration.terms);
+            free_vector_items(&ast->type_declaration.bindings.constraints);
             free_vector_items(&ast->type_declaration.bindings.names);
             free_vector(&ast->type_declaration.bindings.arguments);
             free_string_object(ast->type_declaration.id);
@@ -871,13 +872,13 @@ bool function_accepts_argument_count(const ASTNode* function, size_t count)
 
 static bool constraints_equal(const GenericFunction* left, const GenericFunction* right)
 {
-    size_t count = left ? left->constraints.count : 0;
-    size_t other_count = right ? right->constraints.count : 0;
+    size_t count = left ? left->bindings.constraints.count : 0;
+    size_t other_count = right ? right->bindings.constraints.count : 0;
     bool equal = count == other_count;
 
     for (size_t i = 0; i < count && equal; i++) {
-        GenericConstraint* a = left->constraints.data[i];
-        GenericConstraint* b = right->constraints.data[i];
+        GenericConstraint* a = left->bindings.constraints.data[i];
+        GenericConstraint* b = right->bindings.constraints.data[i];
         equal = a == b || (a && b && a->declaration == b->declaration);
     }
 

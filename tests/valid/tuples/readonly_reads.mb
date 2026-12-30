@@ -1,9 +1,9 @@
-type Frozen[T] = (readonly value: T)
+use frozen
 
 test "readonly reads" {
-    let frozen = Frozen([1, 2, 3])
-    let view: &i32[] = frozen.value
+    let arr = Frozen([1, 2, 3])
+    let view: &i32[] = arr.value
 
     assert(view[0] == 1)
-    assert(frozen.value[1] == 2)
+    assert(arr.value[1] == 2)
 }

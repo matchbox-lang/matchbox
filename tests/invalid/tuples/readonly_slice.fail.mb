@@ -1,4 +1,4 @@
-type Frozen[T] = (readonly value: T)
+use frozen
 
-let frozen = Frozen([1, 2, 3])
-let view: ^i32[] = frozen.value
+let arr = Frozen([1, 2, 3])
+let view: ^i32[] = arr.value

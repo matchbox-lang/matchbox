@@ -1,7 +1,8 @@
-type Frozen[T] = (readonly value: T)
-type Type[T] = T
+use frozen
 
 alias Number[T] = T
+
+type Type[T] = T
 
 test "infer constructor types" {
     let arr = Frozen([1, 2, 3])

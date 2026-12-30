@@ -367,11 +367,8 @@ static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool compoun
         return;
     }
 
-    ast->array.type_id = find_array_type(&analyzer->array_types, element, count);
-
-    if (ast->array.type_id.kind == TypeUnknown) {
-        ast->array.type_id = add_array_type(&analyzer->array_types, element, count);
-    }
+    ast->array.type_id = element;
+    resolve_array_dimension(analyzer, &ast->array.type_id, count, false);
 }
 
 void analyze_array(Analyzer* analyzer, ASTNode* ast)
@@ -437,23 +434,72 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
     validate_array_element(analyzer, element, expected, token, copies_arrays);
 }
 
-bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
+static bool merge_array_annotation(Analyzer* analyzer, size_t index, ASTNode* value, Type* element)
 {
-    Type type = ast->binding.type_id;
-    Type type_base = get_type_representation(type);
+    ASTNode* target = resolve_destructuring_target(analyzer, index, value);
 
-    if (type_base.kind != TypeArray || !type_base.array->dimensions) {
+    if (!target) {
+        return true;
+    }
+
+    if (element->kind != TypeUnknown && !types_equal(*element, target->binding.type_id)) {
         return false;
     }
 
-    Vector* dimensions = type_base.array->dimensions;
+    *element = target->binding.type_id;
+
+    return true;
+}
+
+void apply_array_annotations(Analyzer* analyzer, ASTNode* array, size_t count)
+{
+    Vector elements = array->array.elements;
+    bool inferred = !array->array.fill && array->array.type_id.kind == TypeUnknown;
+
+    if (!inferred || elements.count != count) {
+        return;
+    }
+
+    Type element = {.kind = TypeUnknown};
+    size_t index = 0;
+
+    while (index < count && merge_array_annotation(analyzer, index, elements.data[index], &element)) {
+        index++;
+    }
+
+    if (index != count || element.kind == TypeUnknown) {
+        return;
+    }
+
+    array->array.type_id = element;
+    resolve_array_dimension(analyzer, &array->array.type_id, count, false);
+}
+
+static size_t inferred_dimension_depth(Vector* dimensions)
+{
     size_t depth = dimensions->count;
 
     while (depth && dimensions->data[depth - 1]) {
         depth--;
     }
 
-    if (!depth) {
+    return depth;
+}
+
+bool infer_literal_dimensions(ASTNode* binding, ASTNode* initializer)
+{
+    Type type = get_type_representation(binding->binding.type_id);
+    Vector* dimensions = type.array->dimensions;
+    size_t depth = inferred_dimension_depth(dimensions);
+
+    return infer_literal_array_counts(initializer, dimensions, 0, depth, binding->binding.token);
+}
+
+bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
+{
+    Type type = ast->binding.type_id;
+
+    if (!has_inferred_dimensions(type)) {
         return false;
     }
 
@@ -464,7 +510,7 @@ bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
         semantic_error("Cannot infer array length without an initializer", token);
     }
 
-    bool inferred = infer_literal_array_counts(initializer, dimensions, 0, depth, token);
+    bool inferred = infer_literal_dimensions(ast, initializer);
 
     if (inferred) {
         return false;
@@ -472,8 +518,10 @@ bool infer_variable_array_count(Analyzer* analyzer, ASTNode* ast)
 
     analyze_node(analyzer, initializer);
 
+    Type type_base = get_type_representation(type);
+    Vector* dimensions = type_base.array->dimensions;
+    size_t depth = inferred_dimension_depth(dimensions);
     type = get_node_data_type(initializer);
-    type_base = get_type_representation(type);
 
     infer_typed_array_counts(type, dimensions, 0, depth, token);
 

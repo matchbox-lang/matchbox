@@ -1,0 +1,20 @@
+test "mixed initializers" {
+    const RED: u8, GREEN: u8 = 255, 128
+    let id: i32, rate = 1, 2.5
+    var first, second = RED, GREEN
+
+    first = second
+
+    assert(id == 1)
+    assert(rate == 2.5)
+    assert(first == 128)
+}
+
+test "nested initializers" {
+    let left: u8[], right = [1, 2], [3, 4, 5]
+    let pair, flag = (left, right), true
+
+    assert(pair[0][1] == 2)
+    assert(pair[1][2] == 5)
+    assert(flag)
+}

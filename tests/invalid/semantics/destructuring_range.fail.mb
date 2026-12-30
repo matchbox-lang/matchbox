@@ -1,0 +1,1 @@
+let first, second: u8 = (0, 256)

@@ -1,0 +1,15 @@
+var count = 0
+
+func next() -> i32 {
+    count += 1
+
+    return count
+}
+
+test "initializer order" {
+    let first, _, last = next(), next(), next()
+
+    assert(first == 1)
+    assert(last == 3)
+    assert(count == 3)
+}

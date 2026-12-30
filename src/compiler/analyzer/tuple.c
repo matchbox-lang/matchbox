@@ -9,6 +9,7 @@
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
+#include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
@@ -343,6 +344,29 @@ void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 
     consume_owned_value(analyzer, ast->index.value);
     update_tuple_index_references(analyzer, ast);
+}
+
+void apply_tuple_annotations(Analyzer* analyzer, ASTNode* tuple, size_t count)
+{
+    if (tuple->tuple.elements.count != count || tuple->tuple.type_id.kind != TypeUnknown) {
+        return;
+    }
+
+    TupleType* context = create_tuple_type(count);
+    push_vector_item(&analyzer->aggregate_types, context);
+
+    for (size_t i = 0; i < count; i++) {
+        ASTNode* value = tuple->tuple.elements.data[i];
+        ASTNode* target = resolve_destructuring_target(analyzer, i, value);
+
+        TupleElement* field = &context->elements[i];
+        field->name = get_tuple_literal_field_name(tuple, i);
+        field->type = target ? target->binding.type_id : (Type){.kind = TypeUnknown};
+        field->reference = target ? target->binding.reference_type : RefNone;
+    }
+
+    resolve_tuple_fields(context);
+    tuple->tuple.type_id = (Type){.kind = TypeTuple, .tuple = context};
 }
 
 const char* get_tuple_prefix_error(Token operator, Type type)

@@ -7,6 +7,7 @@
 #include "compiler/parser/function.h"
 #include "compiler/parser/generic.h"
 #include "compiler/parser/namespace.h"
+#include "compiler/parser/tuple.h"
 #include "compiler/parser/type.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
@@ -100,6 +101,19 @@ static bool is_incomplete_variable_value(Parser* parser, ASTNode* ast, bool requ
     return requires_initializer || has_inferred_dimensions(ast->binding.type_id);
 }
 
+static ASTNode* finish_variable_value(ASTNode* ast, Token keyword)
+{
+    bool initialized = ast->binding.expr->type != ASTNone;
+    bool evaluate = ast->binding.is_static && initialized && !is_literal_array_tree(ast->binding.expr);
+
+    if (ast->binding.binding_type == BindingConstant || evaluate) {
+        keyword.type = TokenKeywordConst;
+        ast->binding.expr = create_prefix_node(keyword, ast->binding.expr);
+    }
+
+    return ast;
+}
+
 static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword)
 {
     bool requires_initializer = requires_variable_initializer(ast);
@@ -116,15 +130,7 @@ static ASTNode* parse_variable_value(Parser* parser, ASTNode* ast, Token keyword
         return NULL;
     }
 
-    bool initialized = ast->binding.expr->type != ASTNone;
-    bool evaluate = ast->binding.is_static && initialized && !is_literal_array_tree(ast->binding.expr);
-
-    if (ast->binding.binding_type == BindingConstant || evaluate) {
-        keyword.type = TokenKeywordConst;
-        ast->binding.expr = create_prefix_node(keyword, ast->binding.expr);
-    }
-
-    return ast;
+    return finish_variable_value(ast, keyword);
 }
 
 static void add_group_binding(ASTNode* group, ASTNode* binding)
@@ -188,8 +194,28 @@ static ASTNode* defer_group(Parser* parser, ASTNode* group)
     return group;
 }
 
+static ASTNode* parse_group_initializer(Parser* parser)
+{
+    Token token = parser->current_token;
+    consume(parser, TokenEqual);
+
+    ASTNode* first = parse_expression(parser);
+
+    if (!first || parser->current_token.type != TokenComma) {
+        return first;
+    }
+
+    return parse_tuple_tail(parser, first, token, (StringView){0});
+}
+
 static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token keyword)
 {
+    ASTNode* initializer = parse_group_initializer(parser);
+
+    if (!initializer) {
+        return NULL;
+    }
+
     char name[80];
     Token token = first->binding.token;
     size_t index = parser->destructuring_count++;
@@ -204,8 +230,9 @@ static ASTNode* parse_destructuring_source(Parser* parser, ASTNode* first, Token
     BindingType source_type = binding_type == BindingConstant ? BindingConstant : BindingFixed;
     ASTNode* source = create_binding_node(token, id, source_type);
     source->binding.is_static = first->binding.is_static;
+    source->binding.expr = initializer;
 
-    return parse_variable_value(parser, source, keyword);
+    return finish_variable_value(source, keyword);
 }
 
 static ASTNode* parse_destructuring(Parser* parser, ASTNode* first, Token keyword)

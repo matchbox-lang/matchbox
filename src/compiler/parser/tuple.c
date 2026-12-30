@@ -75,11 +75,13 @@ static bool parse_tuple_element(Parser* parser, ASTNode* tuple)
 {
     consume(parser, TokenComma);
 
-    if (parser->current_token.type == TokenRparen) {
+    bool parenthesized = tuple->tuple.token.type == TokenLparen;
+
+    if (parenthesized && parser->current_token.type == TokenRparen) {
         return true;
     }
 
-    StringView name = parse_tuple_field_name(parser);
+    StringView name = parenthesized ? parse_tuple_field_name(parser) : (StringView){0};
     ASTNode* element = parse_expression(parser);
 
     if (!element) {

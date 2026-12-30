@@ -1,0 +1,28 @@
+test "tuple literal types" {
+    let red: u8, green: u8 = (255, 128)
+    let flag, size: u8 = (active: true, count: 3)
+
+    assert(red == 255)
+    assert(green == 128)
+    assert(flag)
+    assert(size == 3)
+}
+
+test "branch literal types" {
+    let flag = true
+    
+    let low: u8, high = if flag {
+        (0, 100)
+    } else {
+        (20, 80)
+    }
+
+    let offset, size: u8 = match high {
+        case 100: [10, 20]
+        case _: [0, 0]
+    }
+
+    assert(low == 0)
+    assert(offset == 10)
+    assert(size == 20)
+}

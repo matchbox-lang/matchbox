@@ -13,6 +13,8 @@
 #include "compiler/analyzer/type_declaration.h"
 #include "compiler/analyzer/validation.h"
 #include "compiler/ast/binding.h"
+#include "compiler/ast/control_flow.h"
+#include "compiler/ast/match.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
@@ -427,13 +429,88 @@ static void initialize_deferred_tuple(ASTNode* ast)
     mark_leaves_missing(ast, 0, leaves);
 }
 
+static ASTNode* get_destructuring_target(Analyzer* analyzer, size_t index)
+{
+    return analyzer->current_nodes->data[analyzer->next_node + index];
+}
+
+static bool has_target_annotation(ASTNode* target)
+{
+    return !is_none(target) && target->binding.type_id.kind != TypeUnknown;
+}
+
+static bool has_destructuring_annotation(Analyzer* analyzer, size_t count)
+{
+    bool found = false;
+
+    for (size_t i = 0; i < count && !found; i++) {
+        ASTNode* target = get_destructuring_target(analyzer, i);
+        found = has_target_annotation(target);
+    }
+
+    return found;
+}
+
+static void apply_destructuring_annotations(Analyzer* analyzer, ASTNode* expression, size_t count)
+{
+    if (!expression) {
+        return;
+    }
+
+    if (expression->type == ASTPrefix && expression->prefix.operator.type == TokenKeywordConst) {
+        apply_destructuring_annotations(analyzer, expression->prefix.expr, count);
+
+        return;
+    }
+
+    if (is_tuple_literal(expression)) {
+        apply_tuple_annotations(analyzer, expression, count);
+
+        return;
+    }
+
+    if (expression->type == ASTArray) {
+        apply_array_annotations(analyzer, expression, count);
+
+        return;
+    }
+
+    if (expression->type == ASTCompound) {
+        ASTNode* result = get_branch_result(expression);
+        apply_destructuring_annotations(analyzer, result, count);
+
+        return;
+    }
+
+    if (expression->type == ASTConditional) {
+        apply_destructuring_annotations(analyzer, expression->conditional.then_branch, count);
+        apply_destructuring_annotations(analyzer, expression->conditional.else_branch, count);
+
+        return;
+    }
+
+    if (expression->type != ASTMatch) {
+        return;
+    }
+
+    for (size_t i = 0; i < expression->match.arms.count; i++) {
+        MatchArm* arm = expression->match.arms.data[i];
+        apply_destructuring_annotations(analyzer, arm->branch, count);
+    }
+}
+
 static void analyze_binding_initializer(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* expression = ast->binding.expr;
     bool previous = analyzer->aggregate_projection;
     bool projection = expression->type == ASTIdentifier || expression->type == ASTIndex;
+    size_t count = ast->binding.destructure_count;
 
-    analyzer->aggregate_projection = ast->binding.destructure_count && projection;
+    if (has_destructuring_annotation(analyzer, count)) {
+        apply_destructuring_annotations(analyzer, expression, count);
+    }
+
+    analyzer->aggregate_projection = count && projection;
     analyze_node_as(analyzer, expression, ast->binding.type_id, ast->binding.reference_type);
     analyzer->aggregate_projection = previous;
 }
@@ -655,6 +732,26 @@ static ASTNode* resolve_static_field(ASTNode* owner, Token token)
     }
 
     return field;
+}
+
+ASTNode* resolve_destructuring_target(Analyzer* analyzer, size_t index, ASTNode* value)
+{
+    ASTNode* target = get_destructuring_target(analyzer, index);
+
+    if (!has_target_annotation(target)) {
+        return NULL;
+    }
+
+    Type* type = &target->binding.type_id;
+    resolve_named_type(analyzer, type, &target->binding.reference_type);
+
+    if (has_inferred_dimensions(*type) && !infer_literal_dimensions(target, value)) {
+        return NULL;
+    }
+
+    resolve_type(analyzer, type);
+
+    return target;
 }
 
 void resolve_type_member(Analyzer* analyzer, ASTNode* ast, Type expected)

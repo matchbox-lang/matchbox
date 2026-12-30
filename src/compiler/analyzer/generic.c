@@ -259,13 +259,54 @@ static void collect_numeric_kind(ASTNode* argument, TypeKind* typed, TypeKind* l
     *typed = preferred_numeric_kind(*typed, actual.kind);
 }
 
-static TypeKind infer_numeric_kind(const Vector* arguments)
+static bool satisfies_constraint(const GenericConstraint* constraint, Type type)
+{
+    return !constraint || type_set_contains(&constraint->declaration->type_declaration.terms, type);
+}
+
+static TypeKind unique_numeric_member(const Vector* arguments, const GenericConstraint* constraint)
+{
+    const Vector* members = &constraint->declaration->type_declaration.terms;
+    TypeKind match = TypeUnknown;
+    size_t matches = 0;
+
+    for (size_t i = 0; i < members->count && matches < 2; i++) {
+        const Type* member = members->data[i];
+        bool numeric = is_integer_type(member->kind) || is_float_type(member->kind);
+        bool fits = numeric && accepts_numeric_arguments(arguments, member->kind);
+        matches += fits;
+        match = fits ? member->kind : match;
+    }
+
+    return matches == 1 ? match : TypeUnknown;
+}
+
+static TypeKind constrained_literal_kind(const Vector* arguments, const GenericConstraint* constraint, TypeKind kind)
+{
+    Type preferred = {.kind = kind};
+
+    if (satisfies_constraint(constraint, preferred) && accepts_numeric_arguments(arguments, kind)) {
+        return kind;
+    }
+
+    return unique_numeric_member(arguments, constraint);
+}
+
+static TypeKind infer_numeric_kind(const Vector* arguments, const GenericConstraint* constraint)
 {
     TypeKind typed = TypeUnknown;
     TypeKind literals = TypeUnknown;
 
     for (size_t i = 0; i < arguments->count; i++) {
         collect_numeric_kind(arguments->data[i], &typed, &literals);
+    }
+
+    if (constraint && typed == TypeUnknown) {
+        return constrained_literal_kind(arguments, constraint, literals);
+    }
+
+    if (constraint && literals != TypeUnknown) {
+        return accepts_numeric_arguments(arguments, typed) ? typed : TypeUnknown;
     }
 
     TypeKind preferred = typed == TypeUnknown ? literals : typed;
@@ -277,17 +318,30 @@ static TypeKind infer_numeric_kind(const Vector* arguments)
     return find_numeric_destination(arguments);
 }
 
-static bool finish_numeric_argument(Type* type, Vector* arguments)
+static bool finish_numeric_argument(Type* type, Vector* arguments, const GenericConstraint* constraint)
 {
     if (!arguments->count) {
         return true;
     }
 
     if (type->kind == TypeUnknown) {
-        type->kind = infer_numeric_kind(arguments);
+        type->kind = infer_numeric_kind(arguments, constraint);
     }
 
     return is_integer_type(type->kind) || is_float_type(type->kind);
+}
+
+static bool finish_numeric_arguments(Vector* types, Vector* numbers, const Vector* constraints, bool valid)
+{
+    for (size_t i = 0; i < types->count; i++) {
+        const GenericConstraint* constraint = get_vector_at(constraints, i);
+        valid = valid && finish_numeric_argument(types->data[i], &numbers[i], constraint);
+        free_vector(&numbers[i]);
+    }
+
+    free_memory(numbers);
+
+    return valid;
 }
 
 static bool infer_call_arguments(ASTNode* caller, ASTNode* candidate, Vector* types)
@@ -299,14 +353,9 @@ static bool infer_call_arguments(ASTNode* caller, ASTNode* candidate, Vector* ty
         valid = infer_argument(caller, candidate, i, types, numbers);
     }
 
-    for (size_t i = 0; i < types->count; i++) {
-        valid = valid && finish_numeric_argument(types->data[i], &numbers[i]);
-        free_vector(&numbers[i]);
-    }
+    const Vector* constraints = &candidate->function_definition.generics->bindings.constraints;
 
-    free_memory(numbers);
-
-    return valid;
+    return finish_numeric_arguments(types, numbers, constraints, valid);
 }
 
 static bool has_unbound_nominal_argument(const NominalType* nominal, const Vector* types)
@@ -354,7 +403,23 @@ static bool has_unbound_type_argument(Type pattern, const Vector* types)
     return false;
 }
 
-static Type analyze_default_type(Analyzer* analyzer, ASTNode* candidate, ASTNode* value)
+static bool infer_constrained_argument(Type field, ASTNode* argument, size_t explicit_count, Vector* types,
+    const Vector* constraints, Vector* numbers)
+{
+    bool constrained = field.kind == TypeGeneric && get_vector_at(constraints, field.generic_index);
+
+    if (constrained && is_numeric_literal(argument)) {
+        push_vector_item(&numbers[field.generic_index], argument);
+
+        return true;
+    }
+
+    Type actual = get_node_data_type(argument);
+
+    return infer_type_argument(field, actual, types, explicit_count);
+}
+
+static void analyze_default_value(Analyzer* analyzer, ASTNode* candidate, ASTNode* value)
 {
     Scope* previous = analyzer->current_scope;
     analyzer->current_scope = candidate->function_definition.generics->declaration_scope;
@@ -362,11 +427,9 @@ static Type analyze_default_type(Analyzer* analyzer, ASTNode* candidate, ASTNode
     analyze_node(analyzer, value);
 
     analyzer->current_scope = previous;
-
-    return get_node_data_type(value);
 }
 
-static bool infer_default_argument(Analyzer* analyzer, ASTNode* candidate, size_t index, Vector* types)
+static bool infer_default_argument(Analyzer* analyzer, ASTNode* candidate, size_t index, Vector* types, Vector* numbers)
 {
     ASTNode* parameter = candidate->function_definition.params.data[index];
     ASTNode* value = parameter->parameter.default_value;
@@ -381,9 +444,35 @@ static bool infer_default_argument(Analyzer* analyzer, ASTNode* candidate, size_
         return true;
     }
 
-    Type actual = analyze_default_type(analyzer, candidate, value);
+    analyze_default_value(analyzer, candidate, value);
 
-    return infer_type_argument(pattern, actual, types, 0);
+    const Vector* constraints = &candidate->function_definition.generics->bindings.constraints;
+
+    bool wrapped = value->type == ASTPrefix && value->prefix.operator.type == TokenKeywordConst;
+    ASTNode* expression = wrapped ? value->prefix.expr : value;
+
+    return infer_constrained_argument(pattern, expression, 0, types, constraints, numbers);
+}
+
+static bool infer_default_arguments(Analyzer* analyzer, ASTNode* candidate, size_t index, Vector* types)
+{
+    size_t count = candidate->function_definition.params.count;
+
+    if (index >= count) {
+        return true;
+    }
+
+    Vector* numbers = allocate_zeroed_memory(types->count, sizeof(Vector));
+    bool valid = true;
+
+    while (index < count && valid) {
+        valid = infer_default_argument(analyzer, candidate, index, types, numbers);
+        index++;
+    }
+
+    const Vector* constraints = &candidate->function_definition.generics->bindings.constraints;
+
+    return finish_numeric_arguments(types, numbers, constraints, valid);
 }
 
 static bool is_concrete_type_argument(Type* type)
@@ -392,11 +481,6 @@ static bool is_concrete_type_argument(Type* type)
     bool value = representation.kind != TypeUnknown && representation.kind != TypeVoid;
 
     return value && representation.kind != TypeGeneric;
-}
-
-static bool satisfies_constraint(const GenericConstraint* constraint, Type type)
-{
-    return !constraint || type_set_contains(&constraint->declaration->type_declaration.terms, type);
 }
 
 static bool validate_inferred_type_argument(ASTNode* candidate, Vector* types, size_t index, Token** uninferred)
@@ -438,17 +522,10 @@ static bool infer_type_arguments(Analyzer* analyzer, ASTNode* caller, ASTNode* c
     Token** uninferred)
 {
     bool valid = infer_call_arguments(caller, candidate, types);
-    size_t index = caller->function_call.args.count;
-    size_t count = candidate->function_definition.params.count;
-
-    while (index < count && valid) {
-        valid = infer_default_argument(analyzer, candidate, index, types);
-        index++;
-    }
-
+    valid = valid && infer_default_arguments(analyzer, candidate, caller->function_call.args.count, types);
     valid = valid && infer_result_arguments(caller, candidate, types);
 
-    index = 0;
+    size_t index = 0;
 
     while (index < types->count && valid) {
         valid = validate_inferred_type_argument(candidate, types, index, uninferred);
@@ -487,7 +564,7 @@ static ASTNode* find_specialization(ASTNode* candidate, Vector* types)
     return get_vector_at(specializations, index);
 }
 
-static bool infer_constructor_arguments(ASTNode* call, Type pattern, Vector* types)
+static bool infer_constructor_arguments(ASTNode* call, Type pattern, Vector* types, const Vector* constraints)
 {
     Vector* args = &call->function_call.args;
     const Vector* explicit = &call->function_call.type_args;
@@ -504,16 +581,17 @@ static bool infer_constructor_arguments(ASTNode* call, Type pattern, Vector* typ
         return false;
     }
 
+    Vector* numbers = allocate_zeroed_memory(types->count, sizeof(Vector));
     bool valid = true;
 
     for (size_t i = 0; i < count && valid; i++) {
         Type field = tuple ? pattern.tuple->elements[i].type : pattern;
-        Type actual = get_node_data_type(args->data[i]);
         bool unbound = has_unbound_type_argument(field, explicit);
-        valid = !unbound || infer_type_argument(field, actual, types, explicit->count);
+        ASTNode* argument = args->data[i];
+        valid = !unbound || infer_constrained_argument(field, argument, explicit->count, types, constraints, numbers);
     }
 
-    return valid;
+    return finish_numeric_arguments(types, numbers, constraints, valid);
 }
 
 static bool constructor_types_are_concrete(Vector* types)
@@ -553,13 +631,14 @@ void discard_generic_candidate(ASTNode* ast)
     free_ast_node(ast);
 }
 
-void infer_constructor_type_arguments(ASTNode* call, Type pattern, size_t count, Vector* types)
+void infer_constructor_type_arguments(ASTNode* call, Type pattern, const GenericBindings* bindings, Vector* types)
 {
     Vector* explicit = &call->function_call.type_args;
+    size_t count = bindings->names.count;
 
     create_type_arguments(explicit, count, types);
 
-    bool inferred = infer_constructor_arguments(call, pattern, types);
+    bool inferred = infer_constructor_arguments(call, pattern, types, &bindings->constraints);
 
     if (inferred && constructor_types_are_concrete(types)) {
         return;

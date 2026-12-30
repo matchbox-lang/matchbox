@@ -1,0 +1,8 @@
+type Number = i32 | f64
+
+func decimal[T: Number](value: T) -> T {
+    return value
+}
+
+let narrow: f32 = 2.5
+let result = decimal(narrow)

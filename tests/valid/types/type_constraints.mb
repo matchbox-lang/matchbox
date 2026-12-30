@@ -11,7 +11,7 @@ type Record[T] {
 
 test "type constraints" {
     let item = Entry("count", 3)
-    let record = Record(Entry[string, f64]("weight", 2.5))
+    let record = Record(Entry("weight", 2.5))
 
     assert(item.value == 3)
     assert(record.entry.value == 2.5)

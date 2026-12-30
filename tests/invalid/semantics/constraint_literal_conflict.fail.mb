@@ -1,0 +1,8 @@
+type Number = i32 | f64
+
+func first[T: Number](a: T, b: T) -> T {
+    return a
+}
+
+let count: i32 = 3
+let result = first(count, 2.5)

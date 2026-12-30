@@ -1,0 +1,17 @@
+type Number = i32 | f64
+
+type Pair[T: Number] {
+    first: T
+    second: T
+}
+
+test "shared numeric fields" {
+    let wide: f64 = 2.5
+    let left = Pair(1, wide)
+    let right = Pair(wide, 1)
+    let mixed = Pair(1, 2.5)
+
+    assert(left.first == 1.0)
+    assert(right.second == 1.0)
+    assert(mixed.second == 2.5)
+}

@@ -1,0 +1,17 @@
+type Number = i32 | f64
+type Small = i8 | u8
+
+func decimal[T: Number](value: T = 2.5) -> T {
+    return value
+}
+
+func first[T: Small](a: T, b: T) -> T {
+    return a
+}
+
+test "constrained literals" {
+    assert(decimal() == 2.5)
+    assert(decimal(16777217.0) == 16777217.0)
+    assert(first(1, -2) == 1)
+    assert(first(200, 1) == 200)
+}

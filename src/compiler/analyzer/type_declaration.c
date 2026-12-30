@@ -283,13 +283,14 @@ static void analyze_constructor_arguments(Analyzer* analyzer, ASTNode* ast, Type
     analyze_expression_nodes(analyzer, arguments);
 }
 
-static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, Type type, Type pattern, size_t count)
+static Type specialize_inferred_constructor(Analyzer* analyzer, ASTNode* ast, ASTNode* owner, Type pattern)
 {
     Vector inferred;
 
     analyze_constructor_arguments(analyzer, ast, pattern);
-    infer_constructor_type_arguments(ast, pattern, count, &inferred);
+    infer_constructor_type_arguments(ast, pattern, &owner->type_declaration.bindings, &inferred);
 
+    Type type = owner->type_declaration.type_id;
     Type destination = substitute_type_arguments(analyzer, type, &inferred, ast->function_call.token);
 
     free_type_argument_vector(&inferred);
@@ -422,7 +423,7 @@ Type resolve_named_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* argu
     }
 
     Type pattern = get_type_representation(type);
-    Type destination = specialize_inferred_constructor(analyzer, ast, type, pattern, count);
+    Type destination = specialize_inferred_constructor(analyzer, ast, declaration, pattern);
 
     *arguments_analyzed = true;
 
@@ -549,7 +550,7 @@ Type specialize_variant(Analyzer* analyzer, ASTNode* ast, ASTNode* owner, Type p
 
     *analyzed = true;
 
-    return specialize_inferred_constructor(analyzer, ast, type, pattern, count);
+    return specialize_inferred_constructor(analyzer, ast, owner, pattern);
 }
 
 bool type_set_contains(const Vector* members, Type type)

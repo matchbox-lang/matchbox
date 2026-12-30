@@ -44,9 +44,16 @@ static bool parse_type_declaration_target(Parser* parser, ASTNode* ast)
         return false;
     }
 
+    Type* type = &ast->type_declaration.type_id;
+
+    if (ast->type_declaration.nominal && parser->current_token.type == TokenLbrace) {
+        ast->type_declaration.is_block = true;
+
+        return parse_type_block(parser, type);
+    }
+
     consume(parser, TokenEqual);
 
-    Type* type = &ast->type_declaration.type_id;
     ReferenceType* reference = &ast->type_declaration.reference_type;
     bool complete = parse_declared_type(parser, type, reference);
 
@@ -295,7 +302,7 @@ static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* 
     }
 
     TupleElement first = {0};
-    bool complete = parse_tuple_element_type(parser, &first);
+    bool complete = parse_tuple_element_type(parser, &first, false);
 
     if (!complete) {
         *type = first.type;

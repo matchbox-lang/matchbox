@@ -11,12 +11,13 @@ struct NominalType
     ReferenceType reference;
     const char* name;
     const NominalType* declaration;
+    bool is_block;
     size_t argument_count;
     Type* arguments;
 };
 
 Type add_nominal_type(Vector* types, Type representation, ReferenceType reference, const char* name,
-    size_t argument_count);
+    size_t argument_count, bool is_block);
 Type get_nominal_type(Vector* types, const NominalType* declaration, Type representation, const Vector* arguments);
 
 #endif

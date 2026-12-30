@@ -487,8 +487,13 @@ void resolve_type_declaration(Analyzer* analyzer, ASTNode* ast)
         size_t count = ast->type_declaration.bindings.names.count;
 
         ast->type_declaration.type_id = add_nominal_type(
-            &analyzer->nominal_types, ast->type_declaration.type_id, ast->type_declaration.reference_type,
-            ast->type_declaration.id->chars, count);
+            &analyzer->nominal_types,
+            ast->type_declaration.type_id,
+            ast->type_declaration.reference_type,
+            ast->type_declaration.id->chars, count,
+            ast->type_declaration.is_block
+        );
+        
         ast->type_declaration.type_id = resolve_nominal_reference(analyzer, ast->type_declaration.type_id);
     }
 

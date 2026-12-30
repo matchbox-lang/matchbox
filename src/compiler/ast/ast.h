@@ -343,6 +343,7 @@ typedef struct ASTNode
             bool resolving;
             bool resolved;
             bool nominal;
+            bool is_block;
             bool is_private;
         } type_declaration;
 

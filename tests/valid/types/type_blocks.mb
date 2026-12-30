@@ -1,0 +1,16 @@
+type Range[T] {
+    start: T
+    stop: T
+    step: T
+}
+
+type Interval { bounds: Range[i32] }
+
+test "type blocks" {
+    let range = Range(1, 9, 2)
+    let interval = Interval(range)
+
+    assert(interval.bounds.start == 1)
+    assert(range.stop == 9)
+    assert(range.step == 2)
+}

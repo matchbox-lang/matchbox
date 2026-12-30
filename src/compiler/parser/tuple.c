@@ -30,13 +30,27 @@ static bool parse_field_modifier(Parser* parser, TupleElement* element)
     return true;
 }
 
-bool parse_tuple_element_type(Parser* parser, TupleElement* element)
+static StringView consume_field_name(Parser* parser)
+{
+    Token name = parser->current_token;
+
+    consume(parser, TokenIdentifier);
+    consume(parser, TokenColon);
+
+    return create_string_view(name.chars, name.length);
+}
+
+bool parse_tuple_element_type(Parser* parser, TupleElement* element, bool require_name)
 {
     while (parse_field_modifier(parser, element)) {
         advance(parser);
     }
 
-    element->name = parse_tuple_field_name(parser);
+    if (is_end_of_file(parser)) {
+        return false;
+    }
+
+    element->name = require_name ? consume_field_name(parser) : parse_tuple_field_name(parser);
 
     return parse_declared_type(parser, &element->type, &element->reference);
 }
@@ -54,12 +68,7 @@ StringView parse_tuple_field_name(Parser* parser)
         return (StringView){0};
     }
 
-    Token name = parser->current_token;
-
-    consume(parser, name.type);
-    consume(parser, TokenColon);
-
-    return create_string_view(name.chars, name.length);
+    return consume_field_name(parser);
 }
 
 static bool parse_tuple_element(Parser* parser, ASTNode* tuple)
@@ -104,13 +113,13 @@ ASTNode* parse_tuple_tail(Parser* parser, ASTNode* first, Token token, StringVie
     return tuple;
 }
 
-static bool parse_next_tuple_element_type(Parser* parser, Vector* elements, Type* type)
+static bool parse_next_tuple_element_type(Parser* parser, Vector* elements, Type* type, bool is_block)
 {
     if (parser->current_token.type == TokenKeywordStatic) {
         return parse_static_field(parser, type);
     }
 
-    if (parser->current_token.type == TokenRparen) {
+    if (!is_block && parser->current_token.type == TokenRparen) {
         return true;
     }
 
@@ -118,25 +127,13 @@ static bool parse_next_tuple_element_type(Parser* parser, Vector* elements, Type
 
     push_vector_item(elements, element);
 
-    return parse_tuple_element_type(parser, element);
+    return parse_tuple_element_type(parser, element, is_block);
 }
 
-bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first)
+static bool finish_tuple_type(Parser* parser, Type* type, Vector* elements, const TupleElement* first, bool complete)
 {
-    Vector elements;
-
-    init_vector(&elements);
-
-    bool complete = first || parse_next_tuple_element_type(parser, &elements, type);
-
-    while (complete && parser->current_token.type == TokenComma) {
-        consume(parser, TokenComma);
-
-        complete = parse_next_tuple_element_type(parser, &elements, type);
-    }
-
     size_t first_count = first != NULL;
-    size_t count = first_count + elements.count;
+    size_t count = first_count + elements->count;
     TupleType* tuple = create_tuple_type(count);
 
     if (first) {
@@ -145,14 +142,14 @@ bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first
 
     size_t transparent_count = first && first->transparent;
 
-    for (size_t i = 0; i < elements.count; i++) {
-        tuple->elements[first_count + i] = *(TupleElement*)elements.data[i];
+    for (size_t i = 0; i < elements->count; i++) {
+        tuple->elements[first_count + i] = *(TupleElement*)elements->data[i];
         transparent_count += tuple->elements[first_count + i].transparent;
 
-        free_memory(elements.data[i]);
+        free_memory(elements->data[i]);
     }
 
-    free_vector(&elements);
+    free_vector(elements);
 
     *type = (Type){.kind = TypeTuple, .tuple = tuple};
 
@@ -169,7 +166,60 @@ bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first
             parser->current_token);
     }
 
+    return true;
+}
+
+bool parse_tuple_type_tail(Parser* parser, Type* type, const TupleElement* first)
+{
+    Vector elements;
+
+    init_vector(&elements);
+
+    bool complete = first || parse_next_tuple_element_type(parser, &elements, type, false);
+
+    while (complete && parser->current_token.type == TokenComma) {
+        consume(parser, TokenComma);
+
+        complete = parse_next_tuple_element_type(parser, &elements, type, false);
+    }
+
+    if (!finish_tuple_type(parser, type, &elements, first, complete)) {
+        return false;
+    }
+
     consume(parser, TokenRparen);
+
+    return true;
+}
+
+static bool parse_type_block_field(Parser* parser, Vector* elements, Type* type)
+{
+    if (is_end_of_file(parser) || !parse_next_tuple_element_type(parser, elements, type, true)) {
+        return false;
+    }
+
+    consume_statement_separator(parser, TokenRbrace);
+
+    return true;
+}
+
+bool parse_type_block(Parser* parser, Type* type)
+{
+    Vector elements;
+    bool complete = true;
+
+    init_vector(&elements);
+    consume(parser, TokenLbrace);
+
+    while (complete && parser->current_token.type != TokenRbrace) {
+        complete = parse_type_block_field(parser, &elements, type);
+    }
+
+    if (!finish_tuple_type(parser, type, &elements, NULL, complete)) {
+        return false;
+    }
+
+    consume(parser, TokenRbrace);
 
     return true;
 }

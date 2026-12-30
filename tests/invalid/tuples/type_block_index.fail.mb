@@ -1,0 +1,8 @@
+type Pair[T] {
+    first: T
+    second: T
+}
+
+let pair = Pair(1, 2)
+
+print(pair[0])

@@ -1,4 +1,5 @@
 #include "compiler/analyzer/tuple.h"
+#include "common/nominal_type.h"
 #include "common/tuple_type.h"
 #include "compiler/analyzer/aggregate.h"
 #include "compiler/analyzer/aggregate_reference.h"
@@ -262,8 +263,13 @@ void analyze_tuple_compound_operand(Analyzer* analyzer, ASTNode* ast)
 
 void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t value)
 {
-    Type type_base = get_type_representation(type);
+    bool is_block = type.kind == TypeNominal && type.nominal->declaration->is_block;
 
+    if (is_block && ast->index.bracket_access) {
+        semantic_error("Type block fields must be accessed by name", ast->index.token);
+    }
+
+    Type type_base = get_type_representation(type);
     Type index_type = get_node_representation(ast->index.index);
     bool integer = is_integer_type(index_type.kind);
 

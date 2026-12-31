@@ -115,4 +115,4 @@ See the [LICENSE](LICENSE) file for details.
 
 ## Copyright
 
-Copyright © 2023-2026 Matchbox Labs
+Copyright © 2023-2027 Matchbox Labs

@@ -1,0 +1,7 @@
+var value = 1
+let items = [&value]
+let other = items
+
+value = 2
+
+print(other[0])

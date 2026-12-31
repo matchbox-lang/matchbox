@@ -97,6 +97,7 @@ Type get_type_representation(Type type);
 ValueMember get_value_member(Type type, size_t index);
 bool has_exclusive_member(Type type);
 bool has_readonly_field(Type type);
+bool has_reference_members(Type type);
 bool has_string_values(Type type);
 bool integer_literal_fits_float(uint64_t value, Type type);
 bool integer_literal_fits_type(uint64_t value, bool negative, Type type);

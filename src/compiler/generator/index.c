@@ -92,7 +92,7 @@ static Operand compile_runtime_index_offset(Compiler* compiler, ASTNode* ast, Op
 {
     Type type = get_node_representation(ast->index.target);
     const ArrayType* info = type.array;
-    size_t stride = get_type_storage_size(info->element_type);
+    size_t stride = get_array_stride(info);
     Type index_type = {.kind = TypeUsize};
     Operand index = compile_converted_expression(compiler, ast->index.index, index_type, false);
 
@@ -173,7 +173,7 @@ static size_t get_index_byte_offset(ASTNode* ast)
         return offset * sizeof(Value);
     }
 
-    size_t stride = get_type_storage_size(type.array->element_type);
+    size_t stride = get_array_stride(type.array);
 
     return ast->index.position * stride;
 }
@@ -189,7 +189,11 @@ static bool is_inline_index(ASTNode* ast)
     type = get_type_representation(type);
     bool pointer_element = is_array_type(type.kind) || get_reference_type(ast) != RefNone;
 
-    return source.kind != TypeTuple || !pointer_element;
+    if (source.kind == TypeTuple) {
+        return !pointer_element;
+    }
+
+    return get_reference_type(ast) == RefNone;
 }
 
 static ASTNode* get_index_base(ASTNode* ast, size_t* offset)
@@ -208,6 +212,12 @@ static ASTNode* get_index_base(ASTNode* ast, size_t* offset)
 static Operand compile_index_buffer(Compiler* compiler, ASTNode* ast, size_t* offset, Operand* owner)
 {
     resolve_index_constant(compiler, ast);
+
+    if (ast->index.constant && get_reference_type(ast) != RefNone) {
+        *offset = get_index_byte_offset(ast);
+
+        return compile_index_target(compiler, ast->index.target, owner);
+    }
 
     ASTNode* base = get_index_base(ast, offset);
     if (base == ast) {
@@ -331,6 +341,17 @@ Operand compile_index(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_node_representation(ast);
+    bool reference_item = get_reference_type(ast) != RefNone;
+
+    if (reference_item && is_slice_type(type.kind)) {
+        return compile_index_reference(compiler, ast);
+    }
+
+    if (reference_item) {
+        Operand reference = compile_index_reference(compiler, ast);
+
+        return dereference_operand(compiler, reference, type);
+    }
 
     if (uses_value_cells(type.kind)) {
         return compile_cell_index(compiler, ast, type);
@@ -399,6 +420,27 @@ static Operand compile_index_replacement(Compiler* compiler, ASTNode* ast, Opera
     return compile_index_value(compiler, ast, buffer, offset);
 }
 
+static void assign_reference_item(Compiler* compiler, ASTNode* ast, Type type)
+{
+    if (ast->index.operator.type == TokenEqual) {
+        Operand address = compile_index_address(compiler, ast, NULL);
+        Operand value = compile_reference_expression(compiler, ast->index.value);
+
+        store_memory_slots(compiler, address, value, 0);
+        release_operand(compiler, value);
+        release_operand(compiler, address);
+
+        return;
+    }
+
+    Operand reference = compile_index_reference(compiler, ast);
+    Operand value = compile_index_value(compiler, ast, reference, 0);
+
+    store_reference_value(compiler, reference, value, type);
+    release_operand(compiler, value);
+    release_operand(compiler, reference);
+}
+
 void compile_index_assignment(Compiler* compiler, ASTNode* ast)
 {
     Type source = get_node_representation(ast->index.target);
@@ -410,6 +452,13 @@ void compile_index_assignment(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_type_representation(ast->index.type_id);
+
+    if (source.array->reference != RefNone) {
+        assign_reference_item(compiler, ast, type);
+
+        return;
+    }
+
     bool copies_value = ast->index.operator.type == TokenEqual && is_owned_type(type);
     size_t offset;
     Operand buffer = compile_index_buffer(compiler, ast, &offset, NULL);
@@ -451,6 +500,20 @@ void compile_index_panic(Compiler* compiler)
     Operand argument = make_operand(reg, true);
 
     compile_call_with_argument(compiler, function, position, argument, true);
+}
+
+Operand compile_index_reference(Compiler* compiler, ASTNode* ast)
+{
+    Type source = get_node_representation(ast->index.target);
+
+    if (source.kind == TypeTuple) {
+        return compile_tuple_index(compiler, ast, true);
+    }
+
+    Type type = get_node_representation(ast);
+    Type storage = is_slice_type(type.kind) ? type : (Type){.kind = TypeUsize};
+
+    return compile_cell_index(compiler, ast, storage);
 }
 
 Operand offset_buffer(Compiler* compiler, Operand buffer, size_t offset)

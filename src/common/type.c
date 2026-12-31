@@ -186,6 +186,12 @@ size_t count_type_leaves(Type type)
 {
     type = get_type_representation(type);
 
+    if (type.kind == TypeArray && has_reference_members(type)) {
+        ValueMember end = get_array_element(type.array, type.array->count);
+
+        return end.leaf_offset;
+    }
+
     if (type.kind == TypeEnum) {
         return type.enumeration->leaf_count;
     }
@@ -389,6 +395,10 @@ Type get_type_representation(Type type)
 
 ValueMember get_value_member(Type type, size_t index)
 {
+    if (type.kind == TypeArray) {
+        return get_array_element(type.array, index);
+    }
+
     if (type.kind == TypeEnum) {
         return type.enumeration->variants[index].payload;
     }
@@ -423,7 +433,9 @@ bool has_exclusive_member(Type type)
     type = get_type_representation(type);
 
     if (type.kind == TypeArray) {
-        return has_exclusive_member(type.array->element_type);
+        ValueMember element = get_array_element(type.array, 0);
+
+        return is_exclusive_member(element);
     }
 
     return any_member(type, is_exclusive_member);
@@ -458,6 +470,22 @@ bool has_readonly_field(Type type)
 static bool member_has_strings(ValueMember member)
 {
     return member.reference == RefNone && has_string_values(member.type);
+}
+
+static bool is_reference_member(ValueMember member)
+{
+    return member.reference != RefNone || has_reference_members(member.type);
+}
+
+bool has_reference_members(Type type)
+{
+    type = get_type_representation(type);
+
+    if (type.kind == TypeArray) {
+        return type.array->reference != RefNone || has_reference_members(type.array->element_type);
+    }
+
+    return any_member(type, is_reference_member);
 }
 
 bool has_string_values(Type type)

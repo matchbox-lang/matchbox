@@ -147,13 +147,13 @@ static Type substitute_type_arguments(Analyzer* analyzer, Type type, Vector* arg
     }
 
     if (type.kind == TypeArraySlice) {
-        return get_slice_type(&analyzer->array_types, element);
+        return get_slice_type(&analyzer->array_types, element, type.array->reference);
     }
 
-    Type resolved = find_array_type(&analyzer->array_types, element, type.array->count);
+    Type resolved = find_array_type(&analyzer->array_types, element, type.array->count, type.array->reference);
 
     if (resolved.kind == TypeUnknown) {
-        resolved = add_array_type(&analyzer->array_types, element, type.array->count);
+        resolved = add_array_type(&analyzer->array_types, element, type.array->count, type.array->reference);
     }
 
     return resolved;
@@ -182,16 +182,10 @@ static void parse_named_type_arguments(Parser* parser, const NamedType* named, b
     }
 }
 
-static void resolve_named_type_dimensions(Parser* parser, const NamedType* named, ASTNode* declaration, Type* type)
+static void resolve_named_type_dimensions(Parser* parser, const NamedType* named, Type* type, ReferenceType access)
 {
-    bool reference_suffix = named->suffix.chars && declaration->type_declaration.reference_type != RefNone;
-
-    if (reference_suffix && parser->current_token.type == TokenLsquare) {
-        semantic_token_error("Array element cannot be a reference type: ", named->token);
-    }
-
     if (named->suffix.chars) {
-        parse_dimensions(parser, type);
+        parse_dimensions(parser, type, access);
     }
 
     if (type->kind == TypeArray && named->reference && type->array->dimensions
@@ -453,9 +447,12 @@ void resolve_named_type(Analyzer* analyzer, Type* type, ReferenceType* reference
     resolve_type_declaration(analyzer, declaration);
     *type = substitute_type_arguments(analyzer, declaration->type_declaration.type_id, &arguments, named->token);
 
-    resolve_named_type_reference(declaration, *type, reference, named->token);
+    bool array = named->suffix.chars && parser.current_token.type == TokenLsquare;
+    ReferenceType access = RefNone;
+    ReferenceType* target = array ? &access : reference;
 
-    resolve_named_type_dimensions(&parser, named, declaration, type);
+    resolve_named_type_reference(declaration, *type, target, named->token);
+    resolve_named_type_dimensions(&parser, named, type, access);
     free_type_argument_vector(&arguments);
     free_named_type(named);
 }

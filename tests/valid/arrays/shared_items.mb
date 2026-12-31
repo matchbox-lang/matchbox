@@ -1,0 +1,29 @@
+func shared_pair(a: &i32, b: &i32) -> (&i32)[2] {
+    return [a, b]
+}
+
+test "shared items" {
+    var first = 3
+    var second = 7
+    let items = shared_pair(&first, &second)
+    let other = items
+    let duplicate = copy(items)
+    var index: usize = 1
+
+    assert(other[index] == 7)
+    assert(duplicate[0] == 3)
+    assert(string(items) == "[3, 7]")
+
+    first = 8
+    assert(first == 8)
+}
+
+test "shared item projections" {
+    var value = 4
+    let items = [(&value, true)]
+    let other = items
+    let selected = other[0][0]
+
+    assert(selected == 4)
+    assert(items[0][1])
+}

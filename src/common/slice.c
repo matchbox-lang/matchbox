@@ -29,7 +29,9 @@ bool can_slice_type(Type source, Type destination)
         return false;
     }
 
-    return types_equal(source.array->element_type, destination.array->element_type);
+    bool same_access = source.array->reference == destination.array->reference;
+
+    return same_access && types_equal(source.array->element_type, destination.array->element_type);
 }
 
 Type get_slice_source(Type type)
@@ -47,9 +49,9 @@ Type get_slice_source(Type type)
     return sliceable ? source : type;
 }
 
-Type get_slice_type(Vector* array_types, Type element_type)
+Type get_slice_type(Vector* array_types, Type element_type, ReferenceType reference)
 {
-    Type type = find_array_type(array_types, element_type, SIZE_MAX);
+    Type type = find_array_type(array_types, element_type, SIZE_MAX, reference);
     
     if (type.kind != TypeUnknown) {
         type.kind = TypeArraySlice;
@@ -58,12 +60,19 @@ Type get_slice_type(Vector* array_types, Type element_type)
     }
 
     const char* name = get_data_type_name(element_type);
-    size_t length = strlen(name) + 3;
+    size_t length = strlen(name) + 6;
     ArrayType* info = allocate_zeroed_memory(1, sizeof(ArrayType) + length);
     info->element_type = element_type;
+    info->reference = reference;
     info->count = SIZE_MAX;
 
-    snprintf(info->name, length, "%s[]", name);
+    if (reference == RefNone) {
+        snprintf(info->name, length, "%s[]", name);
+    } else {
+        char access = reference == RefShared ? '&' : '^';
+        snprintf(info->name, length, "(%c%s)[]", access, name);
+    }
+
     push_vector_item(array_types, info);
 
     return (Type){.kind = TypeArraySlice, .array = info};
@@ -72,7 +81,7 @@ Type get_slice_type(Vector* array_types, Type element_type)
 Type get_string_slice_type(Vector* array_types)
 {
     Type element = {.kind = TypeU8};
-    Type type = get_slice_type(array_types, element);
+    Type type = get_slice_type(array_types, element, RefNone);
     type.kind = TypeStringSlice;
 
     return type;

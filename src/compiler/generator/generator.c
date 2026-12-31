@@ -327,7 +327,7 @@ Operand compile_reference_expression(Compiler* compiler, ASTNode* ast)
     }
 
     if (ast->type == ASTIndex && get_reference_type(ast) != RefNone) {
-        return compile_tuple_index(compiler, ast, true);
+        return compile_index_reference(compiler, ast);
     }
 
     if (is_slice_type(type.kind)) {

@@ -477,9 +477,9 @@ void update_reference_binding(Analyzer* analyzer, ASTNode* ast, ASTNode* symbol,
 {
     Type type = get_node_data_type(symbol);
     Type type_base = get_type_representation(type);
+    bool tracks_access = get_reference_type(symbol) != RefNone || is_aggregate_type(type_base.kind);
 
-    if (ast->assignment.operator.type != TokenEqual
-        || (get_reference_type(symbol) == RefNone && !is_inline_aggregate(type_base.kind))) {
+    if (ast->assignment.operator.type != TokenEqual || !tracks_access) {
         return;
     }
 

@@ -3,7 +3,6 @@
 #include "common/math.h"
 #include "common/memory.h"
 #include "common/table.h"
-#include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/control_flow.h"
@@ -296,7 +295,7 @@ static bool is_owned_projection(ASTNode* ast)
     Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
 
-    if (!ast->index.constant || type_base.kind != TypeTuple) {
+    if (!ast->index.constant || !is_aggregate_type(type_base.kind)) {
         return false;
     }
 
@@ -307,7 +306,9 @@ static bool can_consume_aggregate_element(ASTNode* ast, ASTNode* owner)
 {
     Type source = get_node_representation(ast->index.target);
 
-    if (source.kind != TypeTuple || !owner || !ast->index.constant) {
+    bool known = owner && ast->index.constant;
+
+    if (!known || !is_aggregate_type(source.kind)) {
         return false;
     }
 
@@ -330,7 +331,7 @@ void consume_aggregate_element(Analyzer* analyzer, ASTNode* ast)
     }
 
     if (!can_consume_aggregate_element(ast, owner)) {
-        semantic_error("Cannot move an individual array element", ast->index.token);
+        semantic_error("Moving an element requires a constant index into owned storage", ast->index.token);
     }
 
     validate_aggregate_projection(ast);
@@ -358,14 +359,14 @@ static void validate_destructured_field(ASTNode* expression, size_t index, Token
 {
     ASTNode* owner = get_root_binding(expression);
     Type type = get_node_representation(expression);
-    TupleElement element = type.tuple->elements[index];
+    ValueMember element = get_value_member(type, index);
     size_t offset = get_ownership_binding_offset(expression);
-    size_t leaves = count_tuple_element_leaves(element);
+    size_t leaves = count_member_leaves(element);
     Vector* moves = get_missing_leaves(owner);
     bool unavailable = missing_leaves_overlap(moves, offset + element.leaf_offset, leaves);
 
     if (unavailable) {
-        semantic_error("Tuple field is uninitialized or moved", token);
+        semantic_error("Aggregate member is uninitialized or moved", token);
     }
 }
 
@@ -378,17 +379,12 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
     }
 
     ASTNode* owner = get_root_binding(expression);
-    Type type = get_node_data_type(expression);
-    Type type_base = get_type_representation(type);
-    TupleElement element = type_base.tuple->elements[index];
+    Type type = get_node_representation(expression);
+    ValueMember element = get_value_member(type, index);
     size_t offset = get_ownership_binding_offset(expression);
     size_t position = element.leaf_offset;
-    size_t leaves = count_type_leaves(element.type);
+    size_t leaves = count_member_leaves(element);
     Token token = binding->binding.token;
-
-    if (element.reference != RefNone) {
-        leaves = count_tuple_element_leaves(element);
-    }
 
     validate_destructured_field(expression, index, token);
 
@@ -421,7 +417,7 @@ bool consume_destructuring_source(Analyzer* analyzer, ASTNode* binding, ASTNode*
 
     set_reference_origins_from_expression(analyzer, binding, expression);
 
-    if (is_array_type(type.kind)) {
+    if (is_array_type(type.kind) && !has_reference_members(type)) {
         consume_array_destructuring_source(analyzer, expression, type);
 
         return true;
@@ -996,7 +992,7 @@ void restore_aggregate_element(ASTNode* ast)
 {
     Type source = get_node_representation(ast->index.target);
 
-    if (source.kind != TypeTuple || ast->index.operator.type != TokenEqual) {
+    if (!is_aggregate_type(source.kind) || ast->index.operator.type != TokenEqual) {
         return;
     }
 
@@ -1049,10 +1045,15 @@ void validate_aggregate_projection(ASTNode* ast)
     size_t offset = get_ownership_binding_offset(ast);
     size_t leaves = count_index_leaves(ast);
 
+    if (!ast->index.constant) {
+        Type source = get_node_representation(ast->index.target);
+        leaves = count_type_leaves(source);
+    }
+
     bool moved = missing_leaves_overlap(moves, offset, leaves);
 
     if (moved) {
-        semantic_error("Tuple field is uninitialized or moved", ast->index.token);
+        semantic_error("Aggregate member is uninitialized or moved", ast->index.token);
     }
 }
 
@@ -1077,7 +1078,9 @@ void validate_global_destructuring_source(Analyzer* analyzer, ASTNode* binding)
 
     bool global = scope && is_top_level_scope(scope);
 
-    if (!global || !is_inline_aggregate(type.kind) || !is_owned_projection(expression)) {
+    bool aggregate = global && is_aggregate_type(type.kind);
+
+    if (!aggregate || !is_owned_projection(expression)) {
         return;
     }
 

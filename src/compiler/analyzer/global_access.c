@@ -246,8 +246,9 @@ static void validate_global_aggregate_projection(Analyzer* analyzer, ASTNode* as
     ASTNode* owner = get_root_binding(ast->index.target);
     Type type = get_node_representation(ast->index.target);
     Scope* scope = get_scope(owner);
+    bool global = owner && is_top_level_scope(scope);
 
-    if (!owner || !is_inline_aggregate(type.kind) || !is_top_level_scope(scope)) {
+    if (!global || !is_aggregate_type(type.kind)) {
         return;
     }
 
@@ -315,12 +316,14 @@ static void validate_slice_global_access(Analyzer* analyzer, ASTNode* ast)
     validate_node_global_access(analyzer, ast->slice.end);
 }
 
-static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* origin, Token token)
+static void validate_whole_aggregate_global_access(Analyzer* analyzer, ASTNode* origin, Token token)
 {
     Scope* scope = get_scope(origin);
     Type type = get_node_representation(origin);
 
-    if (!is_top_level_scope(scope) || !is_inline_aggregate(type.kind) || analyzer->aggregate_projection) {
+    bool whole = !analyzer->aggregate_projection && is_aggregate_type(type.kind);
+
+    if (!whole || !is_top_level_scope(scope)) {
         return;
     }
 
@@ -328,7 +331,7 @@ static void validate_whole_tuple_global_access(Analyzer* analyzer, ASTNode* orig
     bool available = is_initialized(origin) && !is_moved(origin) && !moves->count;
 
     if (!available) {
-        semantic_error("Function requires a fully initialized and available tuple", token);
+        semantic_error("Function requires a fully initialized and available aggregate", token);
     }
 }
 
@@ -336,7 +339,7 @@ static void validate_variable_global_access(Analyzer* analyzer, ASTNode* ast)
 {
     ASTNode* origin = get_reference_origin_or_self(ast->identifier.symbol);
 
-    validate_whole_tuple_global_access(analyzer, origin, ast->identifier.token);
+    validate_whole_aggregate_global_access(analyzer, origin, ast->identifier.token);
     validate_call_global_origins(analyzer, ast, RefShared, ast->identifier.token);
     validate_global_binding_access(analyzer, origin, RefShared, ast->identifier.token);
 }

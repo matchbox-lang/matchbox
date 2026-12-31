@@ -1,6 +1,7 @@
 #include "compiler/analyzer/index.h"
 #include "common/array_type.h"
 #include "common/tuple_type.h"
+#include "compiler/analyzer/aggregate.h"
 #include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/array.h"
 #include "compiler/analyzer/conversion.h"
@@ -166,21 +167,27 @@ static void analyze_index_access(Analyzer* analyzer, ASTNode* ast)
     const ArrayType* info = source_base.array;
     ast->index.type_id = info->element_type;
 
-    if (is_slice_type(source_base.kind)) {
+    bool slice = is_slice_type(source_base.kind);
+
+    if (slice) {
         ast->index.constant = false;
-
-        return;
     }
 
-    if (!ast->index.constant) {
-        return;
-    }
+    bool outside = negative || value >= info->count;
 
-    if (negative || value > SIZE_MAX || value >= info->count) {
+    if (ast->index.constant && outside) {
         semantic_error("Array index is out of bounds", ast->index.token);
     }
 
-    ast->index.position = (size_t)value;
+    ast->index.position = ast->index.constant ? (size_t)value : 0;
+
+    bool direct = info->reference != RefNone;
+
+    if (direct || has_reference_members(info->element_type)) {
+        ValueMember member = get_array_element(info, ast->index.position);
+
+        analyze_index_member(analyzer, ast, member);
+    }
 }
 
 static void validate_index_mutation(ASTNode* ast)
@@ -207,19 +214,9 @@ static void validate_index_mutation(ASTNode* ast)
     Token binding = target->identifier.token;
     binding.line = ast->index.token.line;
     binding.column = ast->index.token.column;
-    ReferenceType reference = get_reference_type(owner);
-    ReferenceType source_reference = get_reference_type(ast->index.target);
-
-    if (reference == RefShared || source_reference == RefShared) {
-        binding_access_error("Cannot mutate ", binding, " through a shared reference");
-    }
 
     if (is_binding_node(owner) && owner->binding.binding_type == BindingConstant) {
         semantic_token_error("Cannot mutate constant ", binding);
-    }
-
-    if (*get_shared_access_count(owner)) {
-        binding_access_error("Cannot mutate ", binding, " while shared access is active");
     }
 
     Type owner_type = get_node_representation(owner);
@@ -257,7 +254,7 @@ static bool is_referenced_projection(const ASTNode* target)
 
 static void validate_index_replacement(const ASTNode* ast, Type source)
 {
-    bool reference_field = source.kind == TypeTuple && get_reference_type(ast) != RefNone;
+    bool reference_field = is_aggregate_type(source.kind) && get_reference_type(ast) != RefNone;
     bool rebinds_reference = reference_field && ast->index.operator.type == TokenEqual;
 
     if (rebinds_reference || !is_referenced_projection(ast)) {
@@ -280,13 +277,104 @@ void analyze_index(Analyzer* analyzer, ASTNode* ast)
     track_index_read(ast);
 }
 
+static void validate_reference_index(ASTNode* ast)
+{
+    if (!ast->index.constant || get_reference_type(ast->index.target) != RefNone) {
+        semantic_error("Changing reference origins requires a constant index into owned storage", ast->index.token);
+    }
+}
+
+static void validate_reference_destination(ASTNode* ast)
+{
+    while (is_index(ast)) {
+        validate_reference_index(ast);
+        ast = ast->index.target;
+    }
+}
+
+static void update_index_references(Analyzer* analyzer, ASTNode* ast)
+{
+    if (ast->index.operator.type != TokenEqual) {
+        return;
+    }
+
+    ASTNode* owner = get_root_binding(ast->index.target);
+    const Vector* replacement = get_aggregate_references(analyzer, ast->index.value);
+    const Vector* previous = get_aggregate_references(analyzer, ast);
+
+    bool tracked = previous->count || replacement->count;
+
+    if (!tracked && get_reference_type(ast) == RefNone) {
+        return;
+    }
+
+    if (!is_binding_node(owner) || get_reference_type(owner) != RefNone) {
+        semantic_error("Cannot change reference origins through a reference", ast->index.token);
+    }
+
+    validate_reference_destination(ast);
+
+    size_t offset = get_ownership_binding_offset(ast);
+    ValueMember member = {ast->index.type_id, get_reference_type(ast), offset};
+    size_t leaves = count_member_leaves(member);
+
+    remove_aggregate_references(analyzer, owner, offset, leaves);
+    collect_member_references(analyzer, owner, ast->index.value, member, owner->binding.token);
+
+    if (owner->binding.reference_access_active) {
+        activate_aggregate_region_access(analyzer, owner, offset, leaves);
+
+        return;
+    }
+
+    activate_merged_aggregate_access(analyzer, owner);
+}
+
+static void analyze_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
+{
+    Type type = ast->index.type_id;
+    ReferenceType reference = get_reference_type(ast);
+    bool compound = ast->index.operator.type != TokenEqual;
+
+    if (compound && reference == RefShared) {
+        semantic_error("Cannot mutate through a shared reference", ast->index.token);
+    }
+
+    if (compound) {
+        reference = RefNone;
+    }
+
+    if (analyzed) {
+        apply_literal_type(ast->index.value, type);
+    } else {
+        analyze_node_as(analyzer, ast->index.value, type, reference);
+    }
+
+    if (compound) {
+        forward_operand(analyzer, ast->index.value, ast->index.token, type);
+    }
+
+    Type actual = get_node_data_type(ast->index.value);
+    bool same_reference = get_reference_type(ast->index.value) == reference;
+    bool compatible = can_assign_type(actual, type, reference, reference);
+
+    if (!same_reference || !compatible) {
+        semantic_error("Element assignment type does not match", ast->index.token);
+    }
+
+    consume_owned_value(analyzer, ast->index.value);
+    update_index_references(analyzer, ast);
+}
+
 static void finish_index_assignment(Analyzer* analyzer, ASTNode* ast, bool analyzed)
 {
     validate_index_mutation(ast);
     Type source = get_node_representation(ast->index.target);
 
-    if (source.kind == TypeTuple) {
-        analyze_tuple_index_value(analyzer, ast, analyzed);
+    bool member = source.kind == TypeTuple || get_reference_type(ast) != RefNone;
+
+    if (member || has_reference_members(source)) {
+        analyze_index_value(analyzer, ast, analyzed);
     } else {
         bool simple_assignment = ast->index.operator.type == TokenEqual;
 
@@ -305,6 +393,40 @@ void analyze_index_assignment(Analyzer* analyzer, ASTNode* ast)
 {
     analyze_index_access(analyzer, ast);
     finish_index_assignment(analyzer, ast, false);
+}
+
+void analyze_index_member(Analyzer* analyzer, ASTNode* ast, ValueMember element)
+{
+    Type element_base = get_type_representation(element.type);
+    bool aggregate = is_aggregate_type(element_base.kind);
+    bool projection = analyzer->aggregate_projection && ast->index.constant;
+    bool nested = projection && element.reference == RefNone;
+
+    if (!nested || !aggregate) {
+        validate_aggregate_projection(ast);
+    }
+
+    size_t leaves = count_member_leaves(element);
+
+    if (ast->index.constant) {
+        copy_aggregate_references(analyzer, ast, ast->index.target, element.leaf_offset, 0, leaves);
+    } else {
+        copy_array_item_references(analyzer, ast, ast->index.target, leaves);
+    }
+
+    const Vector* references = get_aggregate_references(analyzer, ast);
+
+    if (element.reference != RefNone && !references->count) {
+        Vector* origins = get_reference_origins_from_expression(ast->index.target);
+
+        merge_reference_origins(&ast->index.reference_origins, origins);
+    }
+
+    for (size_t i = 0; element.reference != RefNone && i < references->count; i++) {
+        AggregateReference* access = references->data[i];
+
+        add_reference_origin(&ast->index.reference_origins, access->origin);
+    }
 }
 
 bool forward_compound_assignment(Analyzer* analyzer, ASTNode* ast)
@@ -380,6 +502,10 @@ static void validate_projection_step(const ASTNode* ast)
 {
     Type type = get_node_representation(ast->index.target);
 
+    if (get_reference_type(ast->index.target) == RefShared) {
+        semantic_error("Cannot mutate through shared access", ast->index.token);
+    }
+
     if (type.kind == TypeTuple && type.tuple->elements[ast->index.position].readonly) {
         semantic_error("Cannot mutate readonly field", ast->index.token);
     }
@@ -397,6 +523,10 @@ void validate_writable_projection(const ASTNode* ast)
     }
 
     ASTNode* symbol = ast->identifier.symbol;
+
+    if (*get_shared_access_count(symbol)) {
+        semantic_error("Cannot mutate while shared access is active", ast->identifier.token);
+    }
 
     if (is_binding_node(symbol) && symbol->binding.binding_type == BindingReadonly) {
         semantic_error("Cannot mutate readonly field", ast->identifier.token);

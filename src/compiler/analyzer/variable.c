@@ -633,7 +633,6 @@ void analyze_assignment(Analyzer* analyzer, ASTNode* ast)
     bool grouped = ast->assignment.grouped;
     ASTNode* symbol = grouped ? ast->assignment.symbol : find_assignment_symbol(analyzer, ast);
 
-    // Group targets were checked before their previous values could move into the source
     if (grouped && is_moved(symbol)) {
         set_moved_state(symbol, false);
     }

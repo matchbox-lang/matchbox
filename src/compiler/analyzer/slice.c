@@ -1,6 +1,7 @@
 #include "compiler/analyzer/slice.h"
 #include "common/array_type.h"
 #include "common/slice.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/conversion.h"
 #include "compiler/analyzer/global_access.h"
 #include "compiler/analyzer/index.h"
@@ -178,7 +179,7 @@ static Type get_slice_source_type(Analyzer* analyzer, Type source)
         return get_string_slice_type(&analyzer->array_types);
     }
 
-    return get_slice_type(&analyzer->array_types, source.array->element_type);
+    return get_slice_type(&analyzer->array_types, source.array->element_type, source.array->reference);
 }
 
 static void validate_nominal_string_reference(ASTNode* ast, Type declared)
@@ -267,6 +268,7 @@ void analyze_slice_argument(Analyzer* analyzer, ASTNode* ast)
     }
 
     validate_slice_access(analyzer, ast);
+    copy_aggregate_references(analyzer, ast, ast->slice.expr, 0, 0, SIZE_MAX);
     analyze_slice_bound(analyzer, ast->slice.start, ast->slice.token);
     analyze_slice_bound(analyzer, ast->slice.end, ast->slice.token);
 }

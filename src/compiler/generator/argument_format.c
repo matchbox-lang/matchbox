@@ -89,6 +89,13 @@ static ArgumentFormat compile_aggregate_format(ModuleObject* module, Type type)
     return (ArgumentFormat){.aggregate = format};
 }
 
+static bool is_reference_item(const ArrayType* info)
+{
+    Type type = get_type_representation(info->element_type);
+
+    return info->reference != RefNone && !is_slice_type(type.kind);
+}
+
 static bool matches_array_format(const ArrayFormat* format, Type type)
 {
     type = get_type_representation(type);
@@ -98,13 +105,15 @@ static bool matches_array_format(const ArrayFormat* format, Type type)
     }
 
     const ArrayType* info = type.array;
-    size_t stride = get_type_storage_size(info->element_type);
+    size_t stride = get_array_stride(info);
 
     if (format->count != info->count || format->stride != stride) {
         return false;
     }
 
-    return matches_argument_format(&format->element, info->element_type);
+    bool reference = is_reference_item(info);
+
+    return format->reference == reference && matches_argument_format(&format->element, info->element_type);
 }
 
 static bool matches_member(const MemberFormat* field, Type owner, size_t index)
@@ -163,9 +172,11 @@ ArgumentFormat compile_argument_format(ModuleObject* module, Type type)
     }
 
     const ArrayType* info = type.array;
+    
     ArrayFormat* format = ALLOCATE_OBJECT(ArrayFormat, ObjFormat);
     format->count = info->count;
-    format->stride = get_type_storage_size(info->element_type);
+    format->stride = get_array_stride(info);
+    format->reference = is_reference_item(info);
 
     push_vector_item(&module->objects, format);
 

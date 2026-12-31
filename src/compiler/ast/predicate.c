@@ -72,8 +72,9 @@ bool is_inline_array_index(const ASTNode* ast)
 
     Type source = get_node_representation(ast->index.target);
     Type result = get_node_representation(ast);
+    bool array = is_contiguous_type(source.kind) && is_array_type(result.kind);
 
-    return is_contiguous_type(source.kind) && is_array_type(result.kind);
+    return array && get_reference_type(ast) == RefNone;
 }
 
 bool is_none(const ASTNode* ast)

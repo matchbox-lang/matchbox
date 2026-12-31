@@ -6,6 +6,7 @@
 #include "compiler/ast/ast.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
+#include "compiler/ast/reference.h"
 #include "compiler/generator/aggregate.h"
 #include "compiler/generator/constant.h"
 #include "compiler/generator/conversion.h"
@@ -358,6 +359,15 @@ static bool compile_array_leaf(Compiler* compiler, ASTNode* element, Operand arr
 static bool compile_array_element(Compiler* compiler, ASTNode* element, Operand array, Type type, size_t offset,
     Vector* pooled)
 {
+    if (get_reference_type(element) != RefNone) {
+        Operand value = compile_reference_expression(compiler, element);
+
+        store_memory_slots(compiler, array, value, offset);
+        release_operand(compiler, value);
+
+        return false;
+    }
+
     if (element->type == ASTArray) {
         return compile_array_into(compiler, element, array, offset, pooled);
     }
@@ -435,7 +445,9 @@ static bool compile_array_into(Compiler* compiler, ASTNode* ast, Operand array, 
     }
 
     Type type = get_array_initializer_element_type(ast);
-    size_t stride = get_type_storage_size(type);
+    Type source = get_node_representation(ast);
+    const ArrayType* dimension = ast->array.flat ? get_array_leaf_dimension(source) : source.array;
+    size_t stride = get_array_stride(dimension);
     bool owns_fields = true;
 
     for (size_t i = 0; i < ast->array.elements.count; i++) {
@@ -751,7 +763,7 @@ Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type
     arguments[1] = compile_usize_literal(compiler, size);
 
     Operand result = emit_builtin_operands(compiler, &builtin, types, arguments, 2, discard);
-    Type leaf = get_array_leaf_type(type);
+    Type leaf = get_array_storage_leaf(type);
     result.owned_members = get_array_owned_members(leaf, false);
 
     if (!discard && result.owned_members != OwnedMembersNone) {
@@ -763,8 +775,7 @@ Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type
 
 void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members)
 {
-    Type leaf = get_array_leaf_type(type);
-    leaf = get_type_representation(leaf);
+    Type leaf = get_array_storage_leaf(type);
     bool concatenation = members == OwnedMembersConcatenated;
     OwnedMembers owned_members = get_array_owned_members(leaf, concatenation);
 

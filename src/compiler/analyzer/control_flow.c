@@ -199,7 +199,14 @@ static void analyze_for_body(Analyzer* analyzer, ASTNode* ast, Type element_type
     Scope* previous_scope = enter_branch_scope(analyzer, body, NULL);
 
     analyze_for_index(analyzer, ast->for_statement.index);
-    analyze_for_binding(analyzer, ast->for_statement.value, element_type);
+    ASTNode* value = ast->for_statement.value;
+    analyze_for_binding(analyzer, value, element_type);
+
+    if (value && has_reference_members(element_type)) {
+        size_t leaves = count_type_leaves(element_type);
+        copy_array_item_references(analyzer, value, ast->for_statement.array, leaves);
+    }
+
     analyze_branch_contents(analyzer, body, (Type){.kind = TypeVoid}, false);
 
     analyzer->current_scope = previous_scope;
@@ -355,7 +362,6 @@ static void analyze_for_range_bounds(Analyzer* analyzer, ASTNode* ast)
     analyze_node(analyzer, start);
     analyze_node(analyzer, end);
 
-    // Recovery can revisit typed bounds that were folded into integer literals
     Type type = {.kind = ast->for_statement.range_kind};
 
     if (type.kind == TypeUnknown) {
@@ -376,6 +382,11 @@ static void analyze_for_collection(Analyzer* analyzer, ASTNode* ast, Type source
     }
 
     Type element_type = type.array->element_type;
+
+    if (has_exclusive_member(element_type)) {
+        semantic_error("Iteration cannot copy an item containing exclusive access", ast->for_statement.token);
+    }
+
     Vector origins = {0};
 
     track_tuple_iteration_read(source, element_type);

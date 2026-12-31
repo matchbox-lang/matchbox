@@ -36,7 +36,7 @@ static bool parse_dimension(Parser* parser, Vector* dimensions)
 
 static bool parse_array_initializer_value(Parser* parser, ASTNode* ast)
 {
-    if (!parse_dimensions(parser, &ast->array.type_id)) {
+    if (!parse_dimensions(parser, &ast->array.type_id, RefNone)) {
         return false;
     }
 
@@ -138,7 +138,7 @@ ASTNode* parse_array_initializer(Parser* parser, Token token, TypeKind kind)
     return ast;
 }
 
-bool parse_dimensions(Parser* parser, Type* type)
+bool parse_dimensions(Parser* parser, Type* type, ReferenceType reference)
 {
     if (parser->current_token.type != TokenLsquare) {
         return true;
@@ -147,6 +147,7 @@ bool parse_dimensions(Parser* parser, Type* type)
     ArrayType* array_type = allocate_zeroed_memory(1, sizeof(ArrayType) + 1);
     Vector* dimensions = allocate_memory(sizeof(Vector));
     array_type->element_type = *type;
+    array_type->reference = reference;
     array_type->dimensions = dimensions;
 
     init_vector(dimensions);

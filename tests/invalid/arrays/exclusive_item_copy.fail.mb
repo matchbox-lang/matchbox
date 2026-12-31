@@ -1,0 +1,3 @@
+var value = 1
+let items = [(^value, true)]
+let duplicate = copy(items)

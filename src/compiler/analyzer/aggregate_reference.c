@@ -1,4 +1,5 @@
 #include "compiler/analyzer/aggregate_reference.h"
+#include "common/array_type.h"
 #include "common/memory.h"
 #include "common/string_view.h"
 #include "compiler/analyzer/reference.h"
@@ -204,7 +205,7 @@ static bool is_aggregate_return_reference(AggregateReference access)
 
     Type type = get_node_representation(access.origin);
 
-    return is_inline_aggregate(type.kind) && access.origin_leaf_offset != SIZE_MAX;
+    return is_aggregate_type(type.kind) && access.origin_leaf_offset != SIZE_MAX;
 }
 
 static void validate_aggregate_return_reference(AggregateReference access, Token token)
@@ -250,7 +251,7 @@ static void resolve_aggregate_call_reference(Analyzer* analyzer, ASTNode* caller
 
     Type type = get_node_representation(argument);
 
-    if (is_inline_aggregate(type.kind) && get_reference_type(argument) == RefNone) {
+    if (is_aggregate_type(type.kind) && get_reference_type(argument) == RefNone) {
         copy_aggregate_references(analyzer, caller, argument, access.origin_leaf_offset, access.leaf_offset, 1);
 
         return;
@@ -398,6 +399,21 @@ void copy_aggregate_references(Analyzer* analyzer, ASTNode* destination, ASTNode
     }
 }
 
+void copy_array_item_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t leaves)
+{
+    if (!leaves) {
+        return;
+    }
+
+    const Vector* references = get_aggregate_references(analyzer, source);
+
+    for (size_t i = 0; i < references->count; i++) {
+        AggregateReference access = *(AggregateReference*)references->data[i];
+        access.leaf_offset %= leaves;
+        add_aggregate_reference(analyzer, destination, access);
+    }
+}
+
 void discard_transient_aggregate_references(Analyzer* analyzer)
 {
     Table* states = &analyzer->aggregate_references;
@@ -445,7 +461,12 @@ void initialize_aggregate_parameter(Analyzer* analyzer, ASTNode* parameter, Type
 {
     type = get_type_representation(type);
 
-    size_t count = count_value_members(type);
+    if (!has_reference_members(type)) {
+        return;
+    }
+
+    bool array = type.kind == TypeArray;
+    size_t count = array ? type.array->count : count_value_members(type);
 
     for (size_t i = 0; i < count; i++) {
         ValueMember member = get_value_member(type, i);
@@ -503,15 +524,20 @@ void remove_aggregate_references(Analyzer* analyzer, ASTNode* ast, size_t start,
 void set_aggregate_binding_references(Analyzer* analyzer, ASTNode* binding, ASTNode* expression)
 {
     Type type = get_node_representation(binding);
-
     ReferenceType reference = get_reference_type(binding);
+    bool array_access = type.kind == TypeArray && reference != RefNone;
+
+    if (array_access && expression->type == ASTPrefix) {
+        expression = expression->prefix.expr;
+    }
+
     const Vector* carried = get_aggregate_references(analyzer, expression);
 
-    if (!is_inline_aggregate(type.kind) && (reference == RefNone || !carried->count)) {
+    if (!is_aggregate_type(type.kind) && (reference == RefNone || !carried->count)) {
         return;
     }
 
-    size_t leaves = count_type_leaves(type);
+    size_t leaves = type.kind == TypeArraySlice ? SIZE_MAX : count_type_leaves(type);
 
     clear_aggregate_references(analyzer, binding);
     copy_aggregate_references(analyzer, binding, expression, 0, 0, leaves);

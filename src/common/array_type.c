@@ -5,13 +5,22 @@
 #include <stdio.h>
 #include <string.h>
 
-static bool matches_array_type(const ArrayType* info, Type element_type, size_t count)
+static bool matches_array_type(const ArrayType* info, Type element_type, size_t count, ReferenceType reference)
 {
-    return info->count == count && types_equal(info->element_type, element_type);
+    bool matches = info->count == count && info->reference == reference;
+
+    return matches && types_equal(info->element_type, element_type);
 }
 
 static void format_array_type_name(ArrayType* info, const char* element_name, size_t length)
 {
+    if (info->reference != RefNone) {
+        char access = info->reference == RefShared ? '&' : '^';
+        snprintf(info->name, length, "(%c%s)[%" PRIu64 "]", access, element_name, (uint64_t)info->count);
+
+        return;
+    }
+
     if (!is_array_type(info->element_type.kind)) {
         snprintf(info->name, length, "%s[%" PRIu64 "]", element_name, (uint64_t)info->count);
 
@@ -25,12 +34,13 @@ static void format_array_type_name(ArrayType* info, const char* element_name, si
         element_name, (uint64_t)info->count, dimensions);
 }
 
-static ArrayType* create_array_type(Type element_type, size_t count)
+static ArrayType* create_array_type(Type element_type, size_t count, ReferenceType reference)
 {
     const char* element_name = get_data_type_name(element_type);
     size_t length = strlen(element_name) + 32;
     ArrayType* info = allocate_memory(sizeof(ArrayType) + length);
     info->element_type = element_type;
+    info->reference = reference;
     info->dimensions = NULL;
     info->count = count;
 
@@ -39,9 +49,9 @@ static ArrayType* create_array_type(Type element_type, size_t count)
     return info;
 }
 
-Type add_array_type(Vector* array_types, Type element_type, size_t count)
+Type add_array_type(Vector* array_types, Type element_type, size_t count, ReferenceType reference)
 {
-    ArrayType* info = create_array_type(element_type, count);
+    ArrayType* info = create_array_type(element_type, count, reference);
 
     push_vector_item(array_types, info);
 
@@ -75,6 +85,10 @@ size_t count_array_leaves(Type type)
         return 1;
     }
 
+    if (type.array->reference != RefNone) {
+        return type.array->count;
+    }
+
     size_t leaves = count_array_leaves(type.array->element_type);
 
     if (leaves && type.array->count > SIZE_MAX / leaves) {
@@ -84,11 +98,12 @@ size_t count_array_leaves(Type type)
     return type.array->count * leaves;
 }
 
-Type find_array_type(const Vector* array_types, Type element_type, size_t count)
+Type find_array_type(const Vector* array_types, Type element_type, size_t count, ReferenceType reference)
 {
     size_t index = 0;
 
-    while (index < array_types->count && !matches_array_type(array_types->data[index], element_type, count)) {
+    while (index < array_types->count && !matches_array_type(array_types->data[index], element_type, count,
+        reference)) {
         index++;
     }
 
@@ -99,17 +114,50 @@ Type find_array_type(const Vector* array_types, Type element_type, size_t count)
     return (Type){.kind = TypeArray, .array = array_types->data[index]};
 }
 
+ValueMember get_array_element(const ArrayType* array, size_t index)
+{
+    ValueMember member = {array->element_type, array->reference, 0};
+
+    if (!index) {
+        return member;
+    }
+
+    size_t leaves = count_member_leaves(member);
+
+    if (leaves > SIZE_MAX / index) {
+        fatal_error("Array element count exceeds supported range");
+    }
+
+    member.leaf_offset = index * leaves;
+
+    return member;
+}
+
+const ArrayType* get_array_leaf_dimension(Type type)
+{
+    type = get_type_representation(type);
+    const ArrayType* array = type.array;
+    Type element = get_type_representation(array->element_type);
+
+    while (array->reference == RefNone && element.kind == TypeArray) {
+        array = element.array;
+        element = get_type_representation(array->element_type);
+    }
+
+    return array;
+}
+
 Type get_array_leaf_type(Type type)
 {
-    Type type_base = get_type_representation(type);
+    Type base = get_type_representation(type);
 
-    if (!is_array_type(type_base.kind)) {
+    if (base.kind != TypeArray) {
         return type;
     }
 
-    const ArrayType* info = type_base.array;
+    const ArrayType* leaf = get_array_leaf_dimension(base);
 
-    return get_array_leaf_type(info->element_type);
+    return leaf->element_type;
 }
 
 Type get_array_operand_type(Type type)

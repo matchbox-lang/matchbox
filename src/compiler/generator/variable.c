@@ -235,7 +235,6 @@ static void discard_replaced_allocation(Compiler* compiler, ASTNode* symbol, Typ
         return;
     }
 
-    // A later REPL statement can capture a previously allocated string in a tuple
     bool existing_string = compiler->repl_mode && type.kind == TypeString && !replaces_referent;
 
     if (existing_string && contains_vector_item(&compiler->analyzer.escaping_allocations, symbol)) {
@@ -526,7 +525,8 @@ static Operand compile_variable_initializer(Compiler* compiler, ASTNode* ast, Ty
     }
 
     bool reference = get_reference_type(ast) != RefNone;
-    bool projection = ast->binding.destructure_count && type.kind == TypeTuple;
+    bool members = type.kind == TypeTuple || has_reference_members(type);
+    bool projection = ast->binding.destructure_count && members;
     bool owns_value = !reference && ast->binding.binding_type != BindingConstant && !projection && !shared;
 
     if (owns_value) {
@@ -580,7 +580,10 @@ static void compile_binding_value(Compiler* compiler, ASTNode* ast)
     bool direct = ast->binding.reference_type == RefNone && !constant_binding;
     bool empty_tuple = is_none(ast->binding.expr) && is_owned_type(type);
     bool owns_tuple = is_inline_aggregate(type.kind) && (empty_tuple || value.owned_members != OwnedMembersNone);
-    bool owns_storage = direct && !shared && (is_allocation_value(type) || owns_tuple);
+    bool projection = ast->binding.destructure_count && !value.allocation;
+    bool storage = !projection && is_allocation_value(type);
+    bool owns_storage = direct && !shared;
+    owns_storage = owns_storage && (storage || owns_tuple);
 
     record_binding_allocation(compiler, ast, owns_storage);
     record_array_member_ownership(compiler, ast, type, value);

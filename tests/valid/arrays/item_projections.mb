@@ -1,0 +1,29 @@
+alias Shared = &i32
+
+test "shared item aliases" {
+    var a = 1
+    var b = 2
+    let items: Shared[2] = [&a, &b]
+    let view = items[1..2]
+    var total = 0
+
+    for item in items {
+        total += item
+    }
+
+    assert(total == 3)
+    assert(view[0] == 2)
+}
+
+test "partial item transfer" {
+    var a = 1
+    var b = 2
+    let items = [^a, ^b]
+    var first, _ = items
+    
+    first += 3
+    items[1] += 4
+
+    assert(first == 4)
+    assert(items[1] == 6)
+}

@@ -32,6 +32,7 @@ typedef struct ForOperands
     Operand index;
     size_t stride;
     size_t step;
+    bool indirect;
     bool range;
     bool stepped;
     Type counter_type;
@@ -41,7 +42,10 @@ typedef struct ForOperands
 
 static size_t get_for_limit(ForOperands* loop, Type type)
 {
-    loop->stride = get_type_storage_size(type.array->element_type);
+    Type element = get_type_representation(type.array->element_type);
+
+    loop->indirect = type.array->reference != RefNone && !is_slice_type(element.kind);
+    loop->stride = get_array_stride(type.array);
     loop->step = loop->stride;
 
     if (loop->stride) {
@@ -157,6 +161,15 @@ static Operand compile_for_element(Compiler* compiler, const ForOperands* loop, 
 
     if (loop->range) {
         return loop->offset;
+    }
+
+    if (loop->indirect) {
+        Type pointer = {.kind = TypeUsize};
+        Operand address = load_memory_value(compiler, loop->source, loop->offset, pointer);
+        address.temporary = true;
+        Operand value = dereference_operand(compiler, address, type);
+
+        return own_value(compiler, value, type);
     }
 
     if (is_inline_aggregate(type.kind)) {

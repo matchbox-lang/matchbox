@@ -81,64 +81,6 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
     tuple->elements[index].reference = member.reference;
 }
 
-static size_t get_tuple_binding_offset(ASTNode* ast)
-{
-    if (ast->type != ASTIndex && ast->type != ASTIndexAssignment) {
-        return 0;
-    }
-
-    Type type = get_node_data_type(ast->index.target);
-    Type type_base = get_type_representation(type);
-
-    if (type_base.kind != TypeTuple || get_reference_type(ast->index.target) != RefNone) {
-        semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
-    }
-
-    size_t offset = get_tuple_binding_offset(ast->index.target);
-
-    return offset + type_base.tuple->elements[ast->index.position].leaf_offset;
-}
-
-static void update_tuple_index_references(Analyzer* analyzer, ASTNode* ast)
-{
-    if (ast->index.operator.type != TokenEqual) {
-        return;
-    }
-
-    ASTNode* owner = get_root_binding(ast->index.target);
-    const Vector* replacement = get_aggregate_references(analyzer, ast->index.value);
-    const Vector* previous = get_aggregate_references(analyzer, ast);
-
-    if (!previous->count && !replacement->count && get_reference_type(ast) == RefNone) {
-        return;
-    }
-
-    Type owner_type = get_node_representation(owner);
-
-    if (!is_binding_node(owner) || owner_type.kind != TypeTuple || get_reference_type(owner) != RefNone) {
-        semantic_error("Cannot change reference origins through a tuple reference", ast->index.token);
-    }
-
-    size_t offset = get_tuple_binding_offset(ast);
-    Type type = get_node_data_type(ast->index.target);
-    Type type_base = get_type_representation(type);
-    TupleElement element = type_base.tuple->elements[ast->index.position];
-    size_t leaves = count_tuple_element_leaves(element);
-    element.leaf_offset = offset;
-
-    remove_aggregate_references(analyzer, owner, offset, leaves);
-    ValueMember member = {element.type, element.reference, offset};
-    collect_member_references(analyzer, owner, ast->index.value, member, owner->binding.token);
-
-    if (owner->binding.reference_access_active) {
-        activate_aggregate_region_access(analyzer, owner, offset, leaves);
-
-        return;
-    }
-
-    activate_merged_aggregate_access(analyzer, owner);
-}
-
 static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, MemberAnalysis analysis)
 {
     resolve_type(analyzer, &ast->tuple.type_id);
@@ -290,60 +232,8 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
     TupleElement element = type_base.tuple->elements[value];
     ast->index.type_id = element.type;
 
-    Type element_base = get_type_representation(element.type);
-    bool aggregate = is_aggregate_type(element_base.kind);
-
-    if (!analyzer->aggregate_projection || element.reference != RefNone || !aggregate) {
-        validate_aggregate_projection(ast);
-    }
-
-    size_t leaves = count_tuple_element_leaves(element);
-
-    copy_aggregate_references(analyzer, ast, ast->index.target, element.leaf_offset, 0, leaves);
-
-    const Vector* references = get_aggregate_references(analyzer, ast);
-
-    for (size_t i = 0; element.reference != RefNone && i < references->count; i++) {
-        AggregateReference* access = references->data[i];
-
-        add_reference_origin(&ast->index.reference_origins, access->origin);
-    }
-}
-
-void analyze_tuple_index_value(Analyzer* analyzer, ASTNode* ast, bool analyzed)
-{
-    Type type = ast->index.type_id;
-    ReferenceType reference = get_reference_type(ast);
-    bool compound = ast->index.operator.type != TokenEqual;
-
-    if (compound && reference == RefShared) {
-        semantic_error("Cannot mutate through a shared tuple reference", ast->index.token);
-    }
-
-    if (compound) {
-        reference = RefNone;
-    }
-
-    if (analyzed) {
-        apply_literal_type(ast->index.value, type);
-    } else {
-        analyze_node_as(analyzer, ast->index.value, type, reference);
-    }
-
-    if (compound) {
-        forward_operand(analyzer, ast->index.value, ast->index.token, type);
-    }
-
-    Type actual = get_node_data_type(ast->index.value);
-    bool same_reference = get_reference_type(ast->index.value) == reference;
-    bool compatible = can_assign_type(actual, type, reference, reference);
-
-    if (!same_reference || !compatible) {
-        semantic_error("Tuple element assignment type does not match", ast->index.token);
-    }
-
-    consume_owned_value(analyzer, ast->index.value);
-    update_tuple_index_references(analyzer, ast);
+    ValueMember member = {element.type, element.reference, element.leaf_offset};
+    analyze_index_member(analyzer, ast, member);
 }
 
 void apply_tuple_annotations(Analyzer* analyzer, ASTNode* tuple, size_t count)

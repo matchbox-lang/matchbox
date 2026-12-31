@@ -41,6 +41,12 @@ static size_t get_array_argument_conversion_cost(ASTNode* argument, Type type)
 {
     type = get_type_representation(type);
 
+    Type actual = get_node_representation(argument);
+
+    if (actual.kind == TypeArray && actual.array->reference != type.array->reference) {
+        return SIZE_MAX;
+    }
+
     if (argument->array.fill || argument->array.elements.count != type.array->count) {
         return SIZE_MAX;
     }

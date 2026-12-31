@@ -21,6 +21,7 @@ void clear_aggregate_references(Analyzer* analyzer, ASTNode* ast);
 void copy_aggregate_reference_vector(Vector* destination, const Vector* source);
 void copy_aggregate_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t start, size_t offset,
     size_t leaves);
+void copy_array_item_references(Analyzer* analyzer, ASTNode* destination, ASTNode* source, size_t leaves);
 void discard_transient_aggregate_references(Analyzer* analyzer);
 void free_aggregate_reference_states(Analyzer* analyzer);
 void free_aggregate_reference_vector(Vector* references);

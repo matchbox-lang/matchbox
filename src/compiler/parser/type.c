@@ -272,25 +272,27 @@ bool is_parenthesized_initializer(Parser* parser)
     return has_initializer_arguments(&candidate);
 }
 
-static void finish_grouped_type(Parser* parser, ReferenceType inner_reference, ReferenceType* reference)
+static bool finish_grouped_type(Parser* parser, Type* type, ReferenceType inner_reference, ReferenceType* reference)
 {
     Token closing = parser->current_token;
 
     consume(parser, TokenRparen);
 
     if (inner_reference == RefNone) {
-        return;
+        return true;
+    }
+
+    if (parser->current_token.type == TokenLsquare) {
+        return parse_dimensions(parser, type, inner_reference);
     }
 
     if (*reference != RefNone) {
         semantic_error("Grouped type cannot have two reference qualifiers", closing);
     }
 
-    if (parser->current_token.type == TokenLsquare) {
-        semantic_error("Array elements cannot have a reference qualifier", closing);
-    }
-
     *reference = inner_reference;
+
+    return true;
 }
 
 static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* reference)
@@ -319,9 +321,7 @@ static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* 
 
     *type = first.type;
 
-    finish_grouped_type(parser, first.reference, reference);
-
-    return true;
+    return finish_grouped_type(parser, type, first.reference, reference);
 }
 
 static bool parse_declared_base_type(Parser* parser, Type* type, ReferenceType* reference_type)
@@ -386,7 +386,7 @@ bool parse_declared_type(Parser* parser, Type* type, ReferenceType* reference_ty
     }
 
     bool complete = parse_declared_base_type(parser, type, reference_type);
-    complete = complete && parse_dimensions(parser, type);
+    complete = complete && parse_dimensions(parser, type, RefNone);
 
     apply_declared_reference_type(type, *reference_type);
 

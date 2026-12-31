@@ -456,6 +456,10 @@ const char* get_prefix_error(Token operator, Type type)
 {
     Type type_base = get_type_representation(type);
 
+    if (is_array_type(type_base.kind) && has_reference_members(type_base)) {
+        return "Array prefix operators require value elements";
+    }
+
     if (is_array_type(type_base.kind)) {
         type = get_array_leaf_type(type);
         type_base = get_type_representation(type);

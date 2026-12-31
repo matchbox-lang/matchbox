@@ -1,0 +1,10 @@
+test "shared item through array access" {
+    var value = 1
+    let items = [&value]
+    let view = &items
+    let item = view[0]
+    
+    value = 2
+
+    assert(item == 1)
+}

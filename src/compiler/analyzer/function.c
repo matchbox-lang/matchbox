@@ -11,6 +11,7 @@
 #include "compiler/analyzer/enum.h"
 #include "compiler/analyzer/generic.h"
 #include "compiler/analyzer/global_access.h"
+#include "compiler/analyzer/index.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
 #include "compiler/analyzer/slice.h"
@@ -85,7 +86,7 @@ static void resolve_variadic_parameter(Analyzer* analyzer, ASTNode* ast)
         semantic_token_error("Invalid variadic element type or default: ", ast->parameter.token);
     }
 
-    ast->parameter.type_id = get_slice_type(&analyzer->array_types, element);
+    ast->parameter.type_id = get_slice_type(&analyzer->array_types, element, RefNone);
     ast->parameter.reference_type = RefShared;
 }
 
@@ -161,6 +162,10 @@ static void validate_function_argument(ASTNode* argument, ASTNode* parameter, To
 
     if (!compatible_value || !compatible_reference) {
         semantic_token_error("Invalid arguments to function ", token);
+    }
+
+    if (is_index(argument) && get_parameter_argument_reference(parameter) == RefExclusive) {
+        validate_writable_projection(argument);
     }
 
     if (parameter->parameter.variable) {

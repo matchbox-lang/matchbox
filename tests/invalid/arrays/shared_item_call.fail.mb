@@ -1,0 +1,9 @@
+func increment(value: ^i32) {
+    value += 1
+}
+
+var value = 1
+let items = [^value]
+let view = &items
+
+increment(view[0])

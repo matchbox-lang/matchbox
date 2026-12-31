@@ -189,7 +189,7 @@ void store_memory_value(Compiler* compiler, Operand buffer, Operand value, size_
         return;
     }
 
-    Type leaf = get_array_leaf_type(type);
+    Type leaf = get_array_storage_leaf(type);
     size_t size = get_type_storage_size(leaf);
     size_t total_size = get_type_storage_size(type);
 

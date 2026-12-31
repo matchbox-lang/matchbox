@@ -21,6 +21,26 @@ static size_t get_scalar_storage_size(TypeKind kind)
     }
 }
 
+Type get_array_storage_leaf(Type type)
+{
+    const ArrayType* leaf = get_array_leaf_dimension(type);
+    Type element = get_type_representation(leaf->element_type);
+    bool indirect = leaf->reference != RefNone && !is_slice_type(element.kind);
+
+    return indirect ? (Type){.kind = TypeUsize} : element;
+}
+
+size_t get_array_stride(const ArrayType* array)
+{
+    if (array->reference == RefNone) {
+        return get_type_storage_size(array->element_type);
+    }
+
+    size_t slots = get_reference_slot_count(array->element_type, array->reference);
+
+    return slots * sizeof(Value);
+}
+
 size_t get_reference_slot_count(Type type, ReferenceType reference)
 {
     type = get_type_representation(type);
@@ -56,7 +76,7 @@ size_t get_type_storage_size(Type type)
     }
 
     const ArrayType* info = type.array;
-    size_t element_size = get_type_storage_size(info->element_type);
+    size_t element_size = get_array_stride(info);
 
     if (element_size && info->count > (SIZE_MAX - 128) / element_size) {
         fatal_error("Array size exceeds supported storage");

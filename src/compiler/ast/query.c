@@ -1,4 +1,5 @@
 #include "compiler/ast/query.h"
+#include "common/array_type.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
 #include "compiler/ast/binding.h"
@@ -140,14 +141,19 @@ size_t get_ownership_binding_offset(const ASTNode* ast)
 
     Type type = get_node_data_type(ast->index.target);
     Type type_base = get_type_representation(type);
-    if (type_base.kind != TypeTuple) {
-        return 0;
+    size_t offset = get_ownership_binding_offset(ast->index.target);
+
+    if (type_base.kind == TypeArray && has_reference_members(type_base)) {
+        ValueMember element = get_array_element(type_base.array, ast->index.position);
+
+        return offset + element.leaf_offset;
     }
 
-    size_t offset = get_ownership_binding_offset(ast->index.target);
-    size_t element = type_base.tuple->elements[ast->index.position].leaf_offset;
+    if (type_base.kind != TypeTuple) {
+        return offset;
+    }
 
-    return offset + element;
+    return offset + type_base.tuple->elements[ast->index.position].leaf_offset;
 }
 
 ASTNode* get_root_binding(const ASTNode* ast)

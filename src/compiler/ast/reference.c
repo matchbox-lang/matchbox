@@ -1,4 +1,5 @@
 #include "compiler/ast/reference.h"
+#include "common/array_type.h"
 #include "common/memory.h"
 #include "common/tuple_type.h"
 #include "common/vector.h"
@@ -226,6 +227,10 @@ Vector* get_reference_origins_from_expression(ASTNode* ast)
 static ReferenceType get_index_reference_type(const ASTNode* ast)
 {
     Type type = get_node_representation(ast->index.target);
+
+    if (is_contiguous_type(type.kind)) {
+        return type.array->reference;
+    }
 
     if (type.kind != TypeTuple || !ast->index.constant) {
         return RefNone;

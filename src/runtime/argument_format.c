@@ -180,6 +180,14 @@ static void format_array_item(Writer* writer, const ArrayFormat* format, const u
         write_bytes(writer, ", ", 2);
     }
 
+    if (format->reference) {
+        const Value* target;
+        memcpy(&target, data, sizeof(target));
+        format_argument(writer, target, &format->element);
+
+        return;
+    }
+
     if (format->element.array) {
         format_array_data(writer, format->element.array, data, format->element.array->count);
 

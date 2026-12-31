@@ -1,0 +1,4 @@
+var value = 1
+let items = [&value]
+
+items[0] += 1

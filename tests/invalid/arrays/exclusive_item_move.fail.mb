@@ -1,0 +1,5 @@
+var value = 1
+let items = [^value]
+let moved = items
+
+print(items[0])

@@ -9,6 +9,7 @@ typedef struct ArrayFormat
     Object object;
     size_t count;
     size_t stride;
+    bool reference;
     ArgumentFormat element;
 } ArrayFormat;
 

@@ -1,0 +1,5 @@
+func invalid() -> (&i32)[1] {
+    var value = 1
+    
+    return [&value]
+}

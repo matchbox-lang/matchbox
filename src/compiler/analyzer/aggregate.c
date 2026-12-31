@@ -148,6 +148,7 @@ static void validate_member_reference(const Vector* references, size_t count, Ag
 static bool has_checked_references(const ASTNode* value)
 {
     switch (value->type) {
+        case ASTArray:
         case ASTConditional:
         case ASTIdentifier:
         case ASTMatch:

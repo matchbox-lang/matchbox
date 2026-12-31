@@ -4,6 +4,8 @@
 #include "common/memory.h"
 #include "common/slice.h"
 #include "common/vector.h"
+#include "compiler/analyzer/aggregate.h"
+#include "compiler/analyzer/aggregate_reference.h"
 #include "compiler/analyzer/expression.h"
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/reference.h"
@@ -21,6 +23,12 @@ static void validate_array_nominal_types(Token token, Type left, Type right)
 {
     bool left_array = is_array_type(left.kind);
     bool right_array = is_array_type(right.kind);
+    bool left_access = left_array && left.array->reference != RefNone;
+    bool right_access = right_array && right.array->reference != RefNone;
+
+    if (left_access || right_access) {
+        semantic_error("Array binary operators require value elements", token);
+    }
 
     if (left_array || right_array) {
         Type left_element = left_array ? left.array->element_type : left;
@@ -45,13 +53,13 @@ static Type array_type_with_leaf(Analyzer* analyzer, Type shape, Type leaf)
     }
 
     Type element = array_type_with_leaf(analyzer, shape.array->element_type, leaf);
-    Type result = find_array_type(&analyzer->array_types, element, shape.array->count);
+    Type result = find_array_type(&analyzer->array_types, element, shape.array->count, RefNone);
 
     if (result.kind != TypeUnknown) {
         return result;
     }
 
-    return add_array_type(&analyzer->array_types, element, shape.array->count);
+    return add_array_type(&analyzer->array_types, element, shape.array->count, RefNone);
 }
 
 static void set_inferred_array_count(Vector* dimensions, size_t index, size_t count, Token token)
@@ -123,20 +131,20 @@ static size_t resolve_array_count(Analyzer* analyzer, ASTNode* expression)
     return (size_t)value;
 }
 
-static void resolve_array_dimension(Analyzer* analyzer, Type* type, size_t count, bool slice)
+static void resolve_array_dimension(Analyzer* analyzer, Type* type, size_t count, bool slice, ReferenceType reference)
 {
     Type element_type = *type;
 
     if (slice) {
-        *type = get_slice_type(&analyzer->array_types, element_type);
+        *type = get_slice_type(&analyzer->array_types, element_type, reference);
 
         return;
     }
 
-    *type = find_array_type(&analyzer->array_types, element_type, count);
+    *type = find_array_type(&analyzer->array_types, element_type, count, reference);
 
     if (type->kind == TypeUnknown) {
-        *type = add_array_type(&analyzer->array_types, element_type, count);
+        *type = add_array_type(&analyzer->array_types, element_type, count, reference);
     }
 }
 
@@ -180,8 +188,9 @@ static Type resolve_dimension_types(Analyzer* analyzer, Type type, Vector* count
     for (size_t i = counts->count; i > 0; i--) {
         size_t count = (size_t)(uintptr_t)counts->data[i - 1];
         bool slice = type_base.kind == TypeArraySlice && i == 1;
+        ReferenceType reference = i == counts->count ? type_base.array->reference : RefNone;
 
-        resolve_array_dimension(analyzer, &resolved_type, count, slice);
+        resolve_array_dimension(analyzer, &resolved_type, count, slice, reference);
     }
 
     return resolved_type;
@@ -248,7 +257,8 @@ static Type resolve_array_initializer_type(Analyzer* analyzer, ASTNode* ast, siz
     Type type = info->element_type;
     Type type_base = get_type_representation(type);
     bool nested = array_has_nested_elements(analyzer, ast);
-    ast->array.flat = is_array_type(type_base.kind) && !nested;
+    bool inline_array = info->reference == RefNone && is_array_type(type_base.kind);
+    ast->array.flat = inline_array && !nested;
     *count = info->count;
 
     if (!ast->array.flat) {
@@ -256,7 +266,6 @@ static Type resolve_array_initializer_type(Analyzer* analyzer, ASTNode* ast, siz
     }
 
     type = get_array_leaf_type(declared);
-    type_base = get_type_representation(type);
     *count = count_array_leaves(declared);
 
     return type;
@@ -288,43 +297,27 @@ static void validate_array_element(Analyzer* analyzer, ASTNode* element, Type ex
     consume_owned_value(analyzer, element);
 }
 
-static Type analyze_compound_array_element(Analyzer* analyzer, ASTNode* element, Type expected, Token token)
+static ValueMember analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected, bool compound)
 {
-    analyze_compound_operand(analyzer, element, expected, RefNone);
+    Type declared = get_node_representation(ast);
+    const ArrayType* dimension = ast->array.flat ? get_array_leaf_dimension(declared) : declared.array;
+    ReferenceType reference = declared.kind == TypeArray ? dimension->reference : RefNone;
+    ValueMember member = {expected, reference, 0};
+    Token token = ast->array.token;
+    MemberAnalysis mode = compound && expected.kind != TypeUnknown ? MemberCompoundOperand : MemberUnanalyzed;
 
-    Type actual = get_node_data_type(element);
-    bool compatible = can_assign_type(actual, expected, RefNone, RefNone);
-    Type element_type = compatible ? expected : actual;
+    clear_aggregate_references(analyzer, ast);
 
-    validate_array_element(analyzer, element, element_type, token, true);
-
-    return element_type;
-}
-
-static Type analyze_array_elements(Analyzer* analyzer, ASTNode* ast, Type expected, bool compound_operand)
-{
-    Type expected_base = get_type_representation(expected);
-    size_t count = ast->array.elements.count;
-    size_t start = 0;
-
-    if (count && expected_base.kind == TypeUnknown) {
-        ASTNode* element = ast->array.elements.data[0];
-
-        analyze_array_element(analyzer, element, expected, ast->array.token, true);
-
-        expected = get_node_data_type(element);
-        start = 1;
-    } else if (count && compound_operand) {
-        ASTNode* element = ast->array.elements.data[0];
-        expected = analyze_compound_array_element(analyzer, element, expected, ast->array.token);
-        start = 1;
+    for (size_t i = 0; i < ast->array.elements.count; i++) {
+        ASTNode* item = ast->array.elements.data[i];
+        member = analyze_member_initializer(analyzer, item, member.type, member.reference, token, mode);
+        size_t leaves = count_member_leaves(member);
+        member.leaf_offset = i * leaves;
+        collect_member_references(analyzer, ast, item, member, token);
+        mode = MemberUnanalyzed;
     }
 
-    for (size_t i = start; i < count; i++) {
-        analyze_array_element(analyzer, ast->array.elements.data[i], expected, ast->array.token, true);
-    }
-
-    return expected;
+    return member;
 }
 
 static void analyze_array_fill(Analyzer* analyzer, ASTNode* ast)
@@ -335,6 +328,10 @@ static void analyze_array_fill(Analyzer* analyzer, ASTNode* ast)
 
     if (ast->array.elements.count != 1) {
         semantic_error("Array initializer requires exactly one argument", token);
+    }
+
+    if (has_reference_members(ast->array.type_id)) {
+        semantic_error("Array fill requires value elements", token);
     }
 
     Type leaf = get_array_leaf_type(ast->array.type_id);
@@ -353,7 +350,8 @@ static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool compoun
         semantic_error("Array initializer count does not match its type", ast->array.token);
     }
 
-    Type element = analyze_array_elements(analyzer, ast, expected, compound_operand);
+    ValueMember member = analyze_array_elements(analyzer, ast, expected, compound_operand);
+    Type element = member.type;
     bool inferred_element = compound_operand && !types_equal(element, expected);
 
     if (ast->array.type_id.kind != TypeUnknown && !inferred_element) {
@@ -368,7 +366,7 @@ static void analyze_array_literal(Analyzer* analyzer, ASTNode* ast, bool compoun
     }
 
     ast->array.type_id = element;
-    resolve_array_dimension(analyzer, &ast->array.type_id, count, false);
+    resolve_array_dimension(analyzer, &ast->array.type_id, count, false, member.reference);
 }
 
 void analyze_array(Analyzer* analyzer, ASTNode* ast)
@@ -434,7 +432,7 @@ void analyze_array_element(Analyzer* analyzer, ASTNode* element, Type expected, 
     validate_array_element(analyzer, element, expected, token, copies_arrays);
 }
 
-static bool merge_array_annotation(Analyzer* analyzer, size_t index, ASTNode* value, Type* element)
+static bool merge_array_annotation(Analyzer* analyzer, size_t index, ASTNode* value, ValueMember* element)
 {
     ValueMember target = resolve_destructuring_target(analyzer, index, value);
 
@@ -442,11 +440,13 @@ static bool merge_array_annotation(Analyzer* analyzer, size_t index, ASTNode* va
         return true;
     }
 
-    if (element->kind != TypeUnknown && !types_equal(*element, target.type)) {
+    bool matches = element->reference == target.reference && types_equal(element->type, target.type);
+
+    if (element->type.kind != TypeUnknown && !matches) {
         return false;
     }
 
-    *element = target.type;
+    *element = target;
 
     return true;
 }
@@ -460,19 +460,19 @@ void apply_array_annotations(Analyzer* analyzer, ASTNode* array, size_t count)
         return;
     }
 
-    Type element = {.kind = TypeUnknown};
+    ValueMember element = {.reference = RefNone};
     size_t index = 0;
 
     while (index < count && merge_array_annotation(analyzer, index, elements.data[index], &element)) {
         index++;
     }
 
-    if (index != count || element.kind == TypeUnknown) {
+    if (index != count || element.type.kind == TypeUnknown) {
         return;
     }
 
-    array->array.type_id = element;
-    resolve_array_dimension(analyzer, &array->array.type_id, count, false);
+    array->array.type_id = element.type;
+    resolve_array_dimension(analyzer, &array->array.type_id, count, false, element.reference);
 }
 
 static size_t inferred_dimension_depth(Vector* dimensions)

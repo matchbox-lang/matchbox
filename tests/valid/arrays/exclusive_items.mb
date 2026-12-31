@@ -1,0 +1,31 @@
+func update(items: (^i32)[2], index: usize) {
+    items[index] += 5
+}
+
+test "exclusive items" {
+    var a = 1
+    var b = 2
+    let items = [^a, ^b]
+    let moved = items
+
+    update(moved, 1)
+
+    assert(a == 1)
+    assert(b == 7)
+}
+
+test "exclusive item transfer" {
+    var a = 1
+    var b = 2
+    var c = 3
+    let items = [^a, ^b]
+    var first = items[0]
+    
+    first += 4
+    items[1] += 5
+    items[0] = ^c
+
+    assert(items[0] == 3)
+    assert(items[1] == 7)
+    assert(a == 5)
+}

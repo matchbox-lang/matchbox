@@ -1,3 +1,0 @@
-let values = [[1, 2], [3, 4]]
-let reference = &values
-let first, second = reference

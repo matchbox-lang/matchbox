@@ -1,2 +1,0 @@
-let values = [(items: [1, 2], flag: true)]
-let first = values[0].items

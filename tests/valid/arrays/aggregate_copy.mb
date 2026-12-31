@@ -1,0 +1,25 @@
+test "nested array copies" {
+    let pair = ([1, 2], true)
+    let values = [pair, pair]
+    let duplicate = values
+    let explicit = copy(values)
+    duplicate[1][0][0] = 3
+    explicit[0][0][0] = 4
+    values[0][0][1] = 5
+
+    assert(pair[0][1] == 2)
+    assert(values[0][0][0] == 1)
+    assert(values[1][0][0] == 1)
+    assert(duplicate[0][0][1] == 2)
+}
+
+test "tuple field copies" {
+    let pair = ([1, 2], true)
+    let other = pair
+    let items, _ = pair
+    other[0][0] = 3
+    items[1] = 4
+
+    assert(pair[0][0] == 1)
+    assert(pair[0][1] == 2)
+}

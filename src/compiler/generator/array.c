@@ -90,7 +90,8 @@ static void emit_array_element_cleanup(Compiler* compiler, Type leaf, int reg, O
     emit_free(compiler, reg);
 }
 
-static void emit_array_cleanup_loop(Compiler* compiler, Operand array, Type type, Type leaf, OwnedMembers members)
+static void emit_array_member_loop(Compiler* compiler, Operand array, Type type, Type leaf, OwnedMembers members,
+    const Builtin* copy)
 {
     size_t stride = get_type_storage_size(leaf);
     size_t size = get_type_storage_size(type);
@@ -108,7 +109,14 @@ static void emit_array_cleanup_loop(Compiler* compiler, Operand array, Type type
     size_t exit_jump = emit_jump(compiler, OpBz, condition);
     Operand element = load_memory_value(compiler, array, offset, leaf);
 
-    emit_array_element_cleanup(compiler, leaf, element.reg, members);
+    if (copy) {
+        Operand value = emit_aggregate_copy(compiler, copy, leaf, element);
+
+        store_memory_value_at_offset(compiler, array, value, offset, leaf);
+    } else {
+        emit_array_element_cleanup(compiler, leaf, element.reg, members);
+    }
+
     advance_offset(compiler, offset, stride);
     emit_loop_jump(compiler, start);
     patch_jump(compiler, exit_jump);
@@ -354,7 +362,7 @@ static bool compile_array_element(Compiler* compiler, ASTNode* element, Operand 
         return compile_array_into(compiler, element, array, offset, pooled);
     }
 
-    if (is_array_type(type.kind)) {
+    if (is_owned_type(type)) {
         return compile_inline_array_store(compiler, array, offset, element, type);
     }
 
@@ -742,7 +750,15 @@ Operand emit_array_copy(Compiler* compiler, const Builtin* definition, Type type
     arguments[0] = source;
     arguments[1] = compile_usize_literal(compiler, size);
 
-    return emit_builtin_operands(compiler, &builtin, types, arguments, 2, discard);
+    Operand result = emit_builtin_operands(compiler, &builtin, types, arguments, 2, discard);
+    Type leaf = get_array_leaf_type(type);
+    result.owned_members = get_array_owned_members(leaf, false);
+
+    if (!discard && result.owned_members != OwnedMembersNone) {
+        emit_array_member_loop(compiler, result, type, leaf, result.owned_members, definition);
+    }
+
+    return result;
 }
 
 void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMembers members)
@@ -763,7 +779,7 @@ void emit_array_members_cleanup(Compiler* compiler, Type type, int reg, OwnedMem
     size_t skip = emit_condition_jump(compiler, present);
 
     release_operand(compiler, present);
-    emit_array_cleanup_loop(compiler, array, type, leaf, owned_members);
+    emit_array_member_loop(compiler, array, type, leaf, owned_members, NULL);
     patch_jump(compiler, skip);
 }
 

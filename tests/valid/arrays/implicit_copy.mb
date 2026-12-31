@@ -1,0 +1,45 @@
+func update(a: i32[2], b: i32[2]) -> i32[2] {
+    a[0] = 7
+
+    assert(b[0] == 1)
+
+    return a
+}
+
+test "array value arguments" {
+    let values = [1, 2]
+    let view = &values
+    let result = update(values, values)
+
+    assert(result[0] == 7)
+    assert(view[0] == 1)
+
+    let other = update(view, view)
+
+    assert(other[0] == 7)
+    assert(view[0] == 1)
+}
+
+test "array assignment" {
+    let values = [1, 2]
+    var other: i32[2]
+
+    other = values
+    other += values
+
+    assert(values[0] == 1)
+    assert(other[0] == 2)
+}
+
+test "subarray copies" {
+    let matrix = [[1, 2], [3, 4]]
+    let view = &matrix
+    let first, _ = view
+    let row = matrix[0]
+    
+    first[0] = 5
+    row[1] = 6
+
+    assert(matrix[0][0] == 1)
+    assert(matrix[0][1] == 2)
+}

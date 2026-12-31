@@ -2,3 +2,7 @@ type Pair[T] = (first: T, size: usize)
 
 let values = [1, 2]
 let pair = Pair(values, len(&values))
+
+pair.first[0] = 7
+
+assert(values[0] == 1)

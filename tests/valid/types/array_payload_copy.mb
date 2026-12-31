@@ -1,0 +1,13 @@
+use optional
+
+test "array payload copies" {
+    let values = [1, 2]
+    let original = Some(values)
+
+    if let items = original {
+        items[0] = 7
+    }
+
+    assert(values[0] == 1)
+    assert(original == Some([1, 2]))
+}

@@ -410,12 +410,13 @@ void compile_index_assignment(Compiler* compiler, ASTNode* ast)
     }
 
     Type type = get_type_representation(ast->index.type_id);
-    bool copies_array = ast->index.operator.type == TokenEqual && is_array_type(type.kind);
+    bool copies_value = ast->index.operator.type == TokenEqual && is_owned_type(type);
     size_t offset;
     Operand buffer = compile_index_buffer(compiler, ast, &offset, NULL);
+
     buffer = materialize_operand(compiler, buffer);
 
-    if (copies_array) {
+    if (copies_value) {
         compile_inline_array_store(compiler, buffer, offset, ast->index.value, type);
     } else {
         Operand value = compile_index_replacement(compiler, ast, buffer, offset, type);

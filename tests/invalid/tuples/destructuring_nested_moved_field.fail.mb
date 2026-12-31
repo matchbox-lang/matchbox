@@ -1,4 +1,10 @@
-let tuple = (nested: (items: [1, 2], flag: true), label: "outer")
+var number = 1
+
+let tuple = (
+    nested: (items: (^number, 2), flag: true),
+    label: "outer"
+)
+
 let items, flag = tuple.nested
 
 print(tuple.nested.items)

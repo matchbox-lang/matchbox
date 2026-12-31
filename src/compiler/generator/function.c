@@ -249,27 +249,6 @@ static bool owns_tuple_arrays(Type type, ReferenceType reference)
     return reference == RefNone && is_inline_aggregate(type.kind) && is_owned_type(type);
 }
 
-static Operand compile_transferred_value(Compiler* compiler, ASTNode* expression, Type type)
-{
-    int start = compiler->register_count;
-    Operand value = compile_owned_expression(compiler, expression, type);
-    bool needs_copy = value.owned_members == OwnedMembersNone && owns_tuple_arrays(type, RefNone);
-
-    if (!needs_copy) {
-        return value;
-    }
-
-    const Builtin* builtin = resolve_builtin("copy", &type, 1);
-    Operand copy = emit_aggregate_copy(compiler, builtin, type, value);
-
-    emit_operand_mov(compiler, start, copy);
-
-    copy.reg = start;
-    compiler->register_count = start + copy.slots;
-
-    return copy;
-}
-
 static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vector* params, size_t position)
 {
     ASTNode* parameter = NULL;
@@ -284,7 +263,7 @@ static Operand compile_argument_expression(Compiler* compiler, Vector* args, Vec
     Type destination = parameter ? get_node_representation(parameter) : get_node_representation(argument);
 
     if (parameter && !reference) {
-        return compile_transferred_value(compiler, argument, destination);
+        return compile_owned_expression(compiler, argument, destination);
     }
 
     return compile_converted_expression(compiler, argument, destination, reference);
@@ -1014,7 +993,7 @@ void compile_return_statement(Compiler* compiler, ASTNode* ast)
     if (reference || pooled) {
         value = compile_converted_expression(compiler, expression, return_type, reference);
     } else {
-        value = compile_transferred_value(compiler, expression, return_type);
+        value = compile_owned_expression(compiler, expression, return_type);
     }
 
     if (value.owned_members != compiler->result_owned_members) {

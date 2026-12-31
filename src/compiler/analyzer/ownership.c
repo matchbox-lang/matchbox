@@ -392,7 +392,7 @@ static void consume_destructured_field(Analyzer* analyzer, ASTNode* binding, AST
 
     validate_destructured_field(expression, index, token);
 
-    bool owned = element.reference == RefNone && is_owned_type(element.type);
+    bool owned = element.reference == RefNone && has_exclusive_member(element.type);
 
     if (owned || element.reference == RefExclusive) {
         consume_aggregate_region(analyzer, owner, offset + position, leaves, token);
@@ -502,7 +502,7 @@ static void consume_value(Analyzer* analyzer, ASTNode* ast, bool escapes)
         record_escaping_allocation(analyzer, ast);
     }
 
-    if (is_owned_type(type)) {
+    if (has_exclusive_member(type)) {
         move_owned_value(analyzer, ast);
     }
 }
@@ -520,7 +520,7 @@ void consume_enum_payload(Analyzer* analyzer, ASTNode* subject, ASTNode* binding
 {
     Type type = get_node_representation(binding);
     ReferenceType reference = get_reference_type(binding);
-    bool move_only = has_string_values(type) || is_owned_type(type);
+    bool move_only = has_string_values(type) || has_exclusive_member(type);
     bool transfers = reference == RefExclusive || (reference == RefNone && move_only);
 
     if (!transfers) {

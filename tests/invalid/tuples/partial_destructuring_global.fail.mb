@@ -1,6 +1,7 @@
-let value = ([1, 2], [3, 4])
+var number = 1
+let value = ((^number, 2), [3, 4])
 
-func take_first() -> i32[2] {
+func take_first() -> (^i32, i32) {
     let first, _ = value
 
     return first

@@ -189,10 +189,10 @@ static void finish_call_argument(Analyzer* analyzer, ASTNode* argument, ASTNode*
     Type type = get_parameter_argument_type(parameter);
     ReferenceType reference = get_parameter_argument_reference(parameter);
     ReferenceType argument_reference = get_reference_type(argument);
-    bool owned_array = is_owned_type(type) && reference == RefNone;
+    bool transfers = has_exclusive_member(type) && reference == RefNone;
 
-    if (owned_array && argument_reference != RefNone) {
-        semantic_error("Cannot transfer array ownership through a reference", parameter->parameter.token);
+    if (transfers && argument_reference != RefNone) {
+        semantic_error("Cannot transfer ownership through a reference", parameter->parameter.token);
     }
 
     if (reference == RefNone && !parameter->parameter.variadic) {

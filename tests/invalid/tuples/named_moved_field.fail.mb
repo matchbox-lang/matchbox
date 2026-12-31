@@ -1,4 +1,5 @@
-let tuple = (items: [1, 2], flag: true)
+var number = 1
+let tuple = (items: (^number, 2), flag: true)
 let items = tuple.items
 
 print(tuple[0])

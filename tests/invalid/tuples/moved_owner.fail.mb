@@ -1,3 +1,5 @@
-let value = ([1, 2], "name")
+var number = 1
+let value = ((^number, 2), "name")
 let moved = value
+
 print(value[1])

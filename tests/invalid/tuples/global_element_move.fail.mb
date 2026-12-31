@@ -1,6 +1,9 @@
-let global_tuple = ([1, 2], true)
-func take() -> i32[2] {
+var number = 1
+let global_tuple = ((^number, 2), true)
+
+func take() -> (^i32, i32) {
     return global_tuple[0]
 }
+
 let first = take()
 let second = take()

@@ -149,7 +149,7 @@ static ReferenceType get_argument_reference_type(ASTNode* argument, ASTNode* par
     ReferenceType parameter_type = get_parameter_argument_reference(parameter);
     Type value_type = get_node_data_type(argument);
 
-    if (parameter_type == RefNone && is_owned_type(value_type)) {
+    if (parameter_type == RefNone && has_exclusive_member(value_type)) {
         return RefExclusive;
     }
 

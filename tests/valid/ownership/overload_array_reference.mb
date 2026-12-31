@@ -8,3 +8,5 @@ func consume(value: string) {
 
 let values = [1, 2]
 let result = consume(&values)
+
+assert(result == 1)

@@ -7,6 +7,8 @@
 #include "compiler/generator/aggregate.h"
 #include "compiler/generator/array.h"
 #include "compiler/generator/conversion.h"
+#include "compiler/generator/emitter.h"
+#include "compiler/generator/expression.h"
 #include "compiler/generator/function.h"
 #include "compiler/generator/memory.h"
 #include "compiler/generator/scope_cleanup.h"
@@ -236,6 +238,23 @@ bool can_own_string_array_members(const Compiler* compiler, const ASTNode* bindi
     return has_only_safe_binding_reads(block->nodes, binding);
 }
 
+static bool can_move_binding(Compiler* compiler, ASTNode* binding, Type type)
+{
+    if (has_exclusive_member(type)) {
+        return true;
+    }
+
+    if (!is_binding_node(binding) || compiler->loop_jumps) {
+        return false;
+    }
+
+    if (binding->binding.address_taken || binding->binding.read_count != 1) {
+        return false;
+    }
+
+    return !is_top_level_scope(binding->binding.scope);
+}
+
 Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 {
     Operand value = compile_converted_expression(compiler, ast, type, false);
@@ -246,7 +265,7 @@ Operand compile_owned_expression(Compiler* compiler, ASTNode* ast, Type type)
 
     ASTNode* binding = ast->identifier.symbol;
 
-    if (!has_binding_allocation(&compiler->layout, binding)) {
+    if (!has_binding_allocation(&compiler->layout, binding) || !can_move_binding(compiler, binding, type)) {
         return own_value(compiler, value, type);
     }
 
@@ -336,19 +355,31 @@ bool is_allocation_value(Type type)
 
 Operand own_value(Compiler* compiler, Operand value, Type type)
 {
-    if (value.allocation || !is_allocation_value(type)) {
+    type = get_type_representation(type);
+
+    if (type.kind != TypeString && !is_owned_type(type)) {
         return value;
     }
 
-    type = get_type_representation(type);
+    if (value.allocation || value.owned_members != OwnedMembersNone) {
+        return value;
+    }
 
     const Builtin* copy = resolve_builtin("copy", &type, 1);
 
-    if (is_array_type(type.kind)) {
-        return emit_array_copy(compiler, copy, type, value, false);
+    if (type.kind == TypeString) {
+        return emit_builtin_operands(compiler, copy, &type, &value, 1, false);
     }
 
-    return emit_builtin_operands(compiler, copy, &type, &value, 1, false);
+    Operand result = emit_value_copy(compiler, copy, type, value);
+
+    if (value.temporary && is_inline_aggregate(type.kind)) {
+        emit_operand_mov(compiler, value.reg, result);
+        release_operand(compiler, result);
+        result.reg = value.reg;
+    }
+
+    return result;
 }
 
 void record_binding_allocation(Compiler* compiler, ASTNode* binding, bool allocation)

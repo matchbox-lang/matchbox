@@ -1,4 +1,0 @@
-let values = [1, 2, 3]
-let first, _, _ = values
-
-print(values[1])

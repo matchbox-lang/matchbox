@@ -3,5 +3,9 @@ var index: usize = 0
 
 while index < 2 {
     let item = values[index]
+    item[0] = 7
+
+    assert(values[index][0] != 7)
+    
     index += 1
 }

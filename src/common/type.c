@@ -422,6 +422,10 @@ bool has_exclusive_member(Type type)
 {
     type = get_type_representation(type);
 
+    if (type.kind == TypeArray) {
+        return has_exclusive_member(type.array->element_type);
+    }
+
     return any_member(type, is_exclusive_member);
 }
 

@@ -257,6 +257,18 @@ static void store_match_binding(Compiler* compiler, ASTNode* binding, Operand su
     }
 
     size_t slots = get_node_slot_count(binding);
+    Type type = get_node_representation(binding);
+    bool owned = binding->binding.reference_type == RefNone && is_owned_type(type);
+
+    if (owned && !has_exclusive_member(type)) {
+        Operand source = make_typed_operand(subject.reg, false, type);
+        Operand copy = own_value(compiler, source, type);
+
+        set_register_position(&compiler->layout, binding, copy.reg);
+
+        return;
+    }
+
     int position = allocate_registers(compiler, slots);
 
     set_register_position(&compiler->layout, binding, position);

@@ -5,3 +5,5 @@ func take(values: i32[2]) -> i32[2] {
 let values = [1, 2]
 
 values += take(values)
+
+assert(values[0] == 2)

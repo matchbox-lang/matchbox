@@ -1,0 +1,15 @@
+let original = [1, 2]
+
+func read_values() -> i32[2] {
+    return original
+}
+
+test "global array returns" {
+    let first = read_values()
+    first[0] = 7
+
+    let second = read_values()
+
+    assert(second[0] == 1)
+    assert(original[0] == 1)
+}

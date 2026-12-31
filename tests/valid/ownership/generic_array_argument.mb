@@ -5,5 +5,5 @@ func take(value) {
 let values = [1, 2]
 let result = take(values)
 
-print(result)
-print(values)
+assert(result == 2)
+assert(values[0] == 1)

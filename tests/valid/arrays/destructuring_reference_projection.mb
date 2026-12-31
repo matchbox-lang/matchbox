@@ -1,3 +1,8 @@
 let values = [[1, 2], [3, 4]]
 let container = (matrix: &values, flag: true)
 let first, second = container.matrix
+
+first[0] = 7
+
+assert(values[0][0] == 1)
+assert(second[0] == 3)

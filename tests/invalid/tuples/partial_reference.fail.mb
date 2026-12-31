@@ -1,3 +1,4 @@
-let tuple = ([1, 2], true)
+var number = 1
+let tuple = ((^number, 2), true)
 let element = tuple[0]
 let reference = &tuple

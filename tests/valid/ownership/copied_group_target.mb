@@ -2,3 +2,7 @@ var left, right = [1], [2]
 let previous = left
 
 left, right = right, previous
+right[0] = 7
+
+assert(previous[0] == 1)
+assert(left[0] == 2)

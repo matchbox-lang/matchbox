@@ -1,3 +1,0 @@
-let values = [1, 2]
-let moved = values
-let copied = copy(values)

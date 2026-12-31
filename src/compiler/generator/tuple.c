@@ -73,10 +73,15 @@ static Operand compile_tuple_assignment_value(Compiler* compiler, ASTNode* ast)
 {
     Type type = ast->index.type_id;
     type = get_type_representation(type);
+    bool reference = get_reference_type(ast) != RefNone;
+    bool assigns = ast->index.operator.type == TokenEqual;
+    bool owns_field = !reference && is_owned_type(type);
 
-    if (ast->index.operator.type == TokenEqual) {
-        bool reference = get_reference_type(ast) != RefNone;
+    if (assigns && owns_field) {
+        return compile_owned_expression(compiler, ast->index.value, type);
+    }
 
+    if (assigns) {
         return compile_converted_expression(compiler, ast->index.value, type, reference);
     }
 

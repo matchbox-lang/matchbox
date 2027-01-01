@@ -70,6 +70,43 @@ Compile and run the program:
 matchbox hello.mb
 ```
 
+## Package Manifest
+
+To configure a project, place an optional `package.mb` file in its root directory. Matchbox searches upward from the directory containing the entry file and uses the first manifest it finds. In interactive mode, the search starts in the current working directory.
+
+The manifest contains exactly one unnamed tuple. Only `name` is required.
+
+```mb
+(name: "Hello World!")
+```
+
+This example adds package metadata and sets the VM stack size to 32 KiB.
+
+```mb
+(
+    name: "Hello World!",
+    version: "1.0.0",
+    license: "Apache-2.0",
+
+    build: (
+        stack_size: 32768
+    )
+)
+```
+
+All fields must be named and their values must be compile-time constants. Matchbox rejects unknown and duplicate fields.
+
+| Field | Type | Default |
+| --- | --- | --- |
+| `name` | `string` | Required |
+| `version` | `string` | `"0.1.0"` |
+| `license` | `string` | `""` |
+| `build.stack_size` | `usize` | `16384` bytes (16 KiB) |
+
+`build.stack_size` is specified in bytes and accepts values from 1 KiB through 1 GiB. Without a package manifest, the VM defaults to a 4 KiB stack.
+
+To validate the manifest without running a program, use `matchbox check package.mb`.
+
 ## Development
 
 Build the project before running local examples:

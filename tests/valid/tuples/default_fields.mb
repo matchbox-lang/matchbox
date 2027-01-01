@@ -1,4 +1,6 @@
-type Build = (stacksize: usize = usize(8) * 2048)
+type Build = (
+    stacksize: usize = usize(8) * 2048
+)
 
 type Package = (
     name: string,

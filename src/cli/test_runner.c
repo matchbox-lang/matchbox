@@ -144,6 +144,11 @@ static void collect_test_cases(TestRun* run, const char* path, Vector* nodes)
 static bool discover_source_tests(const void* data, MemoryGroup* result_memory)
 {
     const TestDiscovery* discovery = data;
+
+    if (configure_package(discovery->path, NULL)) {
+        return true;
+    }
+
     char* source = read_source(discovery->path);
 
     if (!source_has_test_keyword(source)) {
@@ -186,6 +191,7 @@ static bool run_test_block(const void* data, MemoryGroup* result_memory)
 
     (void)result_memory;
 
+    configure_package(test->path, module);
     init_compiler(&compiler, module);
     compiler.parser.path = test->path;
 

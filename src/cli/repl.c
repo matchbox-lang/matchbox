@@ -1,4 +1,5 @@
 #include "cli/repl.h"
+#include "cli/runner.h"
 #include "common/errors.h"
 #include "common/io.h"
 #include "common/memory.h"
@@ -139,6 +140,7 @@ static SubmissionResult run_session(int* status)
     Compiler compiler;
     VM vm;
 
+    configure_package(NULL, module);
     init_compiler(&compiler, module);
     init_vm(&vm, module);
     reserve_value_array(&vm.globals, UINT16_MAX + 1u);

@@ -4,7 +4,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+char* absolute_path(const char* path);
 size_t directory_length(const char* path);
+char* find_ancestor_file(char* directory, const char* name);
 void free_path(char* path);
 char* join_path(const char* directory, const char* name);
 bool path_exists(const char* path);

@@ -1,5 +1,3 @@
-#stacksize(1024)
-
 func countdown(n: i32) {
     if n > 0 {
         countdown(n - 1)

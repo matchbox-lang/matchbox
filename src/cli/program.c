@@ -34,11 +34,19 @@ static int run_module(ModuleObject* module, bool disassemble)
     return status;
 }
 
-static int run_source(const char* source, const Options* options)
+static int run_file(const Options* options)
 {
     ModuleObject* module = create_module_object();
+
+    if (configure_package(options->filename, module)) {
+        free_module_object(module);
+
+        return EXIT_SUCCESS;
+    }
+
+    char* source = read_source(options->filename);
     Compiler compiler;
-    
+
     init_compiler(&compiler, module);
     compiler.parser.path = options->filename;
     
@@ -50,15 +58,6 @@ static int run_source(const char* source, const Options* options)
 
     free_compiler(&compiler);
     free_module_object(module);
-
-    return status;
-}
-
-static int run_file(const Options* options)
-{
-    char* source = read_source(options->filename);
-    int status = run_source(source, options);
-
     free_memory(source);
 
     return status;

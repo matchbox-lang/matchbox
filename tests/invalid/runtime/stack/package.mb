@@ -1,0 +1,6 @@
+(
+    name: "Small stack",
+    build: (
+        stack_size: usize(2) * 512
+    )
+)

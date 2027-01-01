@@ -10,6 +10,11 @@
 static bool check_source_file(const void* data, MemoryGroup* result_memory)
 {
     const char* path = data;
+
+    if (configure_package(path, NULL)) {
+        return true;
+    }
+
     char* source = read_source(path);
 
     (void)result_memory;

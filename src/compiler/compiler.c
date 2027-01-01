@@ -289,10 +289,6 @@ static bool compile_source(Compiler* compiler, const char* source, CompileStatem
         return false;
     }
 
-    if (compiler->parser.stack_size) {
-        compiler->module->stack_size = compiler->parser.stack_size;
-    }
-
     analyze(&compiler->analyzer, start, compiler->repl_mode);
 
     collect_statements(compiler, start);
@@ -317,7 +313,6 @@ bool compile(Compiler* compiler, const char* source)
 CompileResult compile_repl(Compiler* compiler, const char* source)
 {
     ErrorContext context;
-    size_t stack_size = compiler->module->stack_size;
     size_t globals = compiler->layout.globals.count;
     size_t start = compiler->ast->compound.statements.count;
 
@@ -327,7 +322,6 @@ CompileResult compile_repl(Compiler* compiler, const char* source)
         end_error_context(&context);
         discard_repl_statements(compiler, start);
 
-        compiler->module->stack_size = stack_size;
         compiler->layout.globals.count = globals;
 
         recover_compiler(compiler);

@@ -1,7 +1,6 @@
 #include "compiler/parser/parser.h"
 #include "common/vector.h"
 #include "compiler/ast/ast.h"
-#include "compiler/lexer/literal.h"
 #include "compiler/parser/control_flow.h"
 #include "compiler/parser/expression.h"
 #include "compiler/parser/function.h"
@@ -12,11 +11,6 @@
 #include "compiler/parser/variable.h"
 #include "compiler/diagnostics.h"
 #include "compiler/scope.h"
-#include <stdint.h>
-#include <string.h>
-
-#define MAX_STACK_SIZE (1u << 30)
-#define MIN_STACK_SIZE 1024u
 
 static void validate_file_declaration(const ASTNode* ast, Token modifier)
 {
@@ -57,81 +51,8 @@ static ASTNode* parse_file_statement(Parser* parser)
     return ast;
 }
 
-static uint64_t decode_stack_size(Token token)
-{
-    switch (token.type) {
-        case TokenIntegerLiteral:
-            return decode_decimal_literal(token);
-        case TokenBinaryLiteral:
-            return decode_binary_literal(token);
-        case TokenOctalLiteral:
-            return decode_octal_literal(token);
-        case TokenHexadecimalLiteral:
-            return decode_hexadecimal_literal(token);
-        default:
-            expected_token_error(TokenIntegerLiteral, token);
-    }
-}
-
-static void validate_directive(const Parser* parser, Token name)
-{
-    if (name.length != 9 || memcmp(name.chars, "stacksize", 9) != 0) {
-        semantic_error("Unknown compiler directive", name);
-    }
-
-    if (parser->parent) {
-        semantic_error("Stack size must be set in the main file", name);
-    }
-
-    if (parser->stack_size) {
-        semantic_error("Stack size already specified", name);
-    }
-}
-
-static bool parse_directive(Parser* parser)
-{
-    advance(parser);
-
-    Token name = parser->current_token;
-
-    consume(parser, TokenIdentifier);
-    validate_directive(parser, name);
-    consume(parser, TokenLparen);
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    Token size = parser->current_token;
-    uint64_t bytes = decode_stack_size(size);
-
-    if (bytes > MAX_STACK_SIZE) {
-        semantic_error("Stack size cannot exceed 1 GiB (1073741824 bytes)", size);
-    }
-
-    if (bytes < MIN_STACK_SIZE) {
-        semantic_error("Stack size must be at least 1 KiB (1024 bytes)", size);
-    }
-
-    advance(parser);
-
-    if (is_end_of_file(parser)) {
-        return false;
-    }
-
-    consume(parser, TokenRparen);
-    consume_statement_separator(parser, TokenEof);
-    parser->stack_size = (size_t)bytes;
-
-    return true;
-}
-
 static bool parse_next_statement(Parser* parser, Vector* nodes, TokenType type)
 {
-    if (type == TokenEof && parser->current_token.type == TokenHash) {
-        return parse_directive(parser);
-    }
-
     bool file = type == TokenEof;
     bool is_private = parser->current_token.type == TokenKeywordPrivate;
     ASTNode* statement = file ? parse_file_statement(parser) : parse_statement(parser);
@@ -238,7 +159,6 @@ bool is_end_of_file(Parser* parser)
 
 bool parse(Parser* parser, const char* source)
 {
-    parser->stack_size = 0;
     parser->imports = parser->top_level->compound.scope->imports;
     init_lexer(&parser->lexer, source);
     advance(parser);

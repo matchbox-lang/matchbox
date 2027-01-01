@@ -2,7 +2,9 @@
 #include "common/memory.h"
 #include "config.h"
 #include <sys/stat.h>
+#include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -65,6 +67,27 @@ static bool get_path_info(const char* path, struct stat* info)
     return status == 0;
 }
 
+char* absolute_path(const char* path)
+{
+#ifdef _WIN32
+    char* resolved = _fullpath(NULL, path, 0);
+#else
+    char* resolved = realpath(path, NULL);
+#endif
+
+    if (!resolved) {
+        return NULL;
+    }
+
+    size_t length = strlen(resolved);
+    char* copy = create_path(length);
+
+    memcpy(copy, resolved, length + 1);
+    free(resolved);
+
+    return copy;
+}
+
 size_t directory_length(const char* path)
 {
     size_t length = path ? strlen(path) : 0;
@@ -76,6 +99,49 @@ size_t directory_length(const char* path)
     return length;
 }
 
+static bool move_to_parent(char* directory)
+{
+    size_t length = strlen(directory);
+
+    while (can_trim_separator(directory, length)) {
+        directory[--length] = '\0';
+    }
+
+    size_t parent = directory_length(directory);
+
+    if (!parent || parent == length) {
+        return false;
+    }
+
+    directory[parent] = '\0';
+
+    return true;
+}
+
+static char* find_child_file(const char* directory, const char* name)
+{
+    char* candidate = join_path(directory, name);
+
+    if (path_exists(candidate) || errno != ENOENT) {
+        return candidate;
+    }
+
+    free_path(candidate);
+
+    return NULL;
+}
+
+char* find_ancestor_file(char* directory, const char* name)
+{
+    char* candidate = find_child_file(directory, name);
+
+    while (!candidate && move_to_parent(directory)) {
+        candidate = find_child_file(directory, name);
+    }
+
+    return candidate;
+}
+
 void free_path(char* path)
 {
     free_memory(path);
@@ -85,7 +151,11 @@ char* join_path(const char* directory, const char* name)
 {
     size_t directory_size = strlen(directory);
     bool needs_separator = directory_size && !has_trailing_separator(directory, directory_size);
+#ifdef _WIN32
     const char* separator = needs_separator ? "\\" : "";
+#else
+    const char* separator = needs_separator ? "/" : "";
+#endif
     size_t length = directory_size + strlen(separator) + strlen(name);
     char* path = create_path(length);
 

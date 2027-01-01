@@ -339,6 +339,27 @@ static ASTNode* parse_boolean_or(Parser* parser)
     return parse_binary_expression(parser, parse_boolean_and, is_boolean_or_operator);
 }
 
+bool parse_default_value(Parser* parser, ASTNode** value)
+{
+    if (parser->current_token.type != TokenEqual) {
+        return true;
+    }
+
+    Token token = parser->current_token;
+    token.type = TokenKeywordConst;
+    consume(parser, TokenEqual);
+
+    ASTNode* expression = parse_expression(parser);
+
+    if (!expression) {
+        return false;
+    }
+
+    *value = create_prefix_node(token, expression);
+
+    return true;
+}
+
 ASTNode* parse_expression(Parser* parser)
 {
     return parse_boolean_or(parser);

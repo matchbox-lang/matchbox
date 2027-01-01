@@ -217,7 +217,8 @@ void init_analyzer(Analyzer* analyzer, ASTNode* ast)
     init_vector(&analyzer->array_types);
     init_vector(&analyzer->escaping_allocations);
     init_vector(&analyzer->nominal_types);
-    init_vector(&analyzer->aggregate_types);
+    init_vector(&analyzer->enum_types);
+    init_vector(&analyzer->tuple_types);
     init_table(&analyzer->aggregate_references, 128);
 
     analyzer->top_level = ast;

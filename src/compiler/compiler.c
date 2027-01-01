@@ -377,9 +377,10 @@ void free_compiler(Compiler* compiler)
     free_vector(&compiler->repl_submission_boundaries);
     free_vector(&compiler->statements);
     free_ast_node(compiler->ast);
+    free_tuple_types(&compiler->analyzer.tuple_types);
     free_vector_items(&compiler->analyzer.array_types);
     free_vector(&compiler->analyzer.escaping_allocations);
-    free_vector_items(&compiler->analyzer.aggregate_types);
+    free_vector_items(&compiler->analyzer.enum_types);
     free_vector_items(&compiler->analyzer.nominal_types);
     free_aggregate_reference_states(&compiler->analyzer);
 }

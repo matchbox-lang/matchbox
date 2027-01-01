@@ -569,25 +569,28 @@ static bool infer_constructor_arguments(ASTNode* call, Type pattern, Vector* typ
     Vector* args = &call->function_call.args;
     const Vector* explicit = &call->function_call.type_args;
     bool tuple = pattern.kind == TypeTuple;
-    size_t count = tuple ? pattern.tuple->count : 1;
+    bool accepts = tuple ? tuple_accepts_argument_count(pattern.tuple, args->count) : args->count == 1;
 
-    if (args->count == 1 && count != 1) {
+    if (args->count == 1 && !accepts) {
         Type actual = get_node_data_type(args->data[0]);
 
         return infer_type_argument(pattern, actual, types, explicit->count);
     }
 
-    if (args->count != count) {
+    if (!accepts) {
         return false;
     }
 
     Vector* numbers = allocate_zeroed_memory(types->count, sizeof(Vector));
     bool valid = true;
+    size_t count = tuple ? pattern.tuple->count : args->count;
 
     for (size_t i = 0; i < count && valid; i++) {
         Type field = tuple ? pattern.tuple->elements[i].type : pattern;
-        bool unbound = has_unbound_type_argument(field, explicit);
-        ASTNode* argument = args->data[i];
+        bool supplied = i < args->count;
+        bool unbound = has_unbound_type_argument(field, supplied ? explicit : types);
+        ASTNode* argument = supplied ? args->data[i] : pattern.tuple->elements[i].default_value->prefix.expr;
+
         valid = !unbound || infer_constrained_argument(field, argument, explicit->count, types, constraints, numbers);
     }
 
@@ -607,7 +610,11 @@ static bool constructor_types_are_concrete(Vector* types)
 
 static bool infer_single_tuple_constructor(ASTNode* call, Type pattern, size_t count, Vector* types)
 {
-    if (pattern.kind != TypeTuple || pattern.tuple->count != 1 || call->function_call.args.count != 1) {
+    if (pattern.kind != TypeTuple || call->function_call.args.count != 1) {
+        return false;
+    }
+
+    if (!tuple_accepts_argument_count(pattern.tuple, 1)) {
         return false;
     }
 

@@ -367,12 +367,14 @@ typedef struct ASTNode
 
 Type add_implicit_generic_parameter(ASTNode* function, Token token);
 void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name);
+void apply_tuple_defaults(ASTNode* ast, const TupleType* tuple);
 void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, Type result);
 void convert_call_to_constructor_call(ASTNode* ast, Type type, ReferenceType reference_type);
 void convert_static_field(ASTNode* ast, ASTNode* field);
 void convert_string_interpolation_to_builtin_call(ASTNode* ast, const Builtin* builtin);
 void convert_tuple_initializer(ASTNode* ast, Type type);
 void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool pack);
+ASTNode* copy_default_literal(const ASTNode* value);
 ASTNode* create_array_node(Token token, Type type, bool flat);
 ASTNode* create_assignment_node(Token operator, Token token, ASTNode* expr);
 ASTNode* create_ast_node(ASTNodeType type);
@@ -409,6 +411,7 @@ ASTNode* create_typed_character_node(Token token, uint32_t value, Type type);
 ASTNode* create_while_node(Token token, ASTNode* condition, ASTNode* body);
 void finish_function_generics(ASTNode* function);
 void free_ast_node(ASTNode* ast);
+void free_tuple_types(Vector* tuples);
 void free_type_argument_vector(Vector* types);
 bool function_accepts_argument_count(const ASTNode* function, size_t count);
 bool function_signatures_equal(ASTNode* left, ASTNode* right);
@@ -425,6 +428,7 @@ bool parameter_accepts_argument_reference(ASTNode* parameter, ASTNode* argument)
 bool parameter_accepts_argument_type(ASTNode* parameter, ASTNode* argument);
 void replace_ast_node(ASTNode* ast, ASTNode* replacement);
 void set_declaration_private(ASTNode* ast);
+bool tuple_field_supplied(const ASTNode* ast, const TupleType* tuple, size_t field, size_t argument);
 void wrap_tuple_index(ASTNode* ast, Token token, size_t position);
 
 #endif

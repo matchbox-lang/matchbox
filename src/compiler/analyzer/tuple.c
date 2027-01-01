@@ -9,6 +9,7 @@
 #include "compiler/analyzer/ownership.h"
 #include "compiler/analyzer/type.h"
 #include "compiler/analyzer/type_declaration.h"
+#include "compiler/analyzer/validation.h"
 #include "compiler/analyzer/variable.h"
 #include "compiler/ast/binding.h"
 #include "compiler/ast/predicate.h"
@@ -71,10 +72,15 @@ static void analyze_named_tuple_element(Analyzer* analyzer, ASTNode* ast, TupleT
     tuple->elements[index].name = name;
 
     if (declared_base.kind == TypeTuple) {
-        tuple->elements[index] = expected;
+        tuple->elements[index] = share_tuple_element(expected);
     }
 
     ASTNode* expression = ast->tuple.elements.data[index];
+
+    if (!expression) {
+        return;
+    }
+
     ValueMember member = analyze_member_initializer(analyzer, expression, expected.type, expected.reference,
         ast->tuple.token, analysis);
     tuple->elements[index].type = member.type;
@@ -85,9 +91,14 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, MemberAnalysis
 {
     resolve_type(analyzer, &ast->tuple.type_id);
 
-    size_t count = ast->tuple.elements.count;
     Type declared = ast->tuple.type_id;
     Type declared_base = get_type_representation(declared);
+
+    if (declared_base.kind == TypeTuple) {
+        apply_tuple_defaults(ast, declared_base.tuple);
+    }
+
+    size_t count = ast->tuple.elements.count;
 
     if (declared_base.kind != TypeUnknown && (declared_base.kind != TypeTuple || declared_base.tuple->count != count)) {
         semantic_error("Tuple element count does not match its type", ast->tuple.token);
@@ -100,7 +111,7 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, MemberAnalysis
     }
 
     resolve_tuple_fields(tuple);
-    push_vector_item(&analyzer->aggregate_types, tuple);
+    push_vector_item(&analyzer->tuple_types, tuple);
 
     if (!tuple_field_names_valid(tuple)) {
         semantic_error("Tuple fields must have unique field names", ast->tuple.token);
@@ -112,7 +123,9 @@ static void analyze_tuple_value(Analyzer* analyzer, ASTNode* ast, MemberAnalysis
 
     for (size_t i = 0; i < count; i++) {
         ValueMember member = get_value_member(inferred, i);
-        collect_member_references(analyzer, ast, ast->tuple.elements.data[i], member, ast->tuple.token);
+        ASTNode* expression = get_tuple_element_expression(ast, i);
+
+        collect_member_references(analyzer, ast, expression, member, ast->tuple.token);
     }
 }
 
@@ -172,13 +185,13 @@ Type analyze_tuple_binary(Analyzer* analyzer, Token operator, Type left, Type ri
     TupleType* tuple = create_tuple_type(shape.tuple->count);
     TupleType* operands = create_tuple_type(shape.tuple->count);
 
-    push_vector_item(&analyzer->aggregate_types, tuple);
-    push_vector_item(&analyzer->aggregate_types, operands);
+    push_vector_item(&analyzer->tuple_types, tuple);
+    push_vector_item(&analyzer->tuple_types, operands);
 
     for (size_t i = 0; i < tuple->count; i++) {
         TupleElement left_element = get_tuple_operand_element(left, i);
         TupleElement right_element = get_tuple_operand_element(right, i);
-        tuple->elements[i] = shape.tuple->elements[i];
+        tuple->elements[i] = share_tuple_element(shape.tuple->elements[i]);
         tuple->elements[i].type = analyze_tuple_binary_element(
             analyzer, operator, left_element, right_element, &operands->elements[i].type);
         operands->elements[i].name = shape.tuple->elements[i].name;
@@ -243,7 +256,7 @@ void apply_tuple_annotations(Analyzer* analyzer, ASTNode* tuple, size_t count)
     }
 
     TupleType* context = create_tuple_type(count);
-    push_vector_item(&analyzer->aggregate_types, context);
+    push_vector_item(&analyzer->tuple_types, context);
 
     for (size_t i = 0; i < count; i++) {
         ASTNode* value = tuple->tuple.elements.data[i];
@@ -270,6 +283,46 @@ const char* get_tuple_prefix_error(Token operator, Type type)
     return error;
 }
 
+static void validate_field_default(const TupleElement* element)
+{
+    ASTNode* value = element->default_value;
+    Type source = get_node_data_type(value);
+    bool compatible = can_assign_type(source, element->type, RefNone, RefNone);
+
+    if (!compatible) {
+        semantic_error("Default value type does not match tuple field", value->prefix.operator);
+    }
+}
+
+static void resolve_field_default(Analyzer* analyzer, TupleElement* element, ASTNode* previous)
+{
+    ASTNode* value = element->default_value;
+
+    if (!value && previous) {
+        semantic_error("Required field cannot follow a default field", previous->prefix.operator);
+    }
+
+    if (!value) {
+        return;
+    }
+
+    Token token = value->prefix.operator;
+
+    if (element->reference != RefNone) {
+        semantic_error("Fields with shared or exclusive access cannot have defaults", token);
+    }
+
+    bool generic = element->type.kind == TypeGeneric;
+    Type expected = generic ? (Type){0} : element->type;
+
+    analyze_node_as(analyzer, value, expected, RefNone);
+    validate_constant_expression(value);
+
+    if (!generic) {
+        validate_field_default(element);
+    }
+}
+
 void resolve_tuple_type(Analyzer* analyzer, Type* type)
 {
     if (type->kind != TypeTuple || type->tuple->resolved) {
@@ -283,10 +336,30 @@ void resolve_tuple_type(Analyzer* analyzer, Type* type)
 
         resolve_named_type(analyzer, &element->type, &element->reference);
         resolve_type(analyzer, &element->type);
+
+        ASTNode* previous = i ? tuple->elements[i - 1].default_value : NULL;
+        resolve_field_default(analyzer, element, previous);
     }
 
     resolve_tuple_fields(tuple);
-    push_vector_item(&analyzer->aggregate_types, tuple);
+    push_vector_item(&analyzer->tuple_types, tuple);
+}
+
+void specialize_field_default(Analyzer* analyzer, TupleElement* field, Type pattern)
+{
+    if (pattern.kind != TypeGeneric || !field->default_value || field->type.kind == TypeGeneric) {
+        return;
+    }
+
+    ASTNode* copy = copy_default_literal(field->default_value);
+
+    if (copy) {
+        field->owns_default = true;
+        field->default_value = copy;
+        analyze_node_as(analyzer, copy, field->type, RefNone);
+    }
+
+    validate_field_default(field);
 }
 
 static bool supports_element_binary(Token operator, Type left, Type right, size_t index)

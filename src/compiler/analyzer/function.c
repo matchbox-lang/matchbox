@@ -700,9 +700,9 @@ static Type resolve_constructor_type(Analyzer* analyzer, ASTNode* ast, bool* arg
 }
 
 static void analyze_aggregate_constructor_argument(Analyzer* analyzer, ASTNode* argument, Type destination,
-    Type base, bool single_field)
+    Type base, bool accepts_one_field)
 {
-    if (single_field) {
+    if (accepts_one_field) {
         TupleElement element = base.tuple->elements[0];
 
         analyze_node_as(analyzer, argument, element.type, element.reference);
@@ -736,7 +736,8 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
 {
     Type destination_base = get_type_representation(destination);
 
-    bool single_field = destination_base.kind == TypeTuple && destination_base.tuple->count == 1;
+    bool tuple = destination_base.kind == TypeTuple;
+    bool accepts_one_field = tuple && tuple_accepts_argument_count(destination_base.tuple, 1);
 
     if (!is_aggregate_type(destination_base.kind) || ast->function_call.args.count != 1) {
         return false;
@@ -745,7 +746,7 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
     ASTNode* argument = ast->function_call.args.data[0];
 
     if (!arguments_analyzed) {
-        analyze_aggregate_constructor_argument(analyzer, argument, destination, destination_base, single_field);
+        analyze_aggregate_constructor_argument(analyzer, argument, destination, destination_base, accepts_one_field);
     }
 
     Type source = get_node_data_type(argument);
@@ -756,7 +757,7 @@ static bool analyze_aggregate_constructor_call(Analyzer* analyzer, ASTNode* ast,
     bool conversion = nominal_conversion && same_kind;
     bool same_base = types_equal(source_base, destination_base);
 
-    if (single_field && !same_base) {
+    if (accepts_one_field && !same_base) {
         convert_tuple_initializer(ast, destination);
         analyze_tuple_arguments(analyzer, ast, false);
 

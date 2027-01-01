@@ -7,14 +7,17 @@
 #include "compiler/ast/binding.h"
 #include "compiler/ast/function_effects.h"
 #include "compiler/ast/generic.h"
+#include "compiler/ast/literal.h"
 #include "compiler/ast/match.h"
 #include "compiler/ast/named_type.h"
 #include "compiler/ast/predicate.h"
 #include "compiler/ast/query.h"
 #include "compiler/ast/reference.h"
 #include "compiler/lexer/token.h"
+#include "compiler/diagnostics.h"
 #include "compiler/scope.h"
 #include "runtime/string_object.h"
+#include <string.h>
 
 static void free_type_dimensions(Type type);
 
@@ -29,9 +32,17 @@ static void free_ast_node_vector(Vector* nodes)
     free_vector(nodes);
 }
 
+static void free_owned_default(const TupleElement* field)
+{
+    if (field->owns_default) {
+        free_ast_node(field->default_value);
+    }
+}
+
 static void free_tuple_dimensions(const TupleType* tuple)
 {
     for (size_t i = 0; i < tuple->count; i++) {
+        free_owned_default(&tuple->elements[i]);
         free_type_dimensions(tuple->elements[i].type);
     }
 
@@ -133,6 +144,61 @@ void append_tuple_element(ASTNode* ast, ASTNode* element, StringView name)
 
     push_vector_item(&ast->tuple.field_names, field);
     push_vector_item(&ast->tuple.elements, element);
+}
+
+static void insert_field(Vector* items, size_t index, void* value)
+{
+    size_t count = items->count - index;
+    push_vector_item(items, NULL);
+    void** position = items->data + index;
+
+    memmove(position + 1, position, count * sizeof(void*));
+    *position = value;
+}
+
+static void complete_tuple_field(ASTNode* ast, const TupleType* tuple, size_t index, bool named)
+{
+    if (tuple_field_supplied(ast, tuple, index, index)) {
+        return;
+    }
+
+    const TupleElement* field = &tuple->elements[index];
+
+    if (!field->default_value) {
+        fatal_source_error(ast->tuple.token.line, ast->tuple.token.column, "Missing required tuple field %.*s",
+            (int)field->name.length, field->name.chars);
+    }
+
+    if (ast->tuple.elements.count == tuple->count) {
+        semantic_error("Tuple field name does not match its type", ast->tuple.token);
+    }
+
+    insert_field(&ast->tuple.elements, index, NULL);
+
+    if (named) {
+        StringView* name = allocate_memory(sizeof(StringView));
+        *name = field->name;
+        insert_field(&ast->tuple.field_names, index, name);
+    }
+}
+
+void apply_tuple_defaults(ASTNode* ast, const TupleType* tuple)
+{
+    size_t count = ast->tuple.elements.count;
+
+    if (count >= tuple->count || !tuple->elements[tuple->count - 1].default_value) {
+        return;
+    }
+
+    StringView first = get_tuple_literal_field_name(ast, 0);
+
+    if (!ast->tuple.initializer && !first.length) {
+        return;
+    }
+
+    for (size_t i = 0; i < tuple->count; i++) {
+        complete_tuple_field(ast, tuple, i, first.length != 0);
+    }
 }
 
 void convert_call_to_builtin_call(ASTNode* ast, const Builtin* builtin, Type result)
@@ -245,6 +311,25 @@ void convert_variant(ASTNode* ast, Token token, Type type, size_t variant, bool 
     }
 
     replace_and_free_ast_node(ast, value);
+}
+
+ASTNode* copy_default_literal(const ASTNode* value)
+{
+    ASTNode* expression = value->prefix.expr;
+    bool negated = expression->type == ASTPrefix && expression->prefix.operator.type == TokenMinus;
+    ASTNode* literal = negated ? expression->prefix.expr : expression;
+
+    if (!is_literal(literal)) {
+        return NULL;
+    }
+
+    ASTNode* copy = copy_literal_node(literal);
+
+    if (negated) {
+        copy = create_prefix_node(expression->prefix.operator, copy);
+    }
+
+    return create_prefix_node(value->prefix.operator, copy);
 }
 
 ASTNode* create_array_node(Token token, Type type, bool flat)
@@ -845,6 +930,22 @@ void free_named_type(const NamedType* named)
     free_memory((void*)named);
 }
 
+static void free_tuple_defaults(const TupleType* tuple)
+{
+    for (size_t i = 0; i < tuple->count; i++) {
+        free_owned_default(&tuple->elements[i]);
+    }
+}
+
+void free_tuple_types(Vector* tuples)
+{
+    for (size_t i = 0; i < tuples->count; i++) {
+        free_tuple_defaults(tuples->data[i]);
+    }
+
+    free_vector_items(tuples);
+}
+
 void free_type_argument_vector(Vector* types)
 {
     for (size_t i = 0; i < types->count; i++) {
@@ -1098,6 +1199,17 @@ void set_declaration_private(ASTNode* ast)
         default:
             break;
     }
+}
+
+bool tuple_field_supplied(const ASTNode* ast, const TupleType* tuple, size_t field, size_t argument)
+{
+    if (argument >= ast->tuple.elements.count) {
+        return false;
+    }
+
+    StringView name = get_tuple_literal_field_name(ast, argument);
+
+    return !name.length || string_views_equal(name, tuple->elements[field].name);
 }
 
 void wrap_tuple_index(ASTNode* ast, Token token, size_t position)

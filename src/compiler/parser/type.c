@@ -19,6 +19,8 @@ typedef struct InitializerCandidate
     size_t depth;
     size_t brackets;
     bool has_type;
+    bool has_named_field;
+    bool has_default;
 } InitializerCandidate;
 
 static bool parse_parenthesized_type(Parser* parser, Type* type, ReferenceType* reference);
@@ -201,7 +203,13 @@ static bool match_initializer_type_token(InitializerCandidate* candidate)
 {
     bool valid = is_initializer_type_token(candidate->token.type);
 
-    if (!candidate->brackets && !valid) {
+    candidate->has_named_field |= candidate->token.type == TokenColon;
+
+    if (candidate->has_named_field && candidate->token.type == TokenEqual) {
+        candidate->has_default = true;
+    }
+
+    if (!candidate->brackets && !candidate->has_default && !valid) {
         return false;
     }
 

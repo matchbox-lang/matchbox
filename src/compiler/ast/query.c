@@ -194,3 +194,16 @@ Scope* get_scope(const ASTNode* ast)
             return NULL;
     }
 }
+
+ASTNode* get_tuple_element_expression(const ASTNode* ast, size_t index)
+{
+    ASTNode* value = ast->tuple.elements.data[index];
+
+    if (value) {
+        return value;
+    }
+
+    Type type = get_node_representation(ast);
+
+    return type.tuple->elements[index].default_value;
+}

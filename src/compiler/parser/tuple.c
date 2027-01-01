@@ -52,7 +52,16 @@ bool parse_tuple_element_type(Parser* parser, TupleElement* element, bool requir
 
     element->name = require_name ? consume_field_name(parser) : parse_tuple_field_name(parser);
 
-    return parse_declared_type(parser, &element->type, &element->reference);
+    bool complete = parse_declared_type(parser, &element->type, &element->reference);
+
+    if (!complete || !element->name.length) {
+        return complete;
+    }
+
+    complete = parse_default_value(parser, &element->default_value);
+    element->owns_default = element->default_value != NULL;
+
+    return complete;
 }
 
 StringView parse_tuple_field_name(Parser* parser)

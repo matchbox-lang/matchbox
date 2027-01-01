@@ -80,6 +80,22 @@ void resolve_tuple_fields(TupleType* tuple)
     tuple->resolved = true;
 }
 
+TupleElement share_tuple_element(TupleElement element)
+{
+    element.owns_default = false;
+
+    return element;
+}
+
+bool tuple_accepts_argument_count(const TupleType* tuple, size_t count)
+{
+    if (count >= tuple->count) {
+        return count == tuple->count;
+    }
+
+    return tuple->elements[count].default_value != NULL;
+}
+
 bool tuple_field_names_equal(const TupleType* left, const TupleType* right)
 {
     if (left->count != right->count) {

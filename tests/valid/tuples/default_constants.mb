@@ -1,0 +1,16 @@
+func initial_value() -> i32 {
+    return 17
+}
+
+type Layout = (
+    size: usize = 2,
+    initial: i32 = initial_value()
+)
+
+test "constant field defaults" {
+    const LAYOUT = Layout()
+    let items = [LAYOUT.initial, 0]
+
+    assert(len(items) == 2)
+    assert(items[0] == 17)
+}

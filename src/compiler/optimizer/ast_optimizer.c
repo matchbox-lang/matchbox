@@ -835,6 +835,15 @@ static void mark_called_function(ASTNode* ast)
     mark_called_functions(function->function_definition.body);
 }
 
+static void mark_tuple_called_functions(ASTNode* ast)
+{
+    for (size_t i = 0; i < ast->tuple.elements.count; i++) {
+        ASTNode* expression = get_tuple_element_expression(ast, i);
+
+        mark_called_functions(expression);
+    }
+}
+
 static void mark_match_called_functions(ASTNode* ast)
 {
     mark_called_functions(ast->match.subject);
@@ -870,7 +879,7 @@ static void mark_called_functions(ASTNode* ast)
             mark_called_functions_in_vector(&ast->array.elements);
             break;
         case ASTTuple:
-            mark_called_functions_in_vector(&ast->tuple.elements);
+            mark_tuple_called_functions(ast);
             break;
         case ASTSlice:
             mark_called_functions(ast->slice.expr);

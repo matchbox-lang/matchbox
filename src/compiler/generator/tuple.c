@@ -101,7 +101,9 @@ Operand compile_tuple(Compiler* compiler, ASTNode* ast)
     bool owns_arrays = is_owned_type(type);
 
     for (size_t i = 0; i < ast->tuple.elements.count; i++) {
-        bool owns_element = compile_member(compiler, type, result, i, ast->tuple.elements.data[i]);
+        ASTNode* expression = get_tuple_element_expression(ast, i);
+        bool owns_element = compile_member(compiler, type, result, i, expression);
+
         owns_arrays = owns_arrays && owns_element;
     }
 

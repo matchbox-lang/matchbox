@@ -217,6 +217,11 @@ static void validate_node(const ASTNode* ast, bool check_zero)
     }
 }
 
+void validate_constant_expression(const ASTNode* ast)
+{
+    validate_node(ast, true);
+}
+
 void validate_constant_expressions(const ASTNode* ast, size_t start)
 {
     validate_nodes(&ast->compound.statements, start, true);

@@ -46,7 +46,7 @@ static void register_type_declaration(Analyzer* analyzer, ASTNode* ast)
 static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source, Vector* arguments, Token token)
 {
     EnumType* result = create_enum_type(source->count);
-    push_vector_item(&analyzer->aggregate_types, result);
+    push_vector_item(&analyzer->enum_types, result);
 
     for (size_t i = 0; i < source->count; i++) {
         result->variants[i] = source->variants[i];
@@ -63,17 +63,19 @@ static Type substitute_enum_arguments(Analyzer* analyzer, const EnumType* source
 static Type substitute_tuple_type_arguments(Analyzer* analyzer, Type type, Vector* arguments, Token token)
 {
     TupleType* tuple = create_tuple_type(type.tuple->count);
+    push_vector_item(&analyzer->tuple_types, tuple);
 
     for (size_t i = 0; i < tuple->count; i++) {
-        tuple->elements[i] = type.tuple->elements[i];
-        Type element = tuple->elements[i].type;
-        tuple->elements[i].type = substitute_type_arguments(analyzer, element, arguments, token);
+        TupleElement* field = &tuple->elements[i];
+        *field = share_tuple_element(type.tuple->elements[i]);
+        Type element = field->type;
+        field->type = substitute_type_arguments(analyzer, element, arguments, token);
 
-        resolve_named_type(analyzer, &tuple->elements[i].type, &tuple->elements[i].reference);
+        resolve_named_type(analyzer, &field->type, &field->reference);
+        specialize_field_default(analyzer, field, element);
     }
 
     resolve_tuple_fields(tuple);
-    push_vector_item(&analyzer->aggregate_types, tuple);
 
     return (Type){.kind = TypeTuple, .tuple = tuple};
 }
@@ -268,7 +270,7 @@ static void analyze_constructor_arguments(Analyzer* analyzer, ASTNode* ast, Type
     Vector* arguments = &ast->function_call.args;
     bool positional_tuple = pattern.kind == TypeTuple && arguments->count > 1;
 
-    if (positional_tuple && arguments->count == pattern.tuple->count) {
+    if (positional_tuple && tuple_accepts_argument_count(pattern.tuple, arguments->count)) {
         analyze_moving_tuple_arguments(analyzer, arguments, pattern.tuple);
 
         return;

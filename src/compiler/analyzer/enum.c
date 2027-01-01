@@ -346,7 +346,8 @@ bool resolve_enum_owner(Analyzer* analyzer, ASTNode* owner)
 Type resolve_enum_type(Analyzer* analyzer, const Vector* variants)
 {
     EnumType* enumeration = create_enum_type(variants->count);
-    push_vector_item(&analyzer->aggregate_types, enumeration);
+
+    push_vector_item(&analyzer->enum_types, enumeration);
 
     for (size_t i = 0; i < variants->count; i++) {
         enumeration->variants[i] = resolve_variant_type(analyzer, variants->data[i]);

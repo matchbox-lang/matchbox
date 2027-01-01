@@ -1,0 +1,37 @@
+type Entry[T] = (
+    value: T,
+    width: u8 = 8,
+    height: u8 = 6
+)
+
+func width(entry: Entry[i32]) -> u8 {
+    return entry.width
+}
+
+func width(value: i32) -> i32 {
+    return value
+}
+
+test "inferred defaults" {
+    let entry = Entry("value", 12)
+    let inferred: Entry[string] = entry
+
+    let result = width((
+        value: 1,
+        height: 4)
+    )
+
+    assert(inferred.height == 6)
+    assert(result == 8)
+}
+
+type Box[T] = (value: T = 7)
+
+test "generic field default" {
+    let inferred = Box()
+    let exact: Box[i32] = inferred
+    let narrow = Box[u8]()
+
+    assert(exact.value == 7)
+    assert(narrow.value == 7)
+}

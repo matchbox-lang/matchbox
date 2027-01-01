@@ -1,0 +1,43 @@
+type Build = (stacksize: usize = usize(8) * 2048)
+
+type Package = (
+    name: string,
+    version: string = "0.1.0",
+    build: Build = Build()
+)
+
+test "default fields" {
+    const MINIMAL: Package = (name: "Hello")
+    const CUSTOM: Package = (
+        name: "App",
+        build: (stacksize: 1024)
+    )
+
+    assert(MINIMAL.version == "0.1.0")
+    assert(MINIMAL.build.stacksize == 16384)
+    assert(CUSTOM.version == "0.1.0")
+    assert(CUSTOM.build.stacksize == 1024)
+}
+
+test "constructor defaults" {
+    let minimal = Package("Hello")
+    let versioned = Package("App", "1.0")
+    let custom = Package("App", "2.0", Build(4096))
+
+    assert(minimal.version == "0.1.0")
+    assert(versioned.version == "1.0")
+    assert(versioned.build.stacksize == 16384)
+    assert(custom.build.stacksize == 4096)
+}
+
+type Buffer = (items: i32[2] = [1, 2])
+
+test "independent defaults" {
+    var first = Buffer()
+    let second = Buffer()
+
+    first.items[0] = 3
+
+    assert(first.items[0] == 3)
+    assert(second.items[0] == 1)
+}

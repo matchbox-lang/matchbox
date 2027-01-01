@@ -260,7 +260,8 @@ void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, V
     ASTNode* ast = analyzer->top_level;
     Vector array_types = analyzer->array_types;
     Vector nominal_types = analyzer->nominal_types;
-    Vector aggregate_types = analyzer->aggregate_types;
+    Vector enum_types = analyzer->enum_types;
+    Vector tuple_types = analyzer->tuple_types;
 
     free_aggregate_reference_states(analyzer);
     free_vector(&analyzer->escaping_allocations);
@@ -272,7 +273,8 @@ void rebuild_analyzer(Analyzer* analyzer, const Vector* submission_boundaries, V
     init_analyzer(analyzer, ast);
     analyzer->array_types = array_types;
     analyzer->nominal_types = nominal_types;
-    analyzer->aggregate_types = aggregate_types;
+    analyzer->enum_types = enum_types;
+    analyzer->tuple_types = tuple_types;
 
     analyze_submissions(analyzer, submission_boundaries);
 }

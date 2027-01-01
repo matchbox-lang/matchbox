@@ -107,7 +107,7 @@ static bool has_safe_tuple_initializer(const ASTNode* expression, Type type, boo
             continue;
         }
 
-        const ASTNode* value = expression->tuple.elements.data[i];
+        const ASTNode* value = get_tuple_element_expression(expression, i);
 
         if (!has_safe_append_initializer(value, element.type, has_strings)) {
             return false;

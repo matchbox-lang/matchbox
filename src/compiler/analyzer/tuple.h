@@ -13,6 +13,7 @@ void analyze_tuple_index(Analyzer* analyzer, ASTNode* ast, Type type, uint64_t v
 void apply_tuple_annotations(Analyzer* analyzer, ASTNode* tuple, size_t count);
 const char* get_tuple_prefix_error(Token operator, Type type);
 void resolve_tuple_type(Analyzer* analyzer, Type* type);
+void specialize_field_default(Analyzer* analyzer, TupleElement* field, Type pattern);
 bool supports_tuple_binary(Token operator, Type left, Type right);
 
 #endif

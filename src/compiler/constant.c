@@ -627,7 +627,8 @@ static bool can_discard_length_elements(const Vector* elements)
     bool discard = true;
 
     for (size_t i = 0; i < elements->count && discard; i++) {
-        discard = can_discard_length_argument(elements->data[i]);
+        const ASTNode* element = elements->data[i];
+        discard = !element || can_discard_length_argument(element);
     }
 
     return discard;
@@ -752,7 +753,13 @@ static const ASTNode* get_constant_tuple_element(const ASTNode* ast)
         return NULL;
     }
 
-    return tuple->tuple.elements.data[ast->index.position];
+    const ASTNode* element = get_tuple_element_expression(tuple, ast->index.position);
+
+    if (element->type == ASTPrefix && element->prefix.operator.type == TokenKeywordConst) {
+        return element->prefix.expr;
+    }
+
+    return element;
 }
 
 static const ASTNode* get_constant_tuple_variable(const ASTNode* ast)

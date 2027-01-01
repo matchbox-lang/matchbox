@@ -60,14 +60,24 @@ static size_t get_array_argument_conversion_cost(ASTNode* argument, Type type)
     return cost == SIZE_MAX ? SIZE_MAX : 1;
 }
 
+static void apply_tuple_element_type(ASTNode* argument, const TupleType* tuple, size_t index)
+{
+    ASTNode* element = argument->tuple.elements.data[index];
+
+    if (element) {
+        apply_analyzed_argument_type(element, tuple->elements[index].type);
+    }
+}
+
 static void apply_tuple_argument_type(ASTNode* argument, Type type)
 {
     Type type_base = get_type_representation(type);
 
+    apply_tuple_defaults(argument, type_base.tuple);
     argument->tuple.type_id = type;
 
     for (size_t i = 0; i < argument->tuple.elements.count; i++) {
-        apply_analyzed_argument_type(argument->tuple.elements.data[i], type_base.tuple->elements[i].type);
+        apply_tuple_element_type(argument, type_base.tuple, i);
     }
 }
 
@@ -120,28 +130,39 @@ static size_t get_tuple_element_conversion_cost(ASTNode* argument, TupleElement 
     return get_argument_conversion_cost(argument, element.type);
 }
 
+static size_t get_tuple_field_cost(ASTNode* argument, const TupleType* tuple, size_t field, size_t* index)
+{
+    TupleElement element = tuple->elements[field];
+
+    if (!tuple_field_supplied(argument, tuple, field, *index)) {
+        return element.default_value ? 0 : SIZE_MAX;
+    }
+
+    ASTNode* value = get_tuple_element_expression(argument, *index);
+    (*index)++;
+
+    return get_tuple_element_conversion_cost(value, element);
+}
+
 static size_t get_tuple_argument_conversion_cost(ASTNode* argument, Type type)
 {
     type = get_type_representation(type);
 
-    Type source = get_node_representation(argument);
-    bool named = source.kind == TypeTuple && source.tuple->count && source.tuple->elements[0].name.length;
+    StringView first = get_tuple_literal_field_name(argument, 0);
+    size_t count = argument->tuple.elements.count;
 
-    if (named && !tuple_field_names_equal(source.tuple, type.tuple)) {
+    if (!first.length && count != type.tuple->count) {
         return SIZE_MAX;
     }
 
-    if (argument->tuple.elements.count != type.tuple->count) {
-        return SIZE_MAX;
-    }
-
+    size_t index = 0;
     size_t cost = 0;
 
     for (size_t i = 0; i < type.tuple->count && cost != SIZE_MAX; i++) {
-        cost = get_tuple_element_conversion_cost(argument->tuple.elements.data[i], type.tuple->elements[i]);
+        cost = get_tuple_field_cost(argument, type.tuple, i, &index);
     }
 
-    return cost == SIZE_MAX ? SIZE_MAX : 1;
+    return cost == SIZE_MAX || index != count ? SIZE_MAX : 1;
 }
 
 static void apply_array_type(ASTNode* ast, Type type)

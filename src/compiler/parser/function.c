@@ -64,26 +64,6 @@ static bool parse_parenthesized_list(Parser* parser, Vector* items, ParseListIte
     return true;
 }
 
-static bool parse_parameter_default(Parser* parser, ASTNode* ast)
-{
-    if (parser->current_token.type != TokenEqual) {
-        return true;
-    }
-
-    Token token = parser->current_token;
-    token.type = TokenKeywordConst;
-    consume(parser, TokenEqual);
-
-    ASTNode* expression = parse_expression(parser);
-    if (!expression) {
-        return false;
-    }
-
-    ast->parameter.default_value = create_prefix_node(token, expression);
-
-    return true;
-}
-
 static bool parse_parameter_type(Parser* parser, ASTNode* ast, ASTNode* function)
 {
     if (parser->current_token.type == TokenColon) {
@@ -138,8 +118,10 @@ static ASTNode* parse_parameter(Parser* parser, ASTNode* function)
     }
 
     ASTNode* ast = parse_parameter_binding(parser);
+    bool complete = parse_parameter_type(parser, ast, function);
+    complete = complete && parse_default_value(parser, &ast->parameter.default_value);
 
-    if (!parse_parameter_type(parser, ast, function) || !parse_parameter_default(parser, ast)) {
+    if (!complete) {
         free_ast_node(ast);
 
         return NULL;

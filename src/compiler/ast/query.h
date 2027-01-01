@@ -10,5 +10,6 @@ Type get_node_representation(const ASTNode* ast);
 size_t get_ownership_binding_offset(const ASTNode* ast);
 ASTNode* get_root_binding(const ASTNode* ast);
 Scope* get_scope(const ASTNode* ast);
+ASTNode* get_tuple_element_expression(const ASTNode* ast, size_t index);
 
 #endif

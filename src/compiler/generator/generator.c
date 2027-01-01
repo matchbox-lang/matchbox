@@ -35,10 +35,15 @@ static _Noreturn void unresolved_repl_expression_type_error(void)
     fatal_error("Cannot display expression with an unresolved type");
 }
 
-static bool compile_discarded_elements(Compiler* compiler, Vector* elements)
+static bool compile_discarded_elements(Compiler* compiler, ASTNode* ast)
 {
+    bool tuple = ast->type == ASTTuple;
+    Vector* elements = tuple ? &ast->tuple.elements : &ast->array.elements;
+
     for (size_t i = 0; i < elements->count; i++) {
-        compile_expression(compiler, elements->data[i], true);
+        ASTNode* element = tuple ? get_tuple_element_expression(ast, i) : elements->data[i];
+
+        compile_expression(compiler, element, true);
     }
 
     return true;
@@ -80,9 +85,8 @@ static bool compile_discarded_expression(Compiler* compiler, ASTNode* ast)
         case ASTBinary:
             return compile_discarded_array_binary(compiler, ast);
         case ASTArray:
-            return compile_discarded_elements(compiler, &ast->array.elements);
         case ASTTuple:
-            return compile_discarded_elements(compiler, &ast->tuple.elements);
+            return compile_discarded_elements(compiler, ast);
         case ASTBoolean:
         case ASTCharacter:
         case ASTFloat:

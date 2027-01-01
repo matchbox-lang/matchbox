@@ -9,6 +9,7 @@
 #include "compiler/parser/tuple.h"
 #include "compiler/compiler.h"
 #include "compiler/diagnostics.h"
+#include "config.h"
 
 #define MIN_STACK_SIZE 1024u
 #define MAX_STACK_SIZE (1u << 30)
@@ -173,7 +174,7 @@ size_t analyze_package(const char* source)
     ASTNode* tuple = parse_package_tuple(&context, schema.tuple);
 
     if (parser->current_token.type != TokenEof) {
-        semantic_error("Expected exactly one tuple in package.mb", parser->current_token);
+        semantic_error("Expected exactly one tuple in " PROGRAM_PACKAGE_FILE, parser->current_token);
     }
 
     size_t bytes = evaluate_stack_size(&compiler, tuple, package);

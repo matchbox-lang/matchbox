@@ -12,8 +12,6 @@
 #include <errno.h>
 #include <string.h>
 
-#define PACKAGE_FILE "package.mb"
-
 typedef struct PackageContext
 {
     const char* path;
@@ -87,9 +85,9 @@ static bool is_package_file(const char* path)
     const char* name = path + offset;
 
 #ifdef _WIN32
-    return _stricmp(name, PACKAGE_FILE) == 0;
+    return _stricmp(name, PROGRAM_PACKAGE_FILE) == 0;
 #else
-    return strcmp(name, PACKAGE_FILE) == 0;
+    return strcmp(name, PROGRAM_PACKAGE_FILE) == 0;
 #endif
 }
 
@@ -122,7 +120,7 @@ bool configure_package(const char* path, ModuleObject* module)
         directory[offset] = '\0';
     }
 
-    char* package = find_ancestor_file(directory, PACKAGE_FILE);
+    char* package = find_ancestor_file(directory, PROGRAM_PACKAGE_FILE);
 
     free_path(directory);
 

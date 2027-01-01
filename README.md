@@ -77,7 +77,9 @@ To configure a project, place an optional `package.mb` file in its root director
 The manifest contains exactly one unnamed tuple. Only `name` is required.
 
 ```mb
-(name: "Hello World!")
+(
+    name: "Hello World!"
+)
 ```
 
 This example adds package metadata and sets the VM stack size to 32 KiB.
